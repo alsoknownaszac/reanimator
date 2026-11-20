@@ -77,3 +77,43 @@ describe('TC-CENSUS-02 (P0): String literal stripping', () => {
     expect(sumEntry).toBeUndefined();
   });
 });
+
+/**
+ * TC-CENSUS-03 (P0): Coverage calculation with mixed formula types
+ * Requirement: R2 - Coverage must handle no-function cells, nested functions, custom functions
+ */
+describe('TC-CENSUS-03 (P0): Coverage calculation', () => {
+  it('should correctly classify formulas and compute coverage', async () => {
+    // Mix of formula types:
+    const formulas = [
+      '=A1+B2', // No function
+      '=SUM(IF(A1>0,B1:B10,C1:C10))', // Nested, multiple functions
+      '=CUSTOMFUNC(A1)', // Custom/unknown function
+      '=ROUND(A1,2)', // Standard Excel function
+    ];
+
+    const { extractAndCountFunctions } = await import('../../spike/lib/census-lib.js');
+    const result = extractAndCountFunctions(formulas, 'test-file.xlsx');
+
+    // Should identify 3 Excel functions (SUM, IF, ROUND)
+    expect(result.totalCells).toBe(4);
+    expect(result.formulaCellsWithNoFunction).toBe(1); // =A1+B2
+
+    // Check individual functions
+    const sumEntry = result.functions.find((f: any) => f.name === 'SUM');
+    const ifEntry = result.functions.find((f: any) => f.name === 'IF');
+    const roundEntry = result.functions.find((f: any) => f.name === 'ROUND');
+    const customEntry = result.functions.find((f: any) => f.name === 'CUSTOMFUNC');
+
+    expect(sumEntry).toBeDefined();
+    expect(ifEntry).toBeDefined();
+    expect(roundEntry).toBeDefined();
+    expect(customEntry).toBeDefined();
+
+    // Each function appears once (even though formula #2 has nested functions)
+    if (sumEntry) expect(sumEntry.cells).toBe(1);
+    if (ifEntry) expect(ifEntry.cells).toBe(1);
+    if (roundEntry) expect(roundEntry.cells).toBe(1);
+    if (customEntry) expect(customEntry.cells).toBe(1);
+  });
+});
