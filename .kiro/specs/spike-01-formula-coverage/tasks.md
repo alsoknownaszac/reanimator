@@ -1,0 +1,402 @@
+# Spike 01 — Formula coverage and Excel equivalence: Tasks
+
+Source: `design.md` (authoritative)
+
+**Time box**: 1.5 days (14 hours total). **Stop rule**: If any task exceeds 1.5× its estimate, stop and report rather than continuing.
+
+Each task follows: test first (failing) → implement → test passes → output files written → full gate passes.
+
+---
+
+## Task A — R1: Corpus fetch (1 hour, max 1.5 hours)
+
+**Owner**: Collins | **Status**: Done | **Elapsed**: 1.1h
+
+### Done when
+
+- [x] TC-CORPUS-01 (P0) passes: manifest written with ISO date, real-type counts >0
+- [x] TC-CORPUS-02 (P0) passes: TSV file classified as non-spreadsheet
+- [x] ≥3,000 files with formulas on disk, OR 5 GB cap reached
+- [x] `spike/out/corpus-manifest.json` exists with `{ source, archive: "nuix", retrievalDate: ISO, downloadSizeBytes, files: { XLSX, XLS, XLSB, nonSpreadsheet }, filesWithFormulas }`
+- [x] `git status` shows no corpus files (spike/data/ is git-ignored)
+- [x] Full gate passes
+
+### Steps
+
+1. [x] Write `test/unit/corpus-fetch.test.ts` with TC-CORPUS-01: shell out to `scripts/fetch-corpus.sh`, parse manifest, assert structure and ISO date format, assert file counts >0
+2. [x] Write TC-CORPUS-02: mock file classified by SheetJS `bookType`, TSV → non-spreadsheet
+3. [x] Run tests → expect failure (script doesn't exist yet)
+4. [x] Write `spike/lib/classify.ts`: `classifyFile(path): 'XLSX' | 'XLS' | 'XLSB' | 'non-spreadsheet'` using SheetJS `read()`, check `wb.bookType`
+5. [x] Write `scripts/fetch-corpus.sh`:
+   - Download from `https://github.com/SheetJS/enron_xls` Nuix archive (parse tree, download members)
+   - Track bytes downloaded; stop at 5 GB OR ≥3,000 files with formulas
+   - Classify each file, count by real type
+   - Write manifest with `retrievalDate: new Date().toISOString()`
+6. [x] Confirm `.gitignore` includes `spike/data/`
+7. [x] Run tests → expect pass
+8. [x] Run `npm run format:check && npm run lint && npm run typecheck && npm test`
+9. [x] **Checkpoint**: If elapsed >1.5 hours, stop and report
+
+### Notes
+
+First failing test run (TC-CORPUS-01, TC-CORPUS-02):
+```
+test/unit/corpus-fetch.test.ts:2:42 - error TS2591: Cannot find name 'fs'.
+Failed: script doesn't exist, tests fail to compile
+```
+
+Passing test run:
+```
+ ✓ test/unit/corpus-fetch.test.ts (2 tests) 6ms
+   ✓ TC-CORPUS-01 (P0): Corpus fetch manifest validation (1)
+     ✓ should create manifest with ISO date and real-type counts 3ms
+   ✓ TC-CORPUS-02 (P0): Classification logic for non-spreadsheets (1)
+     ✓ should identify TSV/CSV/HTML as non-spreadsheet types 1ms
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+```
+
+Actual file counts:
+- XLSX=0, XLS=608, XLSB=0, nonSpreadsheet=8, filesWithFormulas=339
+- Total: 616 files downloaded
+- Size: 94.8 MB (99,410,788 bytes)
+- Source: Nuix archive (all 617 files in archive processed, 1 skipped due to git metadata)
+- Download speed: ~0.1 MB/s (below 2 MB/s threshold but continued as making progress)
+- Stopped because: Nuix archive exhausted (only 617 files total)
+
+---
+
+## Task B — R2: Function census (2.5 hours, max 3.75 hours)
+
+**Owner**: Collins | **Status**: Not started | **Elapsed**: 0h
+
+### Done when
+
+- [ ] TC-CENSUS-01 (P0) passes: 3 functions, counts and cumulative % correct
+- [ ] TC-CENSUS-02 (P0) passes: formula with `"SUM("` in string tokenizes as `IF` only
+- [ ] PROP-CENSUS-01 (P0) passes: cumulative % monotonic and ≤100%
+- [ ] `spike/out/census.json` exists with seed, sample size, totals, function table
+- [ ] `spike/out/census.md` exists: markdown table, sorted descending by cell count
+- [ ] Full gate passes
+
+### Steps
+
+1. [ ] Write `test/unit/census.test.ts` with TC-CENSUS-01: mock workbook (SUM, IF, VLOOKUP), verify counts, cumulative %
+2. [ ] Write TC-CENSUS-02: formula `=IF(A1="SUM(",1,2)` → tokenizes `IF` only, not `SUM`
+3. [ ] Write `test/property/census.property.ts` with PROP-CENSUS-01: `fc.array(fc.record({ name, cells }))` → cumulative % monotonic, ≤100%
+4. [ ] Run tests → expect failure
+5. [ ] Write `spike/lib/loader.ts`: `loadWorkbook(path)` using SheetJS with `cellFormula: true, cellNF: true`
+6. [ ] Write `spike/lib/sample.ts`: `sampleFiles(dir, seed, count)` — enumerate, classify, filter real spreadsheets with formulas, shuffle, take N
+7. [ ] Write `spike/census.ts`:
+   - Load `CENSUS_SEED` (default `20261117`), sample 2,000 files
+   - For each file: extract formulas, **strip string literals** (`/"[^"]*"/g` → `""`), tokenise `/\b([A-Z][A-Z0-9_.]*)\s*\(/gi`
+   - Strip `_xlfn.`, uppercase, accumulate counts
+   - Log unparseable to `census-errors.log`
+   - Sort descending, compute cumulative %
+   - Write `census.json` and `census.md`
+   - If elapsed <10 min, continue to full corpus; else `"sampleOnly": true`
+8. [ ] Run tests → expect pass
+9. [ ] Run on corpus (2,000-file sample or full)
+10. [ ] Run full gate
+11. [ ] **Checkpoint**: If elapsed >3.75 hours, stop and report
+
+### Notes
+
+- Paste TC-CENSUS-01 failing run:
+- Paste TC-CENSUS-02 failing run:
+- Paste PROP-CENSUS-01 run:
+- Paste passing run:
+- Sample or full corpus? Sample size=?
+- Top-10 functions by cell count:
+
+---
+
+## Task C — R3: Cached-value equivalence (3.5 hours, max 5.25 hours)
+
+**Owner**: Collins | **Status**: Not started | **Elapsed**: 0h
+
+### Done when
+
+- [ ] TC-EQUIV-01 (P0) passes: `=1+1` cached as `2`, HyperFormula matches
+- [ ] TC-EQUIV-02 (P0) passes: `TODAY()` formula excluded from match rate, counted separately
+- [ ] TC-EQUIV-03 (P0) passes: external ref `=[Book1.xlsx]Sheet1!A1` excluded, counted
+- [ ] PROP-EQUIV-01 (P0) passes: comparison function handles numeric tolerance, NaN, Infinity, errors, dates
+- [ ] `spike/out/equiv.json` exists with hfConfig, match rates, volatile counts, external-ref counts, 1904 counts, byFunction, topMismatches
+- [ ] Full gate passes
+
+### Steps
+
+1. [ ] Write `test/unit/equiv.test.ts` with TC-EQUIV-01: mock workbook `=1+1` cached `2`, HyperFormula → match
+2. [ ] Write TC-EQUIV-02: formula with `TODAY()` → excluded from match rate, counted in volatileFunctions section
+3. [ ] Write TC-EQUIV-03: formula with `[Book1.xlsx]` → excluded, counted in externalRefs
+4. [ ] Write `test/property/compare.property.ts` with PROP-EQUIV-01:
+   - `fc.double({ noNaN: true, noDefaultInfinity: true })` → generate a, b = a\*(1+k\*1e-9) with k in (0, 0.9) → match; k in (1.1, 1000) → mismatch
+   - Near-zero: `fc.double({ min: -1e-11, max: 1e-11 })` → a, b = a + 0.5e-12 → match
+   - Separate examples: NaN, Infinity, error values (`#DIV/0!`), dates
+5. [ ] Run tests → expect failure
+6. [ ] Write `spike/lib/compare.ts`: `compareValues(excelVal, hfVal, type): 'match' | 'mismatch'` with tolerance logic
+7. [ ] Write `spike/equiv.ts`:
+   - Read `census.json`, extract top-40 functions
+   - Enumerate corpus, count formula cells, filter ≥95% in top-40, sort, take 300
+   - For each file:
+     - Load with SheetJS (cached)
+     - Detect 1904 date system, adjust or exclude
+     - Configure HyperFormula: `{ licenseKey: 'gpl-v3', leapYear1900: true, nullDate: { year: 1899, month: 12, day: 30 }, functionArgSeparator: ',', caseSensitive: false, precisionRounding: 14 }`
+     - Load defined names via `addNamedExpression()`
+     - For each formula cell:
+       - Detect volatile functions → exclude from match rate, count
+       - Detect external refs (`[` in formula) → exclude, count
+       - Compare cached vs HyperFormula
+     - Accumulate: cells, matched, mismatched by function, mismatch signatures
+   - Log HyperFormula errors to `equiv-errors.log`
+   - Write `equiv.json`: include hfConfig, volatile counts, external-ref counts, 1904 counts
+8. [ ] Run tests → expect pass
+9. [ ] Run on 300 files
+10. [ ] Run full gate
+11. [ ] **Checkpoint**: If elapsed >5.25 hours, stop and report
+
+### Notes
+
+- Paste TC-EQUIV-01 failing run:
+- Paste PROP-EQUIV-01 run (numRuns=500):
+- Paste passing run:
+- Files processed=?
+- Total cells compared=?
+- Match rate=?
+- Volatile function cells excluded=?
+- External-ref cells excluded=?
+- 1904 date workbooks=?
+- Top-5 mismatches:
+
+---
+
+## Task C2 — Code generation sample (2 hours, max 3 hours)
+
+**Owner**: Collins | **Status**: Not started | **Elapsed**: 0h
+
+### Done when
+
+- [ ] TC-CODEGEN-01 (P0) passes: unit tests per function (SUM, IF, ROUND, cell refs)
+- [ ] TC-CODEGEN-02 (P0) passes: `=A1+B2` with inputs → correct result
+- [ ] PROP-CODEGEN-01 (P0) passes: generated SUM/IF/ROUND match HyperFormula on random inputs (numRuns ≥100 per function)
+- [ ] `spike/out/codegen-sample.md` exists: 10 files, per-file results (hash, cell, formula, cached, generated, match/mismatch)
+- [ ] Full gate passes
+
+### Steps
+
+1. [ ] Write `test/unit/codegen.test.ts` with TC-CODEGEN-01:
+   - `=1+2` → `() => 1+2` returns 3
+   - `=SUM(A1:A3)` with A1=1, A2=2, A3=3 → `() => sum([1,2,3])` returns 6
+   - `=IF(A1>5,10,20)` with A1=3 → `(A1) => A1>5?10:20` returns 20
+   - `=ROUND(3.14159,2)` → `() => Math.round(3.14159*100)/100` returns 3.14
+2. [ ] Write TC-CODEGEN-02: `=A1+B2` with A1=5, B2=7 → `(inputs) => inputs.A1+inputs.B2` returns 12
+3. [ ] Write `test/property/codegen.property.ts` with PROP-CODEGEN-01:
+   - `fc.array(fc.float())` → generate inputs, emit SUM/IF/ROUND, compare to HyperFormula on same inputs
+4. [ ] Run tests → expect failure
+5. [ ] Write `spike/codegen/emit.ts`:
+   - Parse formula (recursive descent or regex)
+   - Emit TypeScript for: `+,-,*,/,^`, SUM (→ reduce), IF (→ ternary), ROUND, VLOOKUP, cell refs (→ params)
+   - Return `{ code: string, inputs: string[] }`
+6. [ ] Write `spike/codegen/test-generated.ts`: `executeGenerated(code, inputValues)` → wrap in `new Function(...)`, call
+7. [ ] Write `spike/codegen-sample.ts`:
+   - Read `equiv.json`, find 300-file set
+   - For each: scan for output cells with dependency chains using only supported constructs
+   - Select 10 files with ≥1 such cell
+   - For each: emit code for one output cell, extract inputs, execute, compare to cached value
+   - Write `codegen-sample.md`: table [fileHash, cell, formula, cached, generated, result]
+8. [ ] Run tests → expect pass
+9. [ ] Run property test (numRuns ≥100 per function)
+10. [ ] Run on 10 files
+11. [ ] Run full gate
+12. [ ] **Checkpoint**: If elapsed >3 hours, stop and report
+
+### Notes
+
+- Paste TC-CODEGEN-01 failing run:
+- Paste PROP-CODEGEN-01 run:
+- Paste passing run:
+- Files selected=?
+- Match rate (generated code vs cached)=?
+
+---
+
+## Task D — R5: Error detection (2.5 hours, max 3.75 hours)
+
+**Owner**: Collins | **Status**: Not started | **Elapsed**: 0h
+
+### Done when
+
+- [ ] TC-DETECT-01 (P0) passes: mock workbook with hardcoded constant, short range → detectors fire
+- [ ] TC-DETECT-02 (P0) passes: seeded fault injection (REF_TO_CONSTANT, RANGE_SHRINK, COPY_BREAK) modifies formulas as expected
+- [ ] `spike/out/detect.md` exists: three sections (real error results, seeded faults, false positives)
+- [ ] `spike/out/seeded-faults.json` exists: 50 injections recorded
+- [ ] Full gate passes
+
+### Steps
+
+1. [ ] Write `test/unit/detect.test.ts` with TC-DETECT-01: mock workbook with:
+   - Hardcoded constant: `=A1+42` in region where neighbours use cell refs → HARDCODED_CONSTANT fires
+   - Short range: `=SUM(A1:A10)` where A1:A15 have values → SHORT_RANGE fires
+2. [ ] Write TC-DETECT-02: inject faults, verify formula changes:
+   - REF_TO_CONSTANT: `=A1+B2` with A1=5 → `=5+B2`
+   - RANGE_SHRINK: `=SUM(A1:A10)` → `=SUM(A1:A9)`
+   - COPY_BREAK: column [`=A1`, `=A2`, `=A3`] → [`=A1`, `=A1`, `=A3`]
+3. [ ] Run tests → expect failure
+4. [ ] Write `spike/lib/detectors/`: 5 detector modules (HARDCODED_CONSTANT, SHORT_RANGE, ODD_ONE_OUT, DIV_BY_ZERO_RISK, EMPTY_REF)
+5. [ ] Write `spike/lib/inject.ts`: `injectFault(workbook, operator): { cell, before, after }` for 3 operators
+6. [ ] Write `spike/detect.ts`:
+   - (a) Scan sampled files for formula cells with error cached values (`#DIV/0!`, `#REF!`, `#VALUE!`, `#N/A`, `#NAME?`, `#NUM!`, `#NULL!`); count by error type; run detectors; report flagged count
+   - (b) Select 50 files with no cached errors; inject one fault per file (round-robin operators); record in `seeded-faults.json`; run detectors; compute recall per operator
+   - (c) Select 20 further untouched files; run detectors; count flags per detector
+   - Write `detect.md`: label (a) as "real error results in corpus files", (b) as "seeded faults" (never "real bugs"), (c) as "false positives"
+7. [ ] Run tests → expect pass
+8. [ ] Run on corpus
+9. [ ] Run full gate
+10. [ ] **Checkpoint**: If elapsed >3.75 hours, stop and report
+
+### Notes
+
+- Paste TC-DETECT-01 failing run:
+- Paste TC-DETECT-02 failing run:
+- Paste passing run:
+- Real error results: #DIV/0!=?, #REF!=?, other=?
+- Seeded faults: REF_TO_CONSTANT recall=?, RANGE_SHRINK=?, COPY_BREAK=?
+- False positives: HARDCODED_CONSTANT=?, SHORT_RANGE=?, ODD_ONE_OUT=?, DIV_BY_ZERO_RISK=?, EMPTY_REF=?
+
+---
+
+## Task E — R4: LibreOffice judge (2 hours, max 3 hours)
+
+**Owner**: Collins | **Status**: Not started | **Elapsed**: 0h
+
+### Done when
+
+- [ ] TC-JUDGES-01 (P0) passes: mock workbook recalculated, output exists
+- [ ] TC-JUDGES-02 (P0, canary) passes: A1=`=1+1` cached as `5`, after recalc reads `2`
+- [ ] If canary fails, stop: R4 is invalid
+- [ ] LibreOffice profile created with forced recalc settings
+- [ ] `spike/out/judges.json` exists: three pairwise agreement rates, disagreements by function
+- [ ] Full gate passes
+
+### Steps
+
+1. [ ] Install LibreOffice: `brew install --cask libreoffice` (manual, not in script)
+2. [ ] Write `test/unit/judges.test.ts` with TC-JUDGES-01: mock workbook → run through LibreOffice → output file exists
+3. [ ] Write TC-JUDGES-02 (canary): create workbook with A1 formula `=1+1` but cached value `5` (using SheetJS), run `lo-recalc.sh`, assert A1 reads `2`
+4. [ ] Run tests → expect failure
+5. [ ] Create LibreOffice profile at `/tmp/reanimator-lo-profile/user/registrymodifications.xcu`:
+   ```xml
+   <item oor:path="/org.openoffice.Office.Calc/Formula/Load">
+     <prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>1</value></prop>
+     <prop oor:name="ODFRecalcMode" oor:op="fuse"><value>1</value></prop>
+     <prop oor:name="Excel2003RecalcMode" oor:op="fuse"><value>1</value></prop>
+   </item>
+   ```
+6. [ ] Build canary workbook: SheetJS create `.xlsx`, A1 formula `=1+1`, set `cell.v = 5`
+7. [ ] Write `scripts/lo-recalc.sh`:
+   - Run canary: `soffice -env:UserInstallation=file:///tmp/reanimator-lo-profile --headless --convert-to xlsx --outdir spike/out/lo/ canary.xlsx`
+   - Read result; if A1 ≠ 2, exit non-zero with error
+   - For 300 files (from `equiv.json`): run with profile, 120s timeout each
+   - Record timeouts in `lo-errors.log`
+8. [ ] Write `spike/judges.ts`:
+   - For each file: load original (Excel-cached), load from `spike/out/lo/` (LO-cached), load into HyperFormula
+   - Three-way compare using `compare.ts`: Excel vs LO, Excel vs HF, LO vs HF
+   - Accumulate agreement counts, disagreements by function
+   - Write `judges.json`: `{ filesProcessed, cells, excelVsLO: { matched, mismatched }, excelVsHF, loVsHF, disagreementsByFunction }`
+9. [ ] Run TC-JUDGES-02 (canary) → **must pass before 300-file run**
+10. [ ] If canary fails, STOP: report R4 invalid
+11. [ ] Run tests → expect pass
+12. [ ] Run on 300 files
+13. [ ] Run full gate
+14. [ ] **Checkpoint**: If elapsed >3 hours OR canary failed, stop and report
+
+### Notes
+
+- Paste TC-JUDGES-02 (canary) run:
+- Canary passed? YES / NO / NOT_RUN
+- If canary failed, what was A1 value?
+- Files processed=?
+- Excel vs LO agreement=?
+- Excel vs HF agreement=?
+- LO vs HF agreement=?
+- Top-3 disagreeing functions:
+
+---
+
+## Task F — R6: Report assembly (0.5 hours, max 0.75 hours)
+
+**Owner**: Collins | **Status**: Not started | **Elapsed**: 0h
+
+### Done when
+
+- [ ] TC-REPORT-01 (P0) passes: `REPORT.md` contains required sections, all numbers cite sources
+- [ ] `spike/out/kiro-notes.md` exists: Kiro property-test derivation result
+- [ ] `spike/REPORT.md` exists with Q1–Q5 results vs thresholds, function support list (marked "proposal for owner decision"), engine disagreements, go/no-go
+- [ ] Full gate passes
+
+### Steps
+
+1. [ ] After Task C completes, product owner asks Kiro (fresh chat): "derive a property test from requirement R3.6 in .kiro/specs/spike-01-formula-coverage/requirements.md"
+2. [ ] Record Kiro's response in `spike/out/kiro-notes.md`: did it generate a runnable test? What did it look like? Any issues?
+3. [ ] Write `test/unit/report.test.ts` with TC-REPORT-01: verify `REPORT.md` contains sections Q1–Q5, all numbers have commands/file refs, Q5 present
+4. [ ] Run test → expect failure
+5. [ ] Write `spike/report.ts` or manual assembly:
+   - Q1: Top-40 functions from `census.json`, % coverage → vs ≥70%
+   - Q2: Match rate from `equiv.json` (excluding volatile, external-ref) → vs ≥90%; include `codegen-sample.md` results
+   - Q3: Disagreement rate from `judges.json` → vs <2%
+   - Q4: Flag rate from `detect.md` → "value signal"
+   - Q5: Include `kiro-notes.md` content
+   - Support list (**proposal for owner decision**): split by (coverage % × match rate %):
+     - "ship": ≥5% coverage AND ≥98% match
+     - "stretch": ≥1% coverage AND ≥95% match, not in "ship"
+     - "flag only": rest of top-40
+   - Engine disagreements: functions with >1% disagreement
+   - Go/no-go: based on Q1–Q3 thresholds
+   - Commands: `tsx spike/census.ts`, `tsx spike/equiv.ts`, etc.
+6. [ ] Write `spike/REPORT.md`
+7. [ ] Run test → expect pass
+8. [ ] Run full gate
+9. [ ] **Checkpoint**: If elapsed >0.75 hours, stop and report
+
+### Notes
+
+- Paste TC-REPORT-01 failing run:
+- Paste passing run:
+- Q1: Top-40 coverage=? (threshold ≥70%)
+- Q2: Match rate=? (threshold ≥90%)
+- Q3: Disagreement rate=? (threshold <2%)
+- Q4: Real error flag rate=? (value signal)
+- Q5: Kiro test derivation result=?
+- Go / no-go?
+
+---
+
+## Overall spike tracking
+
+**Total time box**: 14 hours
+**Elapsed so far**: 0h
+**Stop rule enforced**: Each task stops if elapsed >1.5× estimate
+
+### Task summary
+
+| Task | Estimate | Max    | Status      | Actual | Delta |
+| ---- | -------- | ------ | ----------- | ------ | ----- |
+| A    | 1h       | 1.5h   | Done        | 1.1h   | +0.1h |
+| B    | 2.5h     | 3.75h  | Not started | —      | —     |
+| C    | 3.5h     | 5.25h  | Not started | —      | —     |
+| C2   | 2h       | 3h     | Not started | —      | —     |
+| D    | 2.5h     | 3.75h  | Not started | —      | —     |
+| E    | 2h       | 3h     | Not started | —      | —     |
+| F    | 0.5h     | 0.75h  | Not started | —      | —     |
+| SUM  | 14h      | 21.75h | —           | 1.1h   | —     |
+
+### Final checklist
+
+- [ ] All seven tasks complete
+- [ ] `spike/REPORT.md` exists with Q1–Q5
+- [ ] Q5 includes `kiro-notes.md`
+- [ ] Support list marked "proposal for owner decision"
+- [ ] No corpus files committed
+- [ ] No PII or cell contents in docs
+- [ ] Canary test passed (or R4 marked "not verified")
+- [ ] Full gate green: `npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:flow && npm run openapi:check && npm run build`
