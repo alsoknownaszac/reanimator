@@ -3,7 +3,13 @@
  * Part of Spike 01 - Task B (R2)
  */
 
+import * as fs from 'node:fs';
 import * as XLSX from 'xlsx';
+import * as cpexcel from 'xlsx/dist/cpexcel.full.mjs';
+
+// Required for ESM: explicitly set filesystem and codepage table
+XLSX.set_fs(fs);
+XLSX.set_cptable(cpexcel);
 
 export interface LoadedWorkbook {
   workbook: XLSX.WorkBook;

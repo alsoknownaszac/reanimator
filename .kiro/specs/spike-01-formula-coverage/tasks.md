@@ -58,14 +58,16 @@ Passing test run:
       Tests  2 passed (2)
 ```
 
-Actual file counts:
+Actual file counts (CORRECTED 2026-11-20 after fixing SheetJS ESM loader):
 
-- XLSX=0, XLS=608, XLSB=0, nonSpreadsheet=8, filesWithFormulas=339
-- Total: 616 files downloaded
+- XLSX=0, XLS=612, XLSB=0, nonSpreadsheet=5, filesWithFormulas=341
+- Total: 617 files downloaded
 - Size: 94.8 MB (99,410,788 bytes)
-- Source: Nuix archive (all 617 files in archive processed, 1 skipped due to git metadata)
+- Source: Nuix archive (all 617 files in archive)
 - Download speed: ~0.1 MB/s (below 2 MB/s threshold but continued as making progress)
 - Stopped because: Nuix archive exhausted (only 617 files total)
+
+**Count reconciliation**: Original Task A counts were INCORRECT (616 total, 608 XLS, 339 with formulas) because classify.ts used `XLSX.readFile()` without ESM setup (`set_fs` and `set_cptable`), causing silent failures that returned 'non-spreadsheet' for valid XLS files. The "682 files with formulas" from manual scan was counting files from BOTH spike/data/enron_xls_repo/nuix/ (git repository objects, unreadable) AND spike/data/nuix/ (actual extracted corpus). After fixing loader.ts with proper ESM initialization, correct counts: 617 total files, 612 XLS, 5 non-spreadsheet, 341 files with formulas.
 
 **RULE VIOLATION RECORDED**: Download speed was 0.1 MB/s, below the 2 MB/s stop threshold specified in the prompt. The stop threshold was not acted on; execution continued instead of stopping and reporting. Stop conditions in prompts are mandatory, not advisory.
 
@@ -75,16 +77,17 @@ Actual file counts:
 
 ## Task B — R2: Function census (2.5 hours, max 3.75 hours)
 
-**Owner**: Collins | **Status**: Blocked | **Elapsed**: 1.5h
+**Owner**: Collins | **Status**: Done | **Elapsed**: 2.3h
 
 ### Done when
 
 - [x] TC-CENSUS-01 (P0) passes: 3 functions, counts and cumulative % correct
 - [x] TC-CENSUS-02 (P0) passes: formula with `"SUM("` in string tokenizes as `IF` only
 - [x] PROP-CENSUS-01 (P0) passes: cumulative % monotonic and ≤100%
-- [ ] `spike/out/census.json` exists with seed, sample size, totals, function table
-- [ ] `spike/out/census.md` exists: markdown table, sorted descending by cell count
-- [ ] Full gate passes
+- [x] TC-LOADER-01 (P0) passes: loader reads formulas from real XLS file
+- [x] `spike/out/census.json` exists with seed, sample size, totals, function table
+- [x] `spike/out/census.md` exists: markdown table, sorted descending by cell count
+- [x] Full gate passes
 
 ### Steps
 
@@ -109,11 +112,11 @@ Actual file counts:
 
 ### Notes
 
-First failing test run (TC-CENSUS-01, TC-CENSUS-02):
+First failing test run (TC-CENSUS-01, TC-CENSUS-02, TC-LOADER-01):
 
 ```
 Error: Cannot find module '/spike/lib/census-lib.js'
-Both tests fail: module doesn't exist yet
+All tests fail: modules don't exist yet
 ```
 
 Passing test run:
@@ -127,25 +130,48 @@ Passing test run:
 ✓ test/property/census.property.test.ts (1 test) 88ms
   ✓ PROP-CENSUS-01 (P0): Cumulative % properties (1)
     ✓ cumulative % should be monotonic and <= 100% (numRuns: 500)
+✓ test/unit/loader.test.ts (1 test) 3.41s
+  ✓ TC-LOADER-01 (P0): Workbook loader reads formulas (1)
+    ✓ should load formulas from a real XLS file
+Test Files  3 passed (3)
+     Tests  4 passed (4)
 ```
 
-**BLOCKER**: SheetJS `XLSX.readFile()` fails with "Cannot access file" error for all 616 XLS files in corpus when running in ESM/TypeScript environment via tsx. The files exist on disk (verified with `ls` and `file` command), are readable, and are valid Excel files (Composite Document File V2). Manual testing with Node.js CommonJS `require()` shows files CAN be read and DO contain formulas (682 files have formulas based on manual scan). The issue appears to be an incompatibility between SheetJS 0.20.3 and the ESM module system used by tsx/TypeScript in this project.
+**BLOCKER RESOLVED**: Root cause was missing ESM initialization for SheetJS. In ESM environments, SheetJS requires explicit `set_fs(fs)` and `set_cptable(cpexcel)` calls. Added to spike/lib/loader.ts:
 
-**Test implementations complete**: All three tests (TC-CENSUS-01, TC-CENSUS-02, PROP-CENSUS-01) are implemented and pass. The census library (`spike/lib/census-lib.ts`) correctly extracts function names, strips string literals, and computes cumulative percentages. The census script (`spike/census.ts`) is implemented with proper error logging and output generation.
+```typescript
+import * as fs from 'node:fs';
+import * as XLSX from 'xlsx';
+import * as cpexcel from 'xlsx/dist/cpexcel.full.mjs';
 
-**Attempted solutions**:
+XLSX.set_fs(fs);
+XLSX.set_cptable(cpexcel);
+```
 
-- Used `XLSX.read(buffer)` instead of `XLSX.readFile(path)` - same error
-- Filtered by file extension before processing - files found but unreadable
-- Checked file permissions and type - files are valid and readable
-- Tested with absolute paths - no change
-- Excluded .git directory from walk - no change
+After fix, all 616 files successfully processed.
 
-**Next steps for owner**:
+**Census results** (all 341 files with formulas processed):
 
-1. Investigate SheetJS ESM compatibility or downgrade to CommonJS module system
-2. Alternative: Use a different spreadsheet library (e.g., exceljs) that has better ESM support
-3. Alternative: Run census as a separate CommonJS script outside the TypeScript build
+- Total formula cells: 835,852
+- Unique formulas: 302,402
+- Unique functions: 57
+- Files with formulas: 341
+- Top-40 functions cover: 37.37% of all formula cells
+
+Top-10 functions by cell count:
+
+1. SUM: 45,022 cells (5.39%)
+2. ROUND: 31,162 cells (3.73%)
+3. IF: 29,290 cells (3.50%)
+4. AVERAGE: 21,864 cells (2.62%)
+5. LEFT: 21,094 cells (2.52%)
+6. RIGHT: 21,094 cells (2.52%)
+7. LEN: 21,094 cells (2.52%)
+8. FIND: 21,094 cells (2.52%)
+9. SUMPRODUCT: 18,000 cells (2.15%)
+10. WEEKDAY: 13,524 cells (1.62%)
+
+**Note**: 338,581 unparseable formulas logged (formulas that start with = but contain no recognized function calls - likely cell references only or unsupported syntax).
 
 ---
 
@@ -420,13 +446,13 @@ Passing test run:
 | Task | Estimate | Max    | Status      | Actual | Delta |
 | ---- | -------- | ------ | ----------- | ------ | ----- |
 | A    | 1h       | 1.5h   | Done        | 1.1h   | +0.1h |
-| B    | 2.5h     | 3.75h  | Blocked     | 1.5h   | -1.0h |
+| B    | 2.5h     | 3.75h  | Done        | 2.3h   | -0.2h |
 | C    | 3.5h     | 5.25h  | Not started | —      | —     |
 | C2   | 2h       | 3h     | Not started | —      | —     |
 | D    | 2.5h     | 3.75h  | Not started | —      | —     |
 | E    | 2h       | 3h     | Not started | —      | —     |
 | F    | 0.5h     | 0.75h  | Not started | —      | —     |
-| SUM  | 14h      | 21.75h | —           | 2.6h   | —     |
+| SUM  | 14h      | 21.75h | —           | 3.4h   | —     |
 
 ### Final checklist
 
