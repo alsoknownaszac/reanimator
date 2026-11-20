@@ -1,16 +1,13 @@
 /**
- * Function census script - Task B (R2)
+ * Function census script - Task B (R3)
  * Processes all available corpus files and counts function usage
+ * Includes function classification, HyperFormula support, and coverage curve
  */
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadWorkbook } from './lib/loader.js';
-
-interface FunctionStats {
-  cells: number;
-  files: Set<string>;
-}
+import { extractAndCountFunctions, computeCoverageCurve } from './lib/census-lib.js';
 
 interface CensusOutput {
   source: string;
@@ -20,6 +17,7 @@ interface CensusOutput {
   totalFiles: number;
   filesWithFormulas: number;
   totalFormulaCells: number;
+  formulaCellsWithNoFunction: number;
   uniqueFormulas: number;
   functions: Array<{
     name: string;
@@ -27,35 +25,13 @@ interface CensusOutput {
     cellsPct: number;
     files: number;
     cumulativePct: number;
+    classification: 'excel' | 'custom' | 'tokenizer-artifact' | 'unknown';
+    hyperformulaSupported: boolean;
   }>;
-}
-
-/**
- * Strip string literals from a formula before tokenizing
- */
-function stripStringLiterals(formula: string): string {
-  return formula.replace(/"[^"]*"/g, '""');
-}
-
-/**
- * Extract function names from a formula
- */
-function extractFunctionNames(formula: string): string[] {
-  const cleaned = stripStringLiterals(formula);
-  const regex = /\b([A-Z][A-Z0-9_.]*)\s*\(/gi;
-  const matches = [...cleaned.matchAll(regex)];
-
-  return matches
-    .map((match) => {
-      const name = match[1];
-      if (!name) return '';
-      let funcName = name.toUpperCase();
-      if (funcName.startsWith('_XLFN.')) {
-        funcName = funcName.substring(6);
-      }
-      return funcName;
-    })
-    .filter((n) => n.length > 0);
+  coverageCurve: Array<{
+    topN: number;
+    coveragePct: number;
+  }>;
 }
 
 /**
@@ -124,12 +100,27 @@ async function main() {
   // Sort alphabetically for deterministic ordering
   allFiles.sort();
 
-  // Process all files
-  const functionStats = new Map<string, FunctionStats>();
+  // Process all files - build up function counts manually since we have multiple files
+  const functionStats = new Map<
+    string,
+    {
+      cells: number;
+      files: Set<string>;
+      classification: 'excel' | 'custom' | 'tokenizer-artifact';
+      hfSupported: boolean;
+    }
+  >();
   const uniqueFormulas = new Set<string>();
+  const formulasPerFile = new Map<string, string[]>(); // For coverage computation
   let totalFormulaCells = 0;
+  let formulaCellsWithNoFunction = 0;
   let filesWithFormulas = 0;
   const errors: string[] = [];
+
+  // Get HyperFormula function list
+  // HyperFormula doesn't expose a direct API to get all function names,
+  // so we pass an empty set and check support per function
+  const hfFunctions = new Set<string>();
 
   for (let i = 0; i < allFiles.length; i++) {
     const filePath = allFiles[i];
@@ -145,27 +136,35 @@ async function main() {
 
       if (formulas.length > 0) {
         filesWithFormulas++;
+        // Store formulas for coverage computation
+        formulasPerFile.set(fileName, formulas);
       }
+
+      // Process formulas from this file using census-lib
+      const fileResult = extractAndCountFunctions(formulas, fileName, hfFunctions);
+
+      // Merge into global stats
+      totalFormulaCells += fileResult.totalCells;
+      formulaCellsWithNoFunction += fileResult.formulaCellsWithNoFunction;
 
       for (const formula of formulas) {
         uniqueFormulas.add(formula);
-        totalFormulaCells++;
+      }
 
-        const functionNames = extractFunctionNames(formula);
-
-        if (functionNames.length === 0) {
-          // No recognizable functions - could be a cell reference only or unparseable
-          // Count as UNPARSEABLE if it starts with = but has no functions
-          if (formula.startsWith('=') || formula.startsWith('+')) {
-            errors.push(`Unparseable formula in ${fileName}: ${formula.substring(0, 100)}`);
-          }
-        }
-
-        for (const funcName of functionNames) {
-          const stats = functionStats.get(funcName) || { cells: 0, files: new Set<string>() };
-          stats.cells++;
-          stats.files.add(fileName);
-          functionStats.set(funcName, stats);
+      // Merge function counts
+      for (const fc of fileResult.functions) {
+        const existing = functionStats.get(fc.name);
+        if (existing) {
+          existing.cells += fc.cells;
+          // Add all files from this result (fc.files is count, we need actual file set)
+          existing.files.add(fileName);
+        } else {
+          functionStats.set(fc.name, {
+            cells: fc.cells,
+            files: new Set([fileName]),
+            classification: fc.classification,
+            hfSupported: fc.hyperformulaSupported,
+          });
         }
       }
     } catch (error) {
@@ -176,7 +175,8 @@ async function main() {
 
   console.log(`Total formula cells: ${totalFormulaCells}`);
   console.log(`Unique formulas: ${uniqueFormulas.size}`);
-  console.log(`Unique functions: ${functionStats.size}`);
+  console.log(`Functions found: ${functionStats.size}`);
+  console.log(`Formula cells with no function: ${formulaCellsWithNoFunction}`);
 
   // Write errors log
   if (errors.length > 0) {
@@ -191,6 +191,8 @@ async function main() {
       cells: stats.cells,
       cellsPct: (stats.cells / totalFormulaCells) * 100,
       files: stats.files.size,
+      classification: stats.classification,
+      hyperformulaSupported: stats.hfSupported,
     }))
     .sort((a, b) => b.cells - a.cells);
 
@@ -204,6 +206,23 @@ async function main() {
     };
   });
 
+  // Compute coverage curve for top-5, 10, 15, 20, 30, 40 Excel functions
+  console.log('Computing coverage curve...');
+  const topNs = [5, 10, 15, 20, 30, 40];
+
+  // Get only Excel functions sorted by cells descending
+  const topExcelFunctions = functionsWithCumulative
+    .filter((f) => f.classification === 'excel')
+    .map((f) => f.name);
+
+  const coverageCurvePoints = computeCoverageCurve(formulasPerFile, topExcelFunctions, topNs);
+
+  // Convert to output format
+  const coverageCurve = coverageCurvePoints.map((point) => ({
+    topN: point.topN,
+    coveragePct: point.formulaCellsCoveredPct,
+  }));
+
   // Build output
   const censusOutput: CensusOutput = {
     source: manifest.source,
@@ -213,8 +232,10 @@ async function main() {
     totalFiles: allFiles.length,
     filesWithFormulas: filesWithFormulas,
     totalFormulaCells,
+    formulaCellsWithNoFunction,
     uniqueFormulas: uniqueFormulas.size,
     functions: functionsWithCumulative,
+    coverageCurve,
   };
 
   // Write JSON
@@ -229,19 +250,39 @@ async function main() {
   mdLines.push(`**Processed**: ${censusOutput.processedDate}`);
   mdLines.push(`**Files with formulas**: ${censusOutput.filesWithFormulas}`);
   mdLines.push(`**Total formula cells**: ${censusOutput.totalFormulaCells.toLocaleString()}`);
+  mdLines.push(
+    `**Formula cells with no function**: ${censusOutput.formulaCellsWithNoFunction.toLocaleString()}`,
+  );
   mdLines.push(`**Unique formulas**: ${censusOutput.uniqueFormulas.toLocaleString()}`);
   mdLines.push(`**Unique functions**: ${censusOutput.functions.length}`);
   mdLines.push('');
+  mdLines.push('## Coverage Curve');
+  mdLines.push('');
+  mdLines.push(
+    'Percentage of ALL formula cells whose functions are all inside the top-N Excel function set (or have no functions):',
+  );
+  mdLines.push('');
+  mdLines.push('| Top N Excel Functions | Coverage % |');
+  mdLines.push('|-----------------------|------------|');
+  for (const point of censusOutput.coverageCurve) {
+    mdLines.push(`| ${point.topN} | ${point.coveragePct.toFixed(2)}% |`);
+  }
+  mdLines.push('');
   mdLines.push('## Function Usage');
   mdLines.push('');
-  mdLines.push('| Rank | Function | Cells | % of Cells | Files | Cumulative % |');
-  mdLines.push('|------|----------|-------|------------|-------|--------------|');
+  mdLines.push(
+    '| Rank | Function | Cells | % of Cells | Files | Cumulative % | Classification | HyperFormula |',
+  );
+  mdLines.push(
+    '|------|----------|-------|------------|-------|--------------|----------------|--------------|',
+  );
 
   for (let i = 0; i < functionsWithCumulative.length; i++) {
     const f = functionsWithCumulative[i];
     if (!f) continue;
+    const hfSupport = f.hyperformulaSupported ? '✓' : '✗';
     mdLines.push(
-      `| ${i + 1} | ${f.name} | ${f.cells.toLocaleString()} | ${f.cellsPct.toFixed(2)}% | ${f.files} | ${f.cumulativePct.toFixed(2)}% |`,
+      `| ${i + 1} | ${f.name} | ${f.cells.toLocaleString()} | ${f.cellsPct.toFixed(2)}% | ${f.files} | ${f.cumulativePct.toFixed(2)}% | ${f.classification} | ${hfSupport} |`,
     );
   }
 
@@ -252,9 +293,15 @@ async function main() {
   for (let i = 0; i < Math.min(10, functionsWithCumulative.length); i++) {
     const f = functionsWithCumulative[i];
     if (!f) continue;
+    const hfSupport = f.hyperformulaSupported ? '✓' : '✗';
     console.log(
-      `  ${i + 1}. ${f.name}: ${f.cells.toLocaleString()} cells (${f.cellsPct.toFixed(2)}%)`,
+      `  ${i + 1}. ${f.name}: ${f.cells.toLocaleString()} cells (${f.cellsPct.toFixed(2)}%) [${f.classification}, HF: ${hfSupport}]`,
     );
+  }
+
+  console.log('\nCoverage curve (top-N Excel functions):');
+  for (const point of censusOutput.coverageCurve) {
+    console.log(`  Top ${point.topN}: ${point.coveragePct.toFixed(2)}% coverage`);
   }
 
   console.log('\nCensus complete!');
