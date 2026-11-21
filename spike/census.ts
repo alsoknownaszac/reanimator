@@ -30,8 +30,14 @@ interface CensusOutput {
   }>;
   coverageCurve: Array<{
     topN: number;
-    coveragePct: number;
+    cellCoveragePct: number;
+    fileCoveragePct: number;
   }>;
+  classificationCounts: {
+    excel: number;
+    custom: number;
+    'tokenizer-artifact': number;
+  };
 }
 
 /**
@@ -118,9 +124,12 @@ async function main() {
   const errors: string[] = [];
 
   // Get HyperFormula function list
-  // HyperFormula doesn't expose a direct API to get all function names,
-  // so we pass an empty set and check support per function
-  const hfFunctions = new Set<string>();
+  const { HyperFormula } = await import('hyperformula');
+  const hfInstance = HyperFormula.buildEmpty({ licenseKey: 'gpl-v3' });
+  const hfFunctions = new Set<string>(
+    hfInstance.getRegisteredFunctionNames().map((name: string) => name.toUpperCase()),
+  );
+  console.log(`HyperFormula supports ${hfFunctions.size} functions`);
 
   for (let i = 0; i < allFiles.length; i++) {
     const filePath = allFiles[i];
@@ -196,6 +205,27 @@ async function main() {
     }))
     .sort((a, b) => b.cells - a.cells);
 
+  // Verify classification counts add up
+  const classificationCounts = {
+    excel: functions.filter((f) => f.classification === 'excel').length,
+    custom: functions.filter((f) => f.classification === 'custom').length,
+    'tokenizer-artifact': functions.filter((f) => f.classification === 'tokenizer-artifact').length,
+  };
+  const classificationTotal =
+    classificationCounts.excel +
+    classificationCounts.custom +
+    classificationCounts['tokenizer-artifact'];
+
+  console.log(
+    `Classification counts: ${classificationCounts.excel} excel, ${classificationCounts.custom} custom, ${classificationCounts['tokenizer-artifact']} tokenizer-artifact`,
+  );
+
+  if (classificationTotal !== functions.length) {
+    throw new Error(
+      `Classification counts don't add up: ${classificationTotal} != ${functions.length}`,
+    );
+  }
+
   // Compute cumulative percentages
   let cumulative = 0;
   const functionsWithCumulative = functions.map((f) => {
@@ -220,7 +250,8 @@ async function main() {
   // Convert to output format
   const coverageCurve = coverageCurvePoints.map((point) => ({
     topN: point.topN,
-    coveragePct: point.formulaCellsCoveredPct,
+    cellCoveragePct: point.formulaCellsCoveredPct,
+    fileCoveragePct: point.filesWithHighCoveragePct,
   }));
 
   // Build output
@@ -236,6 +267,7 @@ async function main() {
     uniqueFormulas: uniqueFormulas.size,
     functions: functionsWithCumulative,
     coverageCurve,
+    classificationCounts,
   };
 
   // Write JSON
@@ -258,15 +290,34 @@ async function main() {
   mdLines.push('');
   mdLines.push('## Coverage Curve');
   mdLines.push('');
+  mdLines.push('Percentage of formula cells and files covered by top-N Excel functions:');
+  mdLines.push('');
+  mdLines.push('| Top N Excel Functions | Cell Coverage % | File Coverage % (≥95%) |');
+  mdLines.push('|-----------------------|-----------------|------------------------|');
+  for (const point of censusOutput.coverageCurve) {
+    mdLines.push(
+      `| ${point.topN} | ${point.cellCoveragePct.toFixed(2)}% | ${point.fileCoveragePct.toFixed(2)}% |`,
+    );
+  }
+  mdLines.push('');
   mdLines.push(
-    'Percentage of ALL formula cells whose functions are all inside the top-N Excel function set (or have no functions):',
+    '**Cell coverage**: % of ALL formula cells whose functions are all inside the top-N Excel function set (or have no functions).',
   );
   mdLines.push('');
-  mdLines.push('| Top N Excel Functions | Coverage % |');
-  mdLines.push('|-----------------------|------------|');
-  for (const point of censusOutput.coverageCurve) {
-    mdLines.push(`| ${point.topN} | ${point.coveragePct.toFixed(2)}% |`);
-  }
+  mdLines.push(
+    '**File coverage**: % of files where ≥95% of formula cells meet the cell coverage criterion.',
+  );
+  mdLines.push('');
+  mdLines.push('## Classification');
+  mdLines.push('');
+  mdLines.push(`- **Excel built-in functions**: ${censusOutput.classificationCounts.excel}`);
+  mdLines.push(`- **Custom/UDF functions**: ${censusOutput.classificationCounts.custom}`);
+  mdLines.push(
+    `- **Tokenizer artifacts**: ${censusOutput.classificationCounts['tokenizer-artifact']}`,
+  );
+  mdLines.push(
+    `- **Total**: ${censusOutput.classificationCounts.excel + censusOutput.classificationCounts.custom + censusOutput.classificationCounts['tokenizer-artifact']}`,
+  );
   mdLines.push('');
   mdLines.push('## Function Usage');
   mdLines.push('');
@@ -301,7 +352,9 @@ async function main() {
 
   console.log('\nCoverage curve (top-N Excel functions):');
   for (const point of censusOutput.coverageCurve) {
-    console.log(`  Top ${point.topN}: ${point.coveragePct.toFixed(2)}% coverage`);
+    console.log(
+      `  Top ${point.topN}: ${point.cellCoveragePct.toFixed(2)}% cells, ${point.fileCoveragePct.toFixed(2)}% files`,
+    );
   }
 
   console.log('\nCensus complete!');
