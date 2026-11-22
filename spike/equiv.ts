@@ -6,9 +6,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { HyperFormula, DetailedCellError } from 'hyperformula';
+import * as XLSX from 'xlsx';
 import { loadWorkbook } from './lib/loader.js';
 import { compareValues, isVolatile, hasExternalRef } from './lib/compare.js';
-import type { WorkBook, CellObject } from 'xlsx';
+import type { CellObject } from 'xlsx';
 
 interface EquivOutput {
   source: string;
@@ -39,6 +40,7 @@ interface EquivOutput {
     hfVal: string;
     count: number;
   }>;
+  hfLoadErrors: Record<string, number>;
 }
 
 /**
@@ -128,10 +130,10 @@ async function main() {
 
   console.log(`${qualifiedFiles.length} files qualified with ≥95% top-40 coverage`);
 
-  // Select up to 300 files
-  // NOTE: For the hackathon time constraint, we're processing a sample
-  const selectedFiles = qualifiedFiles.slice(0, 30);
-  console.log(`Processing ${selectedFiles.length} files (sample for time constraint)`);
+  // Select up to 300 files as specified
+  const maxFiles = 300;
+  const selectedFiles = qualifiedFiles.slice(0, Math.min(maxFiles, qualifiedFiles.length));
+  console.log(`Processing ${selectedFiles.length} files (limit: ${maxFiles})`);
 
   // Configure HyperFormula for Excel compatibility
   const hfConfig = {
@@ -141,6 +143,8 @@ async function main() {
     functionArgSeparator: ',',
     caseSensitive: false,
     precisionRounding: 14,
+    maxRows: 65536, // .xls format limit
+    maxColumns: 256, // .xls format limit
   };
 
   // Process files
@@ -157,6 +161,7 @@ async function main() {
 
   const functionStats = new Map<string, { cells: number; matched: number; mismatched: number }>();
   const mismatchSignatures = new Map<string, number>();
+  const hfLoadErrors = new Map<string, number>(); // Track cells HF couldn't load by reason
 
   for (let i = 0; i < selectedFiles.length; i++) {
     const filePath = selectedFiles[i];
@@ -181,35 +186,63 @@ async function main() {
       // Create HyperFormula instance for this workbook
       const hf = HyperFormula.buildEmpty(hfConfig);
 
-      // Add sheets and cells
+      // Add sheets and cells - load ALL cells (values and formulas) as 2-D arrays
       for (const sheetName of workbook.SheetNames) {
         const sheet = workbook.Sheets[sheetName];
-        if (!sheet) continue;
+        if (!sheet || !sheet['!ref']) continue;
 
-        const hfSheetName = hf.addSheet(sheetName);
-        const hfSheetId = hf.getSheetId(hfSheetName);
-        if (hfSheetId === undefined) continue;
+        const range = XLSX.utils.decode_range(sheet['!ref']);
+        const rows: (string | number | boolean | null)[][] = [];
 
-        // Load cells into HyperFormula
-        const cellAddresses = Object.keys(sheet).filter((addr) => addr[0] !== '!');
-        for (const addr of cellAddresses) {
-          const cell = sheet[addr] as CellObject;
-          if (!cell || !cell.f) continue; // Only load formula cells
+        // Build 2-D array covering full range of the sheet
+        for (let R = range.s.r; R <= range.e.r; R++) {
+          const row: (string | number | boolean | null)[] = [];
+          for (let C = range.s.c; C <= range.e.c; C++) {
+            const cellAddr = XLSX.utils.encode_cell({ r: R, c: C });
+            const cell = sheet[cellAddr] as CellObject;
 
-          // Parse cell address (e.g., "A1" → col=0, row=0)
-          const colMatch = addr.match(/^([A-Z]+)/);
-          const rowMatch = addr.match(/([0-9]+)$/);
-          if (!colMatch || !rowMatch) continue;
+            if (!cell) {
+              row.push(null);
+            } else if (cell.f) {
+              // Formula cell - prefix with =
+              row.push(`=${cell.f}`);
+            } else {
+              // Value cell - convert Date to serial number, handle undefined
+              const val = cell.v;
+              if (val instanceof Date) {
+                row.push((val.getTime() - new Date(1899, 11, 30).getTime()) / 86400000);
+              } else {
+                row.push(val ?? null);
+              }
+            }
+          }
+          rows.push(row);
+        }
 
-          const col =
-            colMatch[1]!.split('').reduce((acc, c) => acc * 26 + c.charCodeAt(0) - 64, 0) - 1;
-          const row = parseInt(rowMatch[1]!, 10) - 1;
-
-          // Set formula cell content in HyperFormula
+        // Add sheet and set its content
+        hf.addSheet(sheetName);
+        const hfSheetId = hf.getSheetId(sheetName);
+        if (hfSheetId !== undefined) {
           try {
-            hf.setCellContents({ sheet: hfSheetId, col, row }, `=${cell.f}`);
-          } catch {
-            // Skip cells that HyperFormula can't parse
+            hf.setSheetContent(hfSheetId, rows);
+          } catch (error) {
+            const errorMsg = error instanceof Error ? error.message : String(error);
+            const reason = `setSheetContent error: ${errorMsg}`;
+            hfLoadErrors.set(reason, (hfLoadErrors.get(reason) || 0) + 1);
+            errors.push(`Error loading sheet ${sheetName} in ${fileName}: ${errorMsg}`);
+          }
+        }
+      }
+
+      // Load defined names
+      if (workbook.Workbook?.Names) {
+        for (const name of workbook.Workbook.Names) {
+          if (name.Name && name.Ref) {
+            try {
+              hf.addNamedExpression(name.Name, name.Ref);
+            } catch {
+              // Skip invalid names - HyperFormula may not support all name formats
+            }
           }
         }
       }
@@ -368,6 +401,7 @@ async function main() {
     excludedCells,
     byFunction,
     topMismatches,
+    hfLoadErrors: Object.fromEntries(hfLoadErrors),
   };
 
   // Write JSON
@@ -387,6 +421,12 @@ async function main() {
   console.log(`  Custom functions: ${equivOutput.excludedCells.custom}`);
   console.log(`  External references: ${equivOutput.excludedCells.externalRef}`);
   console.log(`  1904 date system: ${equivOutput.excludedCells.date1904}`);
+  if (Object.keys(equivOutput.hfLoadErrors).length > 0) {
+    console.log('\nHyperFormula load errors:');
+    for (const [reason, count] of Object.entries(equivOutput.hfLoadErrors)) {
+      console.log(`  ${reason}: ${count}`);
+    }
+  }
   console.log('\nEquivalence test complete!');
 }
 
