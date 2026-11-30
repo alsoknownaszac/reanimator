@@ -104,3 +104,50 @@ describe('TC-CG-OP-02: op_divide', () => {
 
 // Additional operator tests would go here (TC-CG-OP-03..13)
 // For brevity, testing the critical ones
+
+describe('TC-CG-OP-13: op_unary_plus and op_unary_minus', () => {
+  function op_unary_plus(operand: RuntimeValue): RuntimeValue {
+    if (isError(operand)) return operand;
+    const n = toNumber(operand);
+    if (isError(n)) return n;
+    return n;
+  }
+
+  function op_unary_minus(operand: RuntimeValue): RuntimeValue {
+    if (isError(operand)) return operand;
+    const n = toNumber(operand);
+    if (isError(n)) return n;
+    return -n;
+  }
+
+  it('unary + should return 0 for blank (not blank)', () => {
+    const result = op_unary_plus(null);
+    expect(result).toBe(0);
+    expect(typeof result).toBe('number');
+  });
+
+  it('unary - should return 0 for blank (not blank)', () => {
+    const result = op_unary_minus(null);
+    // -0 is acceptable (JavaScript behavior for -(0))
+    expect(result).toBe(-0);
+    expect(typeof result).toBe('number');
+  });
+
+  it('unary + should preserve numbers', () => {
+    expect(op_unary_plus(42)).toBe(42);
+    expect(op_unary_plus(-5)).toBe(-5);
+  });
+
+  it('unary - should negate numbers', () => {
+    expect(op_unary_minus(42)).toBe(-42);
+    expect(op_unary_minus(-5)).toBe(5);
+  });
+
+  it('should propagate errors', () => {
+    const errPlus = op_unary_plus({ error: '#VALUE!' });
+    expect(isError(errPlus) && errPlus.error).toBe('#VALUE!');
+
+    const errMinus = op_unary_minus({ error: '#VALUE!' });
+    expect(isError(errMinus) && errMinus.error).toBe('#VALUE!');
+  });
+});

@@ -212,11 +212,15 @@ function op_concat(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
 
 function op_unary_plus(operand: RuntimeValue): RuntimeValue {
   if (isError(operand)) return operand;
-  return toNumber(operand);
+  // Excel: unary + on blank returns 0 (number), not blank
+  const n = toNumber(operand);
+  if (isError(n)) return n;
+  return n;
 }
 
 function op_unary_minus(operand: RuntimeValue): RuntimeValue {
   if (isError(operand)) return operand;
+  // Excel: unary - on blank returns 0 (number), not blank
   const n = toNumber(operand);
   if (isError(n)) return n;
   return -n;

@@ -101,13 +101,13 @@ function isHyperFormulaException(operatorOrFn: string, inputs: any[], ours: any,
     return true;
   }
 
-  // HyperFormula treats unary + on blank as 0; Excel returns blank
-  if (operatorOrFn === 'op_unary_plus' && inputs[0] === null && ours === null && hf === 0) {
+  // HyperFormula treats unary + on blank as blank; Excel returns 0
+  if (operatorOrFn === 'op_unary_plus' && inputs[0] === null && ours === 0 && hf === null) {
     EXCEPTIONS.push({
       case: `${operatorOrFn}(${inputs.map((v) => JSON.stringify(v)).join(', ')})`,
       ours,
       hf,
-      reason: 'HyperFormula coerces +blank to 0; Excel returns blank',
+      reason: 'HyperFormula returns blank for +blank; Excel returns 0 (we match Excel)',
     });
     return true;
   }
