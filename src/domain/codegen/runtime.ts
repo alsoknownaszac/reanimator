@@ -769,4 +769,201 @@ function fn_VLOOKUP(lookup_value: RuntimeValue, table: RuntimeValue[][], col_ind
   
   return lastMatch[col - 1] || null;
 }
+
+// ============================================================================
+// Functions: Group D (PMT, PV, EDATE)
+// ============================================================================
+
+function fn_PMT(rate: RuntimeValue, nper: RuntimeValue, pv: RuntimeValue, fv: RuntimeValue = 0, type: RuntimeValue = 0): RuntimeValue {
+  if (isError(rate)) return rate;
+  if (isError(nper)) return nper;
+  if (isError(pv)) return pv;
+  if (isError(fv)) return fv;
+  if (isError(type)) return type;
+  
+  const r = toNumber(rate);
+  if (isError(r)) return r;
+  
+  const n = toNumber(nper);
+  if (isError(n)) return n;
+  
+  const p = toNumber(pv);
+  if (isError(p)) return p;
+  
+  const f = toNumber(fv);
+  if (isError(f)) return f;
+  
+  const t = toNumber(type);
+  if (isError(t)) return t;
+  
+  // Excel PMT formula with cash-flow sign convention
+  if (r === 0) {
+    return -(p + f) / n;
+  }
+  
+  const pvFactor = p * Math.pow(1 + r, n);
+  const numerator = -(r * (pvFactor + f));
+  const denominator = (1 + r * t) * (Math.pow(1 + r, n) - 1);
+  
+  return numerator / denominator;
+}
+
+function fn_PV(rate: RuntimeValue, nper: RuntimeValue, pmt: RuntimeValue, fv: RuntimeValue = 0, type: RuntimeValue = 0): RuntimeValue {
+  if (isError(rate)) return rate;
+  if (isError(nper)) return nper;
+  if (isError(pmt)) return pmt;
+  if (isError(fv)) return fv;
+  if (isError(type)) return type;
+  
+  const r = toNumber(rate);
+  if (isError(r)) return r;
+  
+  const n = toNumber(nper);
+  if (isError(n)) return n;
+  
+  const p = toNumber(pmt);
+  if (isError(p)) return p;
+  
+  const f = toNumber(fv);
+  if (isError(f)) return f;
+  
+  const t = toNumber(type);
+  if (isError(t)) return t;
+  
+  // Excel PV formula
+  if (r === 0) {
+    return -(p * n + f);
+  }
+  
+  const factor = Math.pow(1 + r, -n);
+  const pvPmt = p * ((1 - factor) / r) * (1 + r * t);
+  const pvFv = f * factor;
+  
+  return pvPmt + pvFv;
+}
+
+function fn_EDATE(start_date: RuntimeValue, months: RuntimeValue): RuntimeValue {
+  if (isError(start_date)) return start_date;
+  if (isError(months)) return months;
+  
+  const dateSerial = toNumber(start_date);
+  if (isError(dateSerial)) return dateSerial;
+  
+  const monthsToAdd = toNumber(months);
+  if (isError(monthsToAdd)) return monthsToAdd;
+  
+  const monthsInt = monthsToAdd >= 0 ? Math.floor(monthsToAdd) : Math.ceil(monthsToAdd);
+  
+  // Convert serial to date (1900 system with fake Feb 29, 1900)
+  const { year, month, day } = serialToDate(Math.floor(dateSerial));
+  
+  // Add months
+  let newMonth = month + monthsInt;
+  let newYear = year;
+  
+  while (newMonth > 12) {
+    newMonth -= 12;
+    newYear++;
+  }
+  
+  while (newMonth < 1) {
+    newMonth += 12;
+    newYear--;
+  }
+  
+  // Clamp day to end of month
+  const daysInMonth = getDaysInMonth(newYear, newMonth);
+  const newDay = Math.min(day, daysInMonth);
+  
+  const result = dateToSerial(newYear, newMonth, newDay);
+  
+  if (result < 0) return { error: '#NUM!' };
+  
+  return result;
+}
+
+// Date helpers (1900 system with Excel's fake Feb 29, 1900)
+function serialToDate(serial: number): { year: number; month: number; day: number } {
+  // Excel's 1900 date system: 1 = Jan 1, 1900, with fake leap year
+  let days = Math.floor(serial);
+  
+  // Handle the fake Feb 29, 1900 (serial 60)
+  if (days === 60) {
+    return { year: 1900, month: 2, day: 29 };
+  }
+  
+  if (days > 60) {
+    days--; // Adjust for fake leap day
+  }
+  
+  // Start from Jan 1, 1900 (serial 1)
+  let year = 1900;
+  let month = 1;
+  let day = 1;
+  
+  days--; // Serial 1 = Jan 1, so subtract 1
+  
+  // Add days
+  while (days > 0) {
+    const daysInMonth = getDaysInMonth(year, month);
+    if (days >= daysInMonth) {
+      days -= daysInMonth;
+      month++;
+      if (month > 12) {
+        month = 1;
+        year++;
+      }
+    } else {
+      day += days;
+      days = 0;
+    }
+  }
+  
+  return { year, month, day };
+}
+
+function dateToSerial(year: number, month: number, day: number): number {
+  // Convert to serial (1900 system)
+  let serial = 1; // Jan 1, 1900
+  
+  // Add days for complete years
+  for (let y = 1900; y < year; y++) {
+    serial += isLeapYear(y) ? 366 : 365;
+  }
+  
+  // Add days for complete months
+  for (let m = 1; m < month; m++) {
+    serial += getDaysInMonth(year, m);
+  }
+  
+  // Add days
+  serial += day - 1;
+  
+  // Adjust for fake Feb 29, 1900
+  if (serial >= 60) {
+    serial++;
+  }
+  
+  return serial;
+}
+
+function getDaysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    return isLeapYear(year) ? 29 : 28;
+  }
+  if ([4, 6, 9, 11].includes(month)) {
+    return 30;
+  }
+  return 31;
+}
+
+function isLeapYear(year: number): boolean {
+  // Excel treats 1900 as a leap year (bug)
+  if (year === 1900) return true;
+  
+  if (year % 400 === 0) return true;
+  if (year % 100 === 0) return false;
+  if (year % 4 === 0) return true;
+  return false;
+}
 `.trim();

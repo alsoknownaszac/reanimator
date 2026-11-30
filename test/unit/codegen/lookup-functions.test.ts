@@ -3,14 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 
-type ExcelError =
-  | '#DIV/0!'
-  | '#N/A'
-  | '#NAME?'
-  | '#NULL!'
-  | '#NUM!'
-  | '#REF!'
-  | '#VALUE!';
+type ExcelError = '#DIV/0!' | '#N/A' | '#NAME?' | '#NULL!' | '#NUM!' | '#REF!' | '#VALUE!';
 
 type RuntimeValue = number | string | boolean | null | { error: ExcelError };
 
