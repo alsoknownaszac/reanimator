@@ -44,30 +44,98 @@ function hasValidMagicBytes(bytes: Buffer): boolean {
   return false;
 }
 
-function checkZipBomb(bytes: Buffer): boolean {
-  // Simple heuristic: check if file is ZIP and scan for central directory
-  // A proper implementation would parse ZIP central directory to check uncompressed sizes
-  // For now, we'll implement a basic check
-  if (bytes.length < 4) return false;
-
+function checkZipBomb(bytes: Buffer): { isBomb: boolean; details?: string } {
   // Only check ZIP files (xlsx)
+  if (bytes.length < 4) return { isBomb: false };
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
-    return false;
+    return { isBomb: false };
   }
 
-  // Simplified check: if compressed file is suspiciously small but would expand >100MB
-  // This is not a complete implementation but serves as a guard
-  // A real implementation would parse ZIP central directory entries
-  const MAX_UNCOMPRESSED = 100 * 1024 * 1024;
+  const MAX_UNCOMPRESSED = 100 * 1024 * 1024; // 100 MB
 
-  // For this implementation, we'll rely on SheetJS's own limits
-  // and add a simple file size check
-  if (bytes.length > 50 * 1024 * 1024) {
-    // If compressed is >50MB, likely problem
-    return true;
+  try {
+    // Find End of Central Directory Record (EOCD)
+    // Signature: 0x50 0x4B 0x05 0x06
+    // EOCD is at the end of the file, before optional comment
+    // Max comment length is 65535, so search last 65KB
+    const searchStart = Math.max(0, bytes.length - 65 * 1024);
+    let eocdOffset = -1;
+
+    for (let i = bytes.length - 22; i >= searchStart; i--) {
+      if (
+        bytes[i] === 0x50 &&
+        bytes[i + 1] === 0x4b &&
+        bytes[i + 2] === 0x05 &&
+        bytes[i + 3] === 0x06
+      ) {
+        eocdOffset = i;
+        break;
+      }
+    }
+
+    if (eocdOffset === -1) {
+      // Could not find EOCD - not a valid ZIP
+      return { isBomb: false };
+    }
+
+    // Read EOCD fields
+    // Offset 8-9: Total number of central directory entries
+    // Offset 10-13: Size of central directory
+    // Offset 16-17: Central directory offset
+    const totalEntries = bytes.readUInt16LE(eocdOffset + 10);
+    const cdSize = bytes.readUInt32LE(eocdOffset + 12);
+    const cdOffset = bytes.readUInt32LE(eocdOffset + 16);
+
+    if (cdOffset + cdSize > bytes.length) {
+      // Malformed ZIP
+      return { isBomb: false };
+    }
+
+    // Parse central directory entries to sum uncompressed sizes
+    let totalUncompressed = 0;
+    let currentOffset = cdOffset;
+
+    for (let i = 0; i < totalEntries; i++) {
+      if (currentOffset + 46 > bytes.length) break;
+
+      // Central directory file header signature: 0x50 0x4B 0x01 0x02
+      if (
+        bytes[currentOffset] !== 0x50 ||
+        bytes[currentOffset + 1] !== 0x4b ||
+        bytes[currentOffset + 2] !== 0x01 ||
+        bytes[currentOffset + 3] !== 0x02
+      ) {
+        break; // Invalid entry
+      }
+
+      // Offset 24-27: Uncompressed size
+      const uncompressedSize = bytes.readUInt32LE(currentOffset + 24);
+      totalUncompressed += uncompressedSize;
+
+      // Early exit if already over limit
+      if (totalUncompressed > MAX_UNCOMPRESSED) {
+        return {
+          isBomb: true,
+          details: `ZIP_TOO_LARGE: Uncompressed size ${(totalUncompressed / 1024 / 1024).toFixed(1)} MB exceeds 100 MB limit`,
+        };
+      }
+
+      // Offset 28-29: File name length
+      // Offset 30-31: Extra field length
+      // Offset 32-33: File comment length
+      const fileNameLen = bytes.readUInt16LE(currentOffset + 28);
+      const extraLen = bytes.readUInt16LE(currentOffset + 30);
+      const commentLen = bytes.readUInt16LE(currentOffset + 32);
+
+      // Move to next entry (46 is the fixed header size)
+      currentOffset += 46 + fileNameLen + extraLen + commentLen;
+    }
+
+    return { isBomb: false };
+  } catch (error) {
+    // If parsing fails, be conservative and don't block
+    return { isBomb: false };
   }
-
-  return false;
 }
 
 function determineCellValueType(cell: XLSX.CellObject): CellValueType {
@@ -151,13 +219,14 @@ export function parseWorkbook(bytes: Buffer): Workbook {
   }
 
   // R2.4: Zip-bomb guard
-  if (checkZipBomb(bytes)) {
-    throw new DomainError('WORKBOOK_UNREADABLE', 'Archive exceeds 100 MB uncompressed', 422);
+  const zipCheck = checkZipBomb(bytes);
+  if (zipCheck.isBomb) {
+    throw new DomainError('WORKBOOK_UNREADABLE', zipCheck.details || 'Archive too large', 422);
   }
 
-  // R2.2: Call set_fs and set_cptable (spike finding)
-  XLSX.set_fs(undefined as any);
-  XLSX.set_cptable(undefined as any);
+  // R2.2: Don't disable fs/cptable - needed for XLS support
+  // XLSX.set_fs(undefined as any);
+  // XLSX.set_cptable(undefined as any);
 
   let wb: XLSX.WorkBook;
   try {

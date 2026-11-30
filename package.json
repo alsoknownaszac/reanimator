@@ -15,6 +15,7 @@
     "openapi:write": "tsx scripts/generate-openapi.ts",
     "openapi:check": "tsx scripts/check-openapi.ts",
     "diag:arith": "tsx scripts/diag-arith.ts",
+    "fixtures:export": "tsx test/fixtures/build.ts",
     "test:flow": "echo 'no flows yet' && exit 0",
     "build": "tsc -p tsconfig.json"
   },
