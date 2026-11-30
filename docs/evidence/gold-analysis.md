@@ -6,7 +6,7 @@
 - **Supported**: 12
 - **Unsupported**: 0
 - **Inputs**: 9
-- **Outputs**: 4
+- **Outputs**: 3
 - **Topo order length**: 12
 
 ## GOLD-02-loan
@@ -21,22 +21,18 @@
 ## GOLD-03-payroll
 
 - **Formula cells**: 13
-- **Supported**: 11
-- **Unsupported**: 2
-- **Inputs**: 14
-- **Outputs**: 11
-- **Topo order length**: 11
-
-**Unsupported reasons:**
-
-- UNSUPPORTED_FUNCTION: Function COUNTIF is not supported (2 cells)
+- **Supported**: 13
+- **Unsupported**: 0
+- **Inputs**: 17
+- **Outputs**: 13
+- **Topo order length**: 13
 
 ## GOLD-04-errors
 
 - **Formula cells**: 3
 - **Supported**: 3
 - **Unsupported**: 0
-- **Inputs**: 2
+- **Inputs**: 3
 - **Outputs**: 3
 - **Topo order length**: 3
 
@@ -53,3 +49,4 @@
 
 - UNSUPPORTED_FUNCTION: Function XIRR is not supported (1 cells)
 - UNSUPPORTED_FUNCTION: Function NOW is not supported (1 cells)
+

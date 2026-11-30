@@ -12,6 +12,7 @@ const SUPPORTED_FUNCTIONS = new Set([
   'ROUND',
   'AVERAGE',
   'SUMIF',
+  'COUNTIF',
   'ABS',
   'MIN',
   'MAX',
@@ -40,15 +41,31 @@ function extractDependencies(ast: ASTNode, sheetContext: string): string[] {
         break;
       case 'range':
         {
-          // For simplicity, add start and end (real implementation would expand)
+          // Expand range to all cells within it
           const sheet = node.start.sheet || sheetContext;
-          const startAddr = `${sheet}!${node.start.col}${node.start.row}`;
-          const endAddr = `${sheet}!${node.end.col}${node.end.row}`;
-          deps.push(startAddr);
-          deps.push(endAddr);
+          const startCol = columnToNumber(node.start.col);
+          const endCol = columnToNumber(node.end.col);
+          const startRow = node.start.row;
+          const endRow = node.end.row;
 
-          // Expand range (simplified - just corners for now)
-          // Real implementation would expand all cells in range
+          // Guard against huge ranges (>100k cells)
+          const rangeSize = (endCol - startCol + 1) * (endRow - startRow + 1);
+          if (rangeSize > 100000) {
+            // Cap to corners only for huge ranges
+            const startAddr = `${sheet}!${node.start.col}${node.start.row}`;
+            const endAddr = `${sheet}!${node.end.col}${node.end.row}`;
+            deps.push(startAddr);
+            deps.push(endAddr);
+          } else {
+            // Expand all cells in range
+            for (let col = startCol; col <= endCol; col++) {
+              for (let row = startRow; row <= endRow; row++) {
+                const colStr = numberToColumn(col);
+                const addr = `${sheet}!${colStr}${row}`;
+                deps.push(addr);
+              }
+            }
+          }
         }
         break;
       case 'unary':
@@ -69,6 +86,24 @@ function extractDependencies(ast: ASTNode, sheetContext: string): string[] {
 
   walk(ast);
   return Array.from(new Set(deps));
+}
+
+function columnToNumber(col: string): number {
+  let num = 0;
+  for (let i = 0; i < col.length; i++) {
+    num = num * 26 + (col.charCodeAt(i) - 65 + 1);
+  }
+  return num;
+}
+
+function numberToColumn(num: number): string {
+  let col = '';
+  while (num > 0) {
+    const rem = (num - 1) % 26;
+    col = String.fromCharCode(65 + rem) + col;
+    num = Math.floor((num - 1) / 26);
+  }
+  return col;
 }
 
 function checkSupported(ast: ASTNode): UnsupportedReason | null {

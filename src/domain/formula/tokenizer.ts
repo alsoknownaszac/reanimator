@@ -79,20 +79,39 @@ export function tokenize(formula: string): Token[] {
         num += peek();
         advance();
       }
+      // Handle scientific notation: e or E followed by optional +/- and digits
+      if (pos < formula.length && /[eE]/.test(peek())) {
+        num += peek();
+        advance();
+        if (pos < formula.length && /[+-]/.test(peek())) {
+          num += peek();
+          advance();
+        }
+        while (pos < formula.length && /\d/.test(peek())) {
+          num += peek();
+          advance();
+        }
+      }
       tokens.push({ type: 'NUMBER', value: num, pos: start });
       continue;
     }
 
-    // Error literals
+    // Error literals (fixed set)
     if (ch === '#') {
-      let err = '#';
-      advance();
-      while (pos < formula.length && /[A-Z0-9/!]/.test(peek())) {
-        err += peek();
-        advance();
+      const errorLiterals = ['#DIV/0!', '#REF!', '#NAME?', '#VALUE!', '#N/A', '#NUM!', '#NULL!'];
+      let matched = false;
+      for (const errLiteral of errorLiterals) {
+        if (formula.substring(pos, pos + errLiteral.length) === errLiteral) {
+          tokens.push({ type: 'ERROR', value: errLiteral, pos: start });
+          advance(errLiteral.length);
+          matched = true;
+          break;
+        }
       }
-      tokens.push({ type: 'ERROR', value: err, pos: start });
-      continue;
+      if (matched) {
+        continue;
+      }
+      // Fall through if not a recognized error literal
     }
 
     // Sheet reference with quotes 'Sheet Name'!

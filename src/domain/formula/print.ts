@@ -29,7 +29,7 @@ export function print(node: ASTNode): string {
     case 'range':
       return `${printCellRef(node.start)}:${printCellRef(node.end)}`;
     case 'name':
-      return node.name;
+      return node.name.toUpperCase();
     case 'unary':
       if (node.op === '%') {
         return `${print(node.operand)}%`;
@@ -42,6 +42,6 @@ export function print(node: ASTNode): string {
       return `(${left}${node.op}${right})`;
     }
     case 'function':
-      return `${node.name}(${node.args.map(print).join(',')})`;
+      return `${node.name.toUpperCase()}(${node.args.map(print).join(',')})`;
   }
 }
