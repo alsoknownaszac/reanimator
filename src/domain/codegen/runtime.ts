@@ -532,4 +532,241 @@ function fn_FIND(find_text: RuntimeValue, within_text: RuntimeValue, start_num: 
   
   return index + 1; // Convert to 1-based
 }
+
+// ============================================================================
+// Functions: Group C (SUMIF, COUNTIF, VLOOKUP)
+// ============================================================================
+
+// Wildcard matching for COUNTIF, SUMIF, VLOOKUP
+function matchWildcard(text: string, pattern: string): boolean {
+  // Convert Excel wildcards to regex: * → .*, ? → ., ~ → escape next
+  let regex = '^';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '~' && i + 1 < pattern.length) {
+      // Escape next character
+      regex += '\\\\' + pattern[i + 1];
+      i++;
+    } else if (ch === '*') {
+      regex += '.*';
+    } else if (ch === '?') {
+      regex += '.';
+    } else {
+      // Escape regex special chars - avoiding template parsing issues
+      const parts = ['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'];
+      let shouldEscape = false;
+      for (const p of parts) {
+        if (ch === p) {
+          shouldEscape = true;
+          break;
+        }
+      }
+      if (shouldEscape) {
+        regex += '\\\\' + ch;
+      } else {
+        regex += ch;
+      }
+    }
+  }
+  regex += '$';
+  
+  try {
+    return new RegExp(regex, 'i').test(text); // Case-insensitive
+  } catch {
+    return false;
+  }
+}
+
+// Parse criteria like ">5", "<=10", "text", "text*"
+function parseCriteria(criteria: RuntimeValue): { op: string; value: any } | null {
+  if (isError(criteria)) return null;
+  
+  if (typeof criteria === 'number') {
+    return { op: '=', value: criteria };
+  }
+  
+  if (typeof criteria === 'boolean') {
+    return { op: '=', value: criteria };
+  }
+  
+  if (criteria === null) {
+    return { op: '=', value: 0 };
+  }
+  
+  const str = String(criteria);
+  
+  // Check for operator prefix
+  const match = str.match(/^(=|<>|<=|>=|<|>)(.*)$/);
+  if (match) {
+    const op = match[1];
+    const valueStr = match[2].trim();
+    
+    // Try to parse as number
+    const num = Number(valueStr);
+    if (!isNaN(num)) {
+      return { op, value: num };
+    }
+    
+    return { op, value: valueStr };
+  }
+  
+  // No operator - check if it's a number
+  const num = Number(str);
+  if (!isNaN(num)) {
+    return { op: '=', value: num };
+  }
+  
+  // Text with possible wildcards
+  return { op: '=', value: str };
+}
+
+function matchCriteria(cellValue: RuntimeValue, criteria: RuntimeValue): boolean {
+  if (isError(cellValue)) return false;
+  
+  const parsed = parseCriteria(criteria);
+  if (!parsed) return false;
+  
+  const { op, value } = parsed;
+  
+  // Handle wildcards for text
+  if (typeof value === 'string' && (value.includes('*') || value.includes('?'))) {
+    const cellStr = String(cellValue);
+    return matchWildcard(cellStr, value);
+  }
+  
+  // Type coercion for comparison
+  let cellVal = cellValue;
+  if (cellVal === null) cellVal = 0;
+  
+  if (op === '=') {
+    if (typeof value === 'string' && typeof cellVal === 'string') {
+      return value.toLowerCase() === cellVal.toLowerCase(); // Case-insensitive
+    }
+    return cellVal === value;
+  }
+  
+  if (op === '<>') {
+    if (typeof value === 'string' && typeof cellVal === 'string') {
+      return value.toLowerCase() !== cellVal.toLowerCase();
+    }
+    return cellVal !== value;
+  }
+  
+  // Numeric comparisons
+  const cellNum = typeof cellVal === 'number' ? cellVal : Number(cellVal);
+  const valueNum = typeof value === 'number' ? value : Number(value);
+  
+  if (isNaN(cellNum) || isNaN(valueNum)) return false;
+  
+  if (op === '<') return cellNum < valueNum;
+  if (op === '>') return cellNum > valueNum;
+  if (op === '<=') return cellNum <= valueNum;
+  if (op === '>=') return cellNum >= valueNum;
+  
+  return false;
+}
+
+function fn_COUNTIF(range: RuntimeValue[][], criteria: RuntimeValue): RuntimeValue {
+  if (isError(criteria)) return criteria;
+  
+  let count = 0;
+  
+  for (const val of flattenRange(range)) {
+    if (isError(val)) return val;
+    
+    if (matchCriteria(val, criteria)) {
+      count++;
+    }
+  }
+  
+  return count;
+}
+
+function fn_SUMIF(range: RuntimeValue[][], criteria: RuntimeValue, sum_range?: RuntimeValue[][]): RuntimeValue {
+  if (isError(criteria)) return criteria;
+  
+  const sumRange = sum_range || range;
+  const flatRange = flattenRange(range);
+  const flatSum = flattenRange(sumRange);
+  
+  let sum = 0;
+  
+  for (let i = 0; i < flatRange.length; i++) {
+    const val = flatRange[i];
+    if (isError(val)) return val;
+    
+    if (matchCriteria(val, criteria)) {
+      // Use aligned cell from sum_range
+      const sumVal = i < flatSum.length ? flatSum[i] : null;
+      if (isError(sumVal)) return sumVal;
+      
+      if (typeof sumVal === 'number') {
+        sum += sumVal;
+      } else if (sumVal !== null) {
+        const n = toNumber(sumVal);
+        if (isError(n)) return n;
+        sum += n;
+      }
+    }
+  }
+  
+  return sum;
+}
+
+function fn_VLOOKUP(lookup_value: RuntimeValue, table: RuntimeValue[][], col_index: RuntimeValue, range_lookup: RuntimeValue = true): RuntimeValue {
+  if (isError(lookup_value)) return lookup_value;
+  if (isError(col_index)) return col_index;
+  if (isError(range_lookup)) return range_lookup;
+  
+  const colIdx = toNumber(col_index);
+  if (isError(colIdx)) return colIdx;
+  
+  const col = Math.floor(colIdx);
+  if (col < 1) return { error: '#VALUE!' };
+  if (col > table[0].length) return { error: '#REF!' };
+  
+  const approx = toBoolean(range_lookup);
+  const isApprox = !isError(approx) && approx;
+  
+  // Exact match
+  if (!isApprox) {
+    for (const row of table) {
+      const firstCell = row[0];
+      if (isError(firstCell)) continue;
+      
+      // Exact match with case-insensitive text, wildcards
+      if (typeof lookup_value === 'string' && typeof firstCell === 'string') {
+        if (matchCriteria(firstCell, lookup_value)) {
+          return row[col - 1] || null;
+        }
+      } else {
+        if (firstCell === lookup_value) {
+          return row[col - 1] || null;
+        }
+      }
+    }
+    return { error: '#N/A' };
+  }
+  
+  // Approximate match (sorted, binary search semantics)
+  let lastMatch: RuntimeValue[] | null = null;
+  
+  for (const row of table) {
+    const firstCell = row[0];
+    if (isError(firstCell)) continue;
+    
+    const cmp = compare(firstCell, lookup_value);
+    if (isError(cmp)) continue;
+    
+    if (cmp <= 0) {
+      lastMatch = row;
+    } else {
+      break; // Assumes sorted
+    }
+  }
+  
+  if (!lastMatch) return { error: '#N/A' };
+  
+  return lastMatch[col - 1] || null;
+}
 `.trim();
