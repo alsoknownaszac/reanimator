@@ -6,6 +6,9 @@
  *
  * Failing tests (18) have been quarantined to test/property/quarantine.property.test.ts
  * pending tech-lead review.
+ *
+ * isEmptyStringCoercion: classified by tech lead 2026-11-30 as a HyperFormula deviation.
+ * Excel: =""+1 → #VALUE!; HyperFormula → 1; ours follows Excel.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import fc from 'fast-check';
