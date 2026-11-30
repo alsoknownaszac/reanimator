@@ -287,3 +287,11 @@ Based on Q2 results, proposed classification:
 - EXP (precision/overflow differences)
 
 **Recommendation**: Start build with "ship" tier (9 functions), add "stretch" tier (2 functions) after LibreOffice validation, document "unsupported" tier in health report.
+
+---
+
+## Note on Date Configuration (2026-11-30)
+
+The spike used HyperFormula config `nullDate: { year: 1899, month: 12, day: 30 }` with `leapYear1900: true`, which shifts all date serials by one day relative to Excel's convention. Date-function match rates in this report are affected by this discrepancy.
+
+Corrected configuration (Excel-compatible): `nullDate: { year: 1899, month: 12, day: 31 }` with `leapYear1900: true`, implemented in `src/test-support/oracle.ts`. With the corrected config, DATE(1900,1,1) = serial 1 (Excel's convention).

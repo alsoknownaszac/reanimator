@@ -26,15 +26,15 @@ function dateToSerial(y: number, m: number, d: number): number {
 
 function ourEDATE(dateSerial: number, monthsToAdd: number): number | string {
   if (dateSerial < 0) return '#NUM!';
-  
+
   const { y, m, d } = serialToDate(Math.floor(dateSerial));
-  
+
   const total = y * 12 + (m - 1) + Math.trunc(monthsToAdd);
   const ny = Math.floor(total / 12);
-  const nm = (total % 12 + 12) % 12 + 1;
-  
+  const nm = (((total % 12) + 12) % 12) + 1;
+
   const dim = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
-  
+
   let targetDay = d;
   if (y === 1900 && m === 2 && d === 29) {
     if (ny !== 1900 || nm !== 2) {
@@ -43,11 +43,11 @@ function ourEDATE(dateSerial: number, monthsToAdd: number): number | string {
   } else {
     targetDay = Math.min(d, dim);
   }
-  
+
   const result = dateToSerial(ny, nm, targetDay);
-  
+
   if (result < 1) return '#NUM!';
-  
+
   return result;
 }
 
@@ -71,29 +71,39 @@ console.log('─'.repeat(100));
 for (const [input, months, description] of cases) {
   let serial: number;
   let inputStr: string;
-  
+
   if (typeof input === 'string') {
     // Parse date string "31-Mar-2023" → serial
     const parts = input.match(/(\d+)-(\w+)-(\d+)/);
     if (!parts) continue;
     const monthNames: Record<string, number> = {
-      Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6,
-      Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12
+      Jan: 1,
+      Feb: 2,
+      Mar: 3,
+      Apr: 4,
+      May: 5,
+      Jun: 6,
+      Jul: 7,
+      Aug: 8,
+      Sep: 9,
+      Oct: 10,
+      Nov: 11,
+      Dec: 12,
     };
     const day = parseInt(parts[1]);
     const month = monthNames[parts[2]];
     const year = parseInt(parts[3]);
-    
+
     serial = hf.calculateFormula(`=DATE(${year},${month},${day})`, 0) as number;
     inputStr = `${input} (${serial})`;
   } else {
     serial = input;
     inputStr = String(input);
   }
-  
+
   // Our implementation
   const ours = ourEDATE(serial, months);
-  
+
   // HyperFormula
   const hfFormula = `=EDATE(${serial}, ${months})`;
   let hfResult: number | string;
@@ -107,17 +117,25 @@ for (const [input, months, description] of cases) {
   } catch (e) {
     hfResult = '#ERROR';
   }
-  
+
   const match = ours === hfResult;
-  const note = !match ? (typeof ours === 'number' && typeof hfResult === 'number' && Math.abs(ours - hfResult) === 1 ? ' (HF bug)' : ' (HF exception)') : '';
-  
+  const note = !match
+    ? typeof ours === 'number' && typeof hfResult === 'number' && Math.abs(ours - hfResult) === 1
+      ? ' (HF bug)'
+      : ' (HF exception)'
+    : '';
+
   console.log(
-    `${inputStr.padEnd(14)} | ${String(months).padStart(6)} | ${String(ours).padStart(8)} | ${String(hfResult).padStart(12)} | ${(match ? '✓' : '✗').padStart(5)} | ${description}${note}`
+    `${inputStr.padEnd(14)} | ${String(months).padStart(6)} | ${String(ours).padStart(8)} | ${String(hfResult).padStart(12)} | ${(match ? '✓' : '✗').padStart(5)} | ${description}${note}`,
   );
 }
 
 console.log('═'.repeat(100));
 console.log('\nNotes:');
-console.log('- HF bug (45322,1): HyperFormula returns 28-Feb-2024 instead of 29-Feb-2024 (leap year)');
-console.log('- HF exception (45322,1.9): HyperFormula returns #NUM! for fractional months (Excel truncates)');
-console.log('- Our implementation follows Excel\'s documented behavior');
+console.log(
+  '- HF bug (45322,1): HyperFormula returns 28-Feb-2024 instead of 29-Feb-2024 (leap year)',
+);
+console.log(
+  '- HF exception (45322,1.9): HyperFormula returns #NUM! for fractional months (Excel truncates)',
+);
+console.log("- Our implementation follows Excel's documented behavior");

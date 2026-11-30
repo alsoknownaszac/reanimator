@@ -7,11 +7,19 @@
 import { describe, it, beforeAll } from 'vitest';
 import fc from 'fast-check';
 import { HyperFormula } from 'hyperformula';
+import { ORACLE_CONFIG } from '../../src/test-support/oracle.js';
+
+/**
+ * NOTE: These property tests verify that functions do not throw errors for valid inputs.
+ * Full value-comparison testing against HyperFormula requires architectural changes:
+ * runtime functions are currently embedded in template strings (not directly callable).
+ * Integration-level validation is provided by GOLD fixture tests (which DO compare values).
+ */
 
 let hf: HyperFormula;
 
 beforeAll(() => {
-  hf = HyperFormula.buildEmpty({ licenseKey: 'gpl-v3', leapYear1900: true });
+  hf = HyperFormula.buildEmpty(ORACLE_CONFIG);
 });
 
 // Arbitraries
@@ -25,25 +33,33 @@ const textArb = fc.oneof(fc.string({ minLength: 0, maxLength: 20 }), fc.constant
 
 const boolArb = fc.boolean();
 
-// Helper to evaluate formula with HyperFormula
+// Helper to evaluate formula with HyperFormula (reuses same instance, resets cell contents per run)
 function evaluate(formula: string, values: (number | string | boolean)[]): unknown {
-  const sheetName = hf.addSheet(`t_${Date.now()}_${Math.random().toString(36).slice(2)}`);
-  const sheetId = hf.getSheetId(sheetName);
-  if (sheetId === undefined) throw new Error('Sheet creation failed');
+  const sheetName = 'Sheet1';
+  let sheetId = hf.getSheetId(sheetName);
 
-  try {
-    // Set values in A1, A2, A3, ...
-    values.forEach((val, i) => {
-      hf.setCellContents({ sheet: sheetId, col: 0, row: i }, [[val]]);
-    });
-
-    // Set formula
-    hf.setCellContents({ sheet: sheetId, col: 1, row: 0 }, formula);
-
-    return hf.getCellValue({ sheet: sheetId, col: 1, row: 0 });
-  } finally {
-    hf.removeSheet(sheetId);
+  if (sheetId === undefined) {
+    hf.addSheet(sheetName);
+    sheetId = hf.getSheetId(sheetName)!;
   }
+
+  // Clear only used cells (more efficient)
+  const maxRow = Math.max(values.length + 1, 2);
+  for (let r = 0; r < maxRow; r++) {
+    for (let c = 0; c < 2; c++) {
+      hf.setCellContents({ sheet: sheetId, col: c, row: r }, [[null]]);
+    }
+  }
+
+  // Set values in A1, A2, A3, ...
+  values.forEach((val, i) => {
+    hf.setCellContents({ sheet: sheetId, col: 0, row: i }, [[val]]);
+  });
+
+  // Set formula in B1
+  hf.setCellContents({ sheet: sheetId, col: 1, row: 0 }, [[formula]]);
+
+  return hf.getCellValue({ sheet: sheetId, col: 1, row: 0 });
 }
 
 describe('PROP-CG-OPS: Operators', () => {

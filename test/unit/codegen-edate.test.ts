@@ -15,7 +15,7 @@ describe('TC-CG-FN-18: EDATE value tests', () => {
     hf.setCellContents({ sheet: 0, col: 0, row: 0 }, [['=DATE(2024,2,29)']]);
     const date_2024_02_29 = hf.getCellValue({ sheet: 0, col: 0, row: 0 });
     const date_2024_03_01 = hf.calculateFormula('=DATE(2024,3,1)', 0);
-    
+
     // With corrected oracle (nullDate 1899-12-31), DATE(2024,2,29) = 45351, DATE(2024,3,1) = 45352
     expect(date_2024_02_29).toBe(45351); // 2024 is a real leap year
     expect(date_2024_03_01).toBe(45352);

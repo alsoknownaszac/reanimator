@@ -40,7 +40,7 @@ console.log(`\nserialToDate(45292) = {y:${y}, m:${m}, d:${d}}`);
 
 const total = y * 12 + (m - 1) + Math.trunc(2);
 const ny = Math.floor(total / 12);
-const nm = (total % 12 + 12) % 12 + 1;
+const nm = (((total % 12) + 12) % 12) + 1;
 console.log(`target: {y:${ny}, m:${nm}}`);
 
 const dim = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
