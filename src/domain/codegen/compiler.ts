@@ -121,6 +121,11 @@ export function compileWorkbook(
 
     const id = ctx.getIdentifier(address);
     const label = extractLabel(workbook, address);
+
+    // Set current sheet context from address (Sheet!A1)
+    const [sheet] = address.split('!');
+    if (sheet) ctx.setCurrentSheet(sheet);
+
     const expr = ctx.compileExpr(graphCell.ast);
 
     const stmt: IRStatement = { id, ref: address, expr };
@@ -138,11 +143,13 @@ class CompilerContext {
   private identifiers = new Map<string, string>(); // address → identifier
   private identifierCounts = new Map<string, number>(); // base → count for collision handling
   private definedNameMap = new Map<string, string>(); // name → formula
+  public currentSheet: string; // current sheet context for resolving relative refs
 
   constructor(workbook: Workbook, graph: Graph, analysis: Analysis) {
     this.workbook = workbook;
     this.graph = graph;
     this.analysis = analysis;
+    this.currentSheet = workbook.sheets.keys().next().value || '';
 
     // Build defined name map
     for (const name of workbook.definedNames) {
@@ -177,6 +184,15 @@ class CompilerContext {
     return id;
   }
 
+  setCurrentSheet(sheet: string): void {
+    this.currentSheet = sheet;
+  }
+
+  resolveCell(ref: CellRef): string {
+    const sheet = ref.sheet || this.currentSheet;
+    return `${sheet}!${ref.col}${ref.row}`;
+  }
+
   compileExpr(ast: ASTNode): IRExpr {
     switch (ast.kind) {
       case 'number':
@@ -188,7 +204,7 @@ class CompilerContext {
       case 'error':
         return { kind: 'literal', value: { error: ast.value as any } };
       case 'cell': {
-        const address = resolveCell(ast.ref, this.workbook);
+        const address = this.resolveCell(ast.ref);
         // Check if this is an input or a calculated cell
         const isInput = this.analysis.inputs.some((inp) => inp.address === address);
         if (isInput) {
@@ -254,18 +270,13 @@ function parseAddress(address: string): { sheet: string; col: string; row: numbe
   return { sheet: match[1]!, col: match[2]!, row: parseInt(match[3]!, 10) };
 }
 
-function resolveCell(ref: CellRef, workbook: Workbook): string {
-  const sheet = ref.sheet || workbook.sheets.keys().next().value;
-  return `${sheet}!${ref.col}${ref.row}`;
-}
-
 function expandRange(
   start: CellRef,
   end: CellRef,
   workbook: Workbook,
   ctx: CompilerContext,
 ): IRExpr[][] {
-  const sheet = start.sheet || workbook.sheets.keys().next().value;
+  const sheet = start.sheet || ctx.currentSheet || workbook.sheets.keys().next().value;
 
   const startCol = columnToNumber(start.col);
   const endCol = columnToNumber(end.col);

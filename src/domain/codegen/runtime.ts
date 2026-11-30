@@ -852,118 +852,54 @@ function fn_EDATE(start_date: RuntimeValue, months: RuntimeValue): RuntimeValue 
   const monthsToAdd = toNumber(months);
   if (isError(monthsToAdd)) return monthsToAdd;
   
-  const monthsInt = monthsToAdd >= 0 ? Math.floor(monthsToAdd) : Math.ceil(monthsToAdd);
+  if (dateSerial < 0) return { error: '#NUM!' };
   
-  // Convert serial to date (1900 system with fake Feb 29, 1900)
-  const { year, month, day } = serialToDate(Math.floor(dateSerial));
+  const { y, m, d } = serialToDate(Math.floor(dateSerial));
   
-  // Add months
-  let newMonth = month + monthsInt;
-  let newYear = year;
+  const total = y * 12 + (m - 1) + Math.trunc(monthsToAdd);
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12 + 12) % 12 + 1;
   
-  while (newMonth > 12) {
-    newMonth -= 12;
-    newYear++;
+  // Days in target month
+  const dim = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  
+  // Handle fake Feb 29, 1900
+  let targetDay = d;
+  if (y === 1900 && m === 2 && d === 29) {
+    // Keep 29 only if target is also Feb-1900 (months === 0)
+    if (ny !== 1900 || nm !== 2) {
+      targetDay = Math.min(28, dim);
+    }
+  } else {
+    targetDay = Math.min(d, dim);
   }
   
-  while (newMonth < 1) {
-    newMonth += 12;
-    newYear--;
-  }
+  const result = dateToSerial(ny, nm, targetDay);
   
-  // Clamp day to end of month
-  const daysInMonth = getDaysInMonth(newYear, newMonth);
-  const newDay = Math.min(day, daysInMonth);
-  
-  const result = dateToSerial(newYear, newMonth, newDay);
-  
-  if (result < 0) return { error: '#NUM!' };
+  if (result < 1) return { error: '#NUM!' };
   
   return result;
 }
 
 // Date helpers (1900 system with Excel's fake Feb 29, 1900)
-function serialToDate(serial: number): { year: number; month: number; day: number } {
-  // Excel's 1900 date system: 1 = Jan 1, 1900, with fake leap year
-  let days = Math.floor(serial);
+const DAY = 86400000;
+const BASE = Date.UTC(1899, 11, 31); // serial 0
+
+function serialToDate(s: number): { y: number; m: number; d: number } {
+  s = Math.trunc(s);
   
-  // Handle the fake Feb 29, 1900 (serial 60)
-  if (days === 60) {
-    return { year: 1900, month: 2, day: 29 };
-  }
+  if (s === 60) return { y: 1900, m: 2, d: 29 }; // Excel's fake 29-Feb-1900
   
-  if (days > 60) {
-    days--; // Adjust for fake leap day
-  }
+  const n = s < 60 ? s : s - 1;
   
-  // Start from Jan 1, 1900 (serial 1)
-  let year = 1900;
-  let month = 1;
-  let day = 1;
+  const dt = new Date(BASE + n * DAY);
   
-  days--; // Serial 1 = Jan 1, so subtract 1
-  
-  // Add days
-  while (days > 0) {
-    const daysInMonth = getDaysInMonth(year, month);
-    if (days >= daysInMonth) {
-      days -= daysInMonth;
-      month++;
-      if (month > 12) {
-        month = 1;
-        year++;
-      }
-    } else {
-      day += days;
-      days = 0;
-    }
-  }
-  
-  return { year, month, day };
+  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
 }
 
-function dateToSerial(year: number, month: number, day: number): number {
-  // Convert to serial (1900 system)
-  let serial = 1; // Jan 1, 1900
+function dateToSerial(y: number, m: number, d: number): number {
+  const days = Math.round((Date.UTC(y, m - 1, d) - BASE) / DAY);
   
-  // Add days for complete years
-  for (let y = 1900; y < year; y++) {
-    serial += isLeapYear(y) ? 366 : 365;
-  }
-  
-  // Add days for complete months
-  for (let m = 1; m < month; m++) {
-    serial += getDaysInMonth(year, m);
-  }
-  
-  // Add days
-  serial += day - 1;
-  
-  // Adjust for fake Feb 29, 1900
-  if (serial >= 60) {
-    serial++;
-  }
-  
-  return serial;
-}
-
-function getDaysInMonth(year: number, month: number): number {
-  if (month === 2) {
-    return isLeapYear(year) ? 29 : 28;
-  }
-  if ([4, 6, 9, 11].includes(month)) {
-    return 30;
-  }
-  return 31;
-}
-
-function isLeapYear(year: number): boolean {
-  // Excel treats 1900 as a leap year (bug)
-  if (year === 1900) return true;
-  
-  if (year % 400 === 0) return true;
-  if (year % 100 === 0) return false;
-  if (year % 4 === 0) return true;
-  return false;
+  return days >= 60 ? days + 1 : days;
 }
 `.trim();
