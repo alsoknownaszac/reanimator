@@ -1,27 +1,30 @@
 # Reanimator — Build Sequence
 
-Status: v1 · 2026-11-27 · Source: `docs/plan.md` · Delivery model: one owner running Kiro (IDE) as builder, Claude as tech lead reviewing every Report. Estimates are Kiro working hours for that model and are not transferable.
+Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner running Kiro (IDE) as builder, Claude as tech lead reviewing every Report.
 
-**Calendar:** Fri 11-28 → Thu 12-03 build; Fri 12-04 submit (deadline 11 PM Lagos). Needs ~6.5 Kiro-hours per day.
+**Compressed schedule (owner-approved 2026-11-30):**
+- Mon 30 Nov: Steps 02 + 03
+- Tue 1 Dec: Step 04 (design reviewed first)
+- Wed 2 Dec: Step 05 (design reviewed first), then Steps 06+07 merged
+- Thu 3 Dec: Step 08 (reduced: 2 tools, 2h), Step 09 (reduced: core flow only, 3h)
+- Fri 4 Dec: README, video, Kiro write-up, submission by 20:00 Lagos
 
-| #   | Step                                                             | Est. h  | Target day    | Review                              | Status | Actual |
-| --- | ---------------------------------------------------------------- | ------- | ------------- | ----------------------------------- | ------ | ------ |
-| 01  | Walking skeleton + CI + first deploy                             | 3       | Sat 28        | advisory                            | ✓      | 3.5    |
-| 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | Fri 28        | advisory                            | ☐      |
-| 03  | Formula parser + dependency graph + I/O inference                | 4       | Sat 29        | advisory                            | ☐      |
-| 04  | Code generator + runtime helpers                                 | 6       | Sat 29–Sun 30 | **blocking: design reviewed first** | ☐      |
-| 05  | Proof engine (cached + scenario)                                 | 5       | Sun 30–Mon 1  | **blocking: design reviewed first** | ☐      |
-| 06  | Detectors + reports + zip                                        | 3       | Mon 1         | advisory                            | ☐      |
-| 07  | Complete API + OpenAPI + deploy                                  | 3       | Mon 1         | advisory                            | ☐      |
-| 08  | Kiro Power (MCP server + steering)                               | 4       | Tue 2         | blocking audit                      | ☐      |
-| 09  | Frontend (single page)                                           | 5       | Tue 2–Wed 3   | advisory                            | ☐      |
-| 10  | Hardening, corpus run, README, demo fixtures                     | 2       | Wed 3         | advisory                            | ☐      |
-| —   | Submission: video, Kiro write-up, blog, social, Devpost form     | (owner) | Thu 3–Fri 4   | —                                   | ☐      |
-|     | **Total**                                                        | **38**  |               |                                     |        |
+**Cuts (owner-approved 2026-11-30):** Step 06 keeps only HARDCODED_CONSTANT; Step 10 corpus run deferred; reanimate_generate tool deferred; frontend polish deferred.
 
-**Critical path:** 01 → 02 → 03 → 04 → 05 → 07 → 09. Step 08 can run after 05. Step 06 after 05.
-**Most likely to overrun:** 04 (Excel semantics) and 05 (scenario domains). Contingency lives there.
-**Cut in this order if behind:** Should-items in plan §3 → Step 10 corpus run → frontend polish (keep upload/results/download only) → Power reduced to one tool (`reanimate_prove`). Never cut: tests, the cached-value check, wording rules.
+| #   | Step                                                             | Est. h  | Status | Actual |
+| --- | ---------------------------------------------------------------- | ------- | ------ | ------ |
+| 01  | Walking skeleton + CI + first deploy                             | 3       | ✓      | 3.5    |
+| 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | ☐      |        |
+| 03  | Formula parser + dependency graph + I/O inference                | 4       | ☐      |        |
+| 04  | Code generator + runtime helpers (design reviewed first)         | 6       | ☐      |        |
+| 05  | Proof engine (cached + scenario) (design reviewed first)         | 5       | ☐      |        |
+| 06  | HARDCODED_CONSTANT detector + reports + zip                      | 2       | ☐      |        |
+| 07  | Complete API + OpenAPI + deploy (merged with 06)                 | 2       | ☐      |        |
+| 08  | Kiro Power: 2 tools (analyze, prove), MCP server + steering      | 2       | ☐      |        |
+| 09  | Frontend: upload / inputs-outputs / results / download           | 3       | ☐      |        |
+| 10  | README, demo fixtures, final deploy                              | 1       | ☐      |        |
+| —   | Submission materials                                             | (owner) | ☐      |        |
+|     | **Total**                                                        | **27**  |        |        |
 
 ---
 
