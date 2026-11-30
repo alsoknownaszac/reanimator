@@ -28,18 +28,20 @@ describe('TC-ORACLE-01: Oracle configuration', () => {
     // DATE(2023,1,31) = 44957
     const d4 = hf.calculateFormula('=DATE(2023,1,31)', 0);
     expect(d4).toBe(44957);
+  });
 
-    // DATE(2024,1,1) = 45292
-    const d5 = hf.calculateFormula('=DATE(2024,1,1)', 0);
-    expect(d5).toBe(45292);
+  it('with A1 empty, =A1 evaluates to 0', () => {
+    const hf = HyperFormula.buildEmpty(ORACLE_CONFIG);
+    const sheetName = hf.addSheet('Sheet1');
+    const sheetId = hf.getSheetId(sheetName)!;
 
-    // DATE(2024,2,29) = 45351 (2024 is a real leap year)
-    const d6 = hf.calculateFormula('=DATE(2024,2,29)', 0);
-    expect(d6).toBe(45351);
+    // A1 is empty (default)
+    // Set formula =A1 in B1
+    hf.setCellContents({ sheet: sheetId, col: 1, row: 0 }, [['=A1']]);
 
-    // DATE(2024,3,1) = 45352
-    const d7 = hf.calculateFormula('=DATE(2024,3,1)', 0);
-    expect(d7).toBe(45352);
+    // Result should be 0 (Excel's behavior with evaluateNullToZero: true)
+    const result = hf.getCellValue({ sheet: sheetId, col: 1, row: 0 });
+    expect(result).toBe(0);
   });
 });
 

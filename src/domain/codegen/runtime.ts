@@ -211,19 +211,21 @@ function op_concat(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
 }
 
 function op_unary_plus(operand: RuntimeValue): RuntimeValue {
-  if (isError(operand)) return operand;
-  // Excel: unary + on blank returns 0 (number), not blank
-  const n = toNumber(operand);
-  if (isError(n)) return n;
-  return n;
+  // Excel: unary + is a no-op, except empty cells evaluate to 0
+  // +FALSE → FALSE, +"abc" → "abc", +5 → 5, +error → error
+  // Special case: if operand is blank (null), it came from an empty cell → 0
+  if (isBlank(operand)) return 0;
+  return operand;
 }
 
 function op_unary_minus(operand: RuntimeValue): RuntimeValue {
+  // Excel: unary - coerces to number
+  // −FALSE → 0, −TRUE → −1, −"3" → −3, −"abc" → #VALUE!, −blank → 0
   if (isError(operand)) return operand;
-  // Excel: unary - on blank returns 0 (number), not blank
   const n = toNumber(operand);
   if (isError(n)) return n;
-  return -n;
+  // Normalize -0 to 0
+  return n === 0 ? 0 : -n;
 }
 
 function op_percent(operand: RuntimeValue): RuntimeValue {

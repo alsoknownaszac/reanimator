@@ -7,14 +7,11 @@
  * Failing tests (18) have been quarantined to test/property/quarantine.property.test.ts
  * pending tech-lead review.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import fc from 'fast-check';
 import HyperFormula from 'hyperformula';
 import { ORACLE_CONFIG } from '../../src/test-support/oracle.js';
 import { loadRuntime } from '../support/runtime-loader.js';
-
-// Documented exceptions: cases where HyperFormula differs from Excel's documented behavior
-export const EXCEPTIONS: Array<{ case: string; ours: any; hf: any; reason: string }> = [];
 
 /**
  * Compare two values, handling known HyperFormula exceptions
@@ -81,52 +78,15 @@ function compareValues(a: any, b: any): 'MATCH' | 'mismatch' {
 }
 
 /**
- * Check if a mismatch is a known HyperFormula exception
- * Returns true if the mismatch should be ignored (and logged to EXCEPTIONS)
+ * Check if mismatch is due to HyperFormula's empty string coercion
+ * HyperFormula coerces "" to 0 in arithmetic; Excel returns #VALUE!
  */
-function isHyperFormulaException(operatorOrFn: string, inputs: any[], ours: any, hf: any): boolean {
-  // HyperFormula coerces empty string "" to 0 in arithmetic; Excel returns #VALUE!
+function isEmptyStringCoercion(ours: any, hf: any, inputs: any[]): boolean {
   const hasEmptyString = inputs.some((v) => v === '');
   const oursIsValueError =
     typeof ours === 'object' && ours && 'value' in ours && ours.value === '#VALUE!';
   const hfIsNumber = typeof hf === 'number';
-
-  if (hasEmptyString && oursIsValueError && hfIsNumber) {
-    EXCEPTIONS.push({
-      case: `${operatorOrFn}(${inputs.map((v) => JSON.stringify(v)).join(', ')})`,
-      ours,
-      hf,
-      reason: 'HyperFormula coerces "" to 0 in arithmetic; Excel returns #VALUE!',
-    });
-    return true;
-  }
-
-  // HyperFormula treats unary + on blank as blank; Excel returns 0
-  if (operatorOrFn === 'op_unary_plus' && inputs[0] === null && ours === 0 && hf === null) {
-    EXCEPTIONS.push({
-      case: `${operatorOrFn}(${inputs.map((v) => JSON.stringify(v)).join(', ')})`,
-      ours,
-      hf,
-      reason: 'HyperFormula returns blank for +blank; Excel returns 0 (we match Excel)',
-    });
-    return true;
-  }
-
-  // HyperFormula may differ on text coercion in functions
-  const hasTextLikeNumber = inputs.some(
-    (v) => typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v.trim())),
-  );
-  if (hasTextLikeNumber && oursIsValueError) {
-    EXCEPTIONS.push({
-      case: `${operatorOrFn}(${inputs.map((v) => JSON.stringify(v)).join(', ')})`,
-      ours,
-      hf,
-      reason: 'HyperFormula may coerce numeric text differently than Excel in some contexts',
-    });
-    return true;
-  }
-
-  return false;
+  return hasEmptyString && oursIsValueError && hfIsNumber;
 }
 
 let hf: HyperFormula;
@@ -142,19 +102,6 @@ beforeAll(() => {
   runtime = loadRuntime();
 
   console.log(`\n✓ Loaded ${Object.keys(runtime).length} runtime helpers for property tests`);
-});
-
-afterAll(() => {
-  if (EXCEPTIONS.length > 0) {
-    console.log('\n=== DOCUMENTED EXCEPTIONS (HyperFormula deviations from Excel) ===');
-    EXCEPTIONS.forEach((ex) => {
-      console.log(`  ${ex.case}`);
-      console.log(`    Ours: ${JSON.stringify(ex.ours)}`);
-      console.log(`    HF:   ${JSON.stringify(ex.hf)}`);
-      console.log(`    Reason: ${ex.reason}`);
-    });
-    console.log(`\nTotal exceptions: ${EXCEPTIONS.length}\n`);
-  }
 });
 
 // Helper: evaluate formula in HyperFormula with correct type handling
@@ -286,11 +233,7 @@ describe('PROP-CG-OPS: Operators', () => {
         const expected = evaluateHF('=A1+B1', [[a, b]]);
         const actual = toPlain(runtime.op_add(toRuntimeValue(a), toRuntimeValue(b)));
         const match = compareValues(actual, expected);
-
-        if (match !== 'MATCH' && isHyperFormulaException('op_add', [a, b], actual, expected)) {
-          return; // Known exception, skip
-        }
-
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
         expect(match).toBe('MATCH');
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567890 },
@@ -303,8 +246,7 @@ describe('PROP-CG-OPS: Operators', () => {
         const expected = evaluateHF('=A1-B1', [[a, b]]);
         const actual = toPlain(runtime.op_subtract(toRuntimeValue(a), toRuntimeValue(b)));
         const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isHyperFormulaException('op_subtract', [a, b], actual, expected))
-          return;
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
         expect(match).toBe('MATCH');
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567891 },
@@ -317,8 +259,7 @@ describe('PROP-CG-OPS: Operators', () => {
         const expected = evaluateHF('=A1*B1', [[a, b]]);
         const actual = toPlain(runtime.op_multiply(toRuntimeValue(a), toRuntimeValue(b)));
         const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isHyperFormulaException('op_multiply', [a, b], actual, expected))
-          return;
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
         expect(match).toBe('MATCH');
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567892 },
@@ -415,8 +356,7 @@ describe('PROP-CG-OPS: Operators', () => {
         const expected = evaluateHF('=A1%', [[a]]);
         const actual = toPlain(runtime.op_percent(toRuntimeValue(a)));
         const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isHyperFormulaException('op_percent', [a], actual, expected))
-          return;
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a])) return;
         expect(match).toBe('MATCH');
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567902 },
@@ -429,8 +369,7 @@ describe('PROP-CG-OPS: Operators', () => {
         const expected = evaluateHF('=-A1', [[a]]);
         const actual = toPlain(runtime.op_unary_minus(toRuntimeValue(a)));
         const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isHyperFormulaException('op_unary_minus', [a], actual, expected))
-          return;
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a])) return;
         expect(match).toBe('MATCH');
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567903 },

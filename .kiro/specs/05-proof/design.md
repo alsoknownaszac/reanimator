@@ -1,7 +1,21 @@
 # Step 05 Design — Proof Engine
 
-**Status:** Draft for review 2026-11-30  
+**Status:** APPROVED WITH CHANGES (tech lead, 2026-11-30)  
 **Estimated effort:** 5 hours (3 commits: a→b→c)
+
+## Review changes 2026-11-30
+
+**C1 Production oracle**: HyperFormula config and oracle runner moved to `src/adapters/hyperformula/` (production code; scenario check runs in live API). `src/test-support/oracle.ts` re-exports from there. One config only.
+
+**C2 node:vm scope**: Used for isolation and timeouts, not as a security boundary. Injection safety (R5.7) comes from how code is generated (no eval, no dynamic imports). Design.md updated to clarify this.
+
+**C3 Scenario results**: Part of proof.json but never change `reproduced.cells` (R5.3). Report scenario agreement as separate metric: `{ scenarios, cellsChecked, cellsAgreed, counterexamples[≤10] }`.
+
+**C4 Cached-value breakdown**: Check covers every supported formula cell (outputs + intermediate). `reproduced = { cells: matched supported cells, of: ALL formula cells (supported + unsupported + dependent-on-unsupported) }`, plus breakdown `{ supported, unsupported, dependentOnUnsupported, matched, mismatched }`.
+
+**C5 Deterministic JSON**: Proof includes versions (Reanimator, HyperFormula) and seed. JSON keys sorted; cells ordered by sheet index, then row, then column → byte-identical for identical inputs.
+
+**C6 Corpus proof**: Seeds file selection with 20261130, gives each file 10-second limit; timeout counts as "failed: timeout". Corpus command NOT part of gate.
 
 ## Overview
 
@@ -17,11 +31,18 @@ Both checks use the same `compareValues` function (ported from spike) for consis
 ```
 src/domain/prove/
   compare.ts       — Value comparison with tolerance (from spike/lib/compare.ts)
-  sandbox.ts       — Sandboxed code execution (node:vm, timeout, no globals)
+  sandbox.ts       — Sandboxed code execution (node:vm, timeout for isolation, not security)
   cached.ts        — Cached-value check
   scenarios.ts     — Scenario generation with fast-check
   types.ts         — ProofResult, CachedCheckResult, ScenarioCheckResult, etc.
   index.ts         — Public API: prove(workbook, generated, analysis, options)
+
+src/adapters/hyperformula/
+  config.ts        — ORACLE_CONFIG (one config for all uses)
+  runner.ts        — Oracle runner: build HF instance from Workbook, set inputs, read outputs
+  index.ts         — Re-exports
+
+src/test-support/oracle.ts — Re-exports from src/adapters/hyperformula/ (for test convenience)
 ```
 
 ## Module Design

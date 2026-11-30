@@ -107,47 +107,56 @@ describe('TC-CG-OP-02: op_divide', () => {
 
 describe('TC-CG-OP-13: op_unary_plus and op_unary_minus', () => {
   function op_unary_plus(operand: RuntimeValue): RuntimeValue {
-    if (isError(operand)) return operand;
-    const n = toNumber(operand);
-    if (isError(n)) return n;
-    return n;
+    // Unary + is a no-op except for blank → 0
+    if (operand === null) return 0;
+    return operand;
   }
 
   function op_unary_minus(operand: RuntimeValue): RuntimeValue {
     if (isError(operand)) return operand;
     const n = toNumber(operand);
     if (isError(n)) return n;
-    return -n;
+    return n === 0 ? 0 : -n;
   }
 
-  it('unary + should return 0 for blank (not blank)', () => {
-    const result = op_unary_plus(null);
-    expect(result).toBe(0);
-    expect(typeof result).toBe('number');
+  it('unary + should return 0 for blank', () => {
+    expect(op_unary_plus(null)).toBe(0);
   });
 
-  it('unary - should return 0 for blank (not blank)', () => {
-    const result = op_unary_minus(null);
-    // -0 is acceptable (JavaScript behavior for -(0))
-    expect(result).toBe(-0);
-    expect(typeof result).toBe('number');
-  });
-
-  it('unary + should preserve numbers', () => {
+  it('unary + should be a no-op for non-blank values', () => {
     expect(op_unary_plus(42)).toBe(42);
     expect(op_unary_plus(-5)).toBe(-5);
+    expect(op_unary_plus('abc')).toBe('abc');
+    expect(op_unary_plus(false)).toBe(false);
+    expect(op_unary_plus(true)).toBe(true);
   });
 
-  it('unary - should negate numbers', () => {
+  it('unary + should preserve errors', () => {
+    const err = op_unary_plus({ error: '#VALUE!' });
+    expect(isError(err) && err.error).toBe('#VALUE!');
+  });
+
+  it('unary - should return 0 for blank (not -0)', () => {
+    const result = op_unary_minus(null);
+    expect(result).toBe(0);
+    expect(Object.is(result, 0)).toBe(true); // not -0
+  });
+
+  it('unary - should coerce to number and negate', () => {
     expect(op_unary_minus(42)).toBe(-42);
     expect(op_unary_minus(-5)).toBe(5);
+    expect(op_unary_minus(false)).toBe(0);
+    expect(op_unary_minus(true)).toBe(-1);
+    expect(op_unary_minus('3')).toBe(-3);
   });
 
-  it('should propagate errors', () => {
-    const errPlus = op_unary_plus({ error: '#VALUE!' });
-    expect(isError(errPlus) && errPlus.error).toBe('#VALUE!');
+  it('unary - should return #VALUE! for non-numeric text', () => {
+    const result = op_unary_minus('abc');
+    expect(isError(result) && result.error).toBe('#VALUE!');
+  });
 
-    const errMinus = op_unary_minus({ error: '#VALUE!' });
-    expect(isError(errMinus) && errMinus.error).toBe('#VALUE!');
+  it('unary - should propagate errors', () => {
+    const err = op_unary_minus({ error: '#DIV/0!' });
+    expect(isError(err) && err.error).toBe('#DIV/0!');
   });
 });
