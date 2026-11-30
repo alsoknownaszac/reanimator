@@ -51,3 +51,23 @@ At the end of every task or prompt, finish with a report titled "## Report" cont
 5. **Credits used** for this prompt, if shown.
 
 Never omit the report, even for a one-line change.
+
+## Session rules (learned from earlier steps; apply to every task)
+
+- Never weaken a check. If a check cannot be implemented exactly as specified, stop and show the exact error; never substitute a simpler check (e.g. "did not throw", "structure only", a transpiler in place of a type checker) and report it as done.
+
+- Never label a failure "acceptable", "known discrepancy" or "exception" yourself; only the tech lead or owner classifies mismatches. Show the evidence instead.
+
+- Never commit with failing tests. Fix, or quarantine with a recorded counterexample.
+
+- Estimated hours are never a reason to stop. Report real elapsed time only.
+
+- Never change an expected test value to match the implementation without an independent oracle result shown side by side.
+
+- Every claim in a Report carries its evidence (command + key output line or count).
+
+- Never mark a step done unless every requirement passed with evidence.
+
+- When asked to paste a file in the Report, paste its full contents, never a summary or "see file".
+
+- Do not push. Commit only with the messages given.
