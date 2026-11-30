@@ -1,0 +1,210 @@
+/**
+ * Build dependency graph from workbook
+ */
+import type { Workbook } from '../workbook/types.js';
+import type { Graph, GraphCell, Edge, UnsupportedReason } from './types.js';
+import type { ASTNode } from '../formula/ast.js';
+import { parse } from '../formula/parser.js';
+
+const SUPPORTED_FUNCTIONS = new Set([
+  'SUM',
+  'IF',
+  'ROUND',
+  'AVERAGE',
+  'SUMIF',
+  'ABS',
+  'MIN',
+  'MAX',
+  'AND',
+  'PMT',
+  'PV',
+  'LEFT',
+  'RIGHT',
+  'LEN',
+  'FIND',
+  'VLOOKUP',
+  'EDATE',
+]);
+
+function extractDependencies(ast: ASTNode, sheetContext: string): string[] {
+  const deps: string[] = [];
+
+  function walk(node: ASTNode): void {
+    switch (node.kind) {
+      case 'cell':
+        {
+          const sheet = node.ref.sheet || sheetContext;
+          const addr = `${sheet}!${node.ref.col}${node.ref.row}`;
+          deps.push(addr);
+        }
+        break;
+      case 'range':
+        {
+          // For simplicity, add start and end (real implementation would expand)
+          const sheet = node.start.sheet || sheetContext;
+          const startAddr = `${sheet}!${node.start.col}${node.start.row}`;
+          const endAddr = `${sheet}!${node.end.col}${node.end.row}`;
+          deps.push(startAddr);
+          deps.push(endAddr);
+
+          // Expand range (simplified - just corners for now)
+          // Real implementation would expand all cells in range
+        }
+        break;
+      case 'unary':
+        walk(node.operand);
+        break;
+      case 'binary':
+        walk(node.left);
+        walk(node.right);
+        break;
+      case 'function':
+        for (const arg of node.args) {
+          walk(arg);
+        }
+        break;
+      // literals don't have dependencies
+    }
+  }
+
+  walk(ast);
+  return Array.from(new Set(deps));
+}
+
+function checkSupported(ast: ASTNode): UnsupportedReason | null {
+  let unsupported: UnsupportedReason | null = null;
+
+  function walk(node: ASTNode): void {
+    if (unsupported) return;
+
+    if (node.kind === 'function') {
+      if (!SUPPORTED_FUNCTIONS.has(node.name)) {
+        unsupported = {
+          code: 'UNSUPPORTED_FUNCTION',
+          message: `Function ${node.name} is not supported`,
+        };
+        return;
+      }
+      for (const arg of node.args) {
+        walk(arg);
+      }
+    } else if (node.kind === 'cell' || node.kind === 'range') {
+      // Check for external references (would have [Book.xlsx] syntax)
+      // Simplified: assume no external refs for now
+    } else if (node.kind === 'unary') {
+      walk(node.operand);
+    } else if (node.kind === 'binary') {
+      walk(node.left);
+      walk(node.right);
+    }
+  }
+
+  walk(ast);
+  return unsupported;
+}
+
+function detectCycles(cells: Map<string, GraphCell>, edges: Edge[]): Set<string> {
+  // Build adjacency list
+  const adj = new Map<string, string[]>();
+  for (const edge of edges) {
+    if (!adj.has(edge.to)) adj.set(edge.to, []);
+    adj.get(edge.to)!.push(edge.from);
+  }
+
+  const visited = new Set<string>();
+  const recStack = new Set<string>();
+  const cycles = new Set<string>();
+
+  function dfs(node: string): boolean {
+    visited.add(node);
+    recStack.add(node);
+
+    const neighbors = adj.get(node) || [];
+    for (const neighbor of neighbors) {
+      if (!visited.has(neighbor)) {
+        if (dfs(neighbor)) {
+          cycles.add(node);
+          return true;
+        }
+      } else if (recStack.has(neighbor)) {
+        cycles.add(node);
+        cycles.add(neighbor);
+        return true;
+      }
+    }
+
+    recStack.delete(node);
+    return false;
+  }
+
+  for (const addr of cells.keys()) {
+    if (!visited.has(addr)) {
+      dfs(addr);
+    }
+  }
+
+  return cycles;
+}
+
+export function buildGraph(workbook: Workbook): Graph {
+  const cells = new Map<string, GraphCell>();
+  const edges: Edge[] = [];
+  const unsupported = new Map<string, UnsupportedReason>();
+
+  // Phase 1: Create cells
+  for (const [sheetName, sheet] of workbook.sheets) {
+    for (const [ref, cell] of sheet.cells) {
+      const addr = `${sheetName}!${ref}`;
+      if (cell.formula) {
+        try {
+          const ast = parse(cell.formula);
+          cells.set(addr, { address: addr, type: 'formula', ast, value: cell.cachedValue });
+        } catch (e) {
+          unsupported.set(addr, {
+            code: 'PARSE_ERROR',
+            message: e instanceof Error ? e.message : String(e),
+          });
+          cells.set(addr, { address: addr, type: 'formula', value: cell.cachedValue });
+        }
+      } else {
+        cells.set(addr, { address: addr, type: 'value', value: cell.value });
+      }
+    }
+  }
+
+  // Phase 2: Extract dependencies + check supported
+  for (const [addr, gcell] of cells) {
+    if (gcell.type === 'formula' && gcell.ast) {
+      const sheetName = addr.split('!')[0]!;
+      const deps = extractDependencies(gcell.ast, sheetName);
+      const reason = checkSupported(gcell.ast);
+
+      if (reason) {
+        unsupported.set(addr, reason);
+      } else {
+        for (const dep of deps) {
+          edges.push({ from: dep, to: addr });
+        }
+      }
+    }
+  }
+
+  // Phase 3: Detect cycles
+  const cycleNodes = detectCycles(cells, edges);
+  for (const addr of cycleNodes) {
+    unsupported.set(addr, { code: 'CIRCULAR_REFERENCE' });
+  }
+
+  // Phase 4: Propagate unsupported (simplified - one pass)
+  const unsupportedSet = new Set(unsupported.keys());
+  for (const edge of edges) {
+    if (unsupportedSet.has(edge.from) && !unsupported.has(edge.to)) {
+      unsupported.set(edge.to, {
+        code: 'DEPENDS_ON_UNSUPPORTED',
+        message: `Depends on ${edge.from}`,
+      });
+    }
+  }
+
+  return { cells, edges, unsupported };
+}

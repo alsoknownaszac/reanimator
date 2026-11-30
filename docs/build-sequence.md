@@ -16,7 +16,7 @@ Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner 
 | --- | ---------------------------------------------------------------- | ------- | ------ | ------ |
 | 01  | Walking skeleton + CI + first deploy                             | 3       | ✓      | 3.5    |
 | 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | ✓      | 3.0    |
-| 03  | Formula parser + dependency graph + I/O inference                | 4       | ☐      |        |
+| 03  | Formula parser + dependency graph + I/O inference                | 4       | ✓      | 4.1    |
 | 04  | Code generator + runtime helpers (design reviewed first)         | 6       | ☐      |        |
 | 05  | Proof engine (cached + scenario) (design reviewed first)         | 5       | ☐      |        |
 | 06  | HARDCODED_CONSTANT detector + reports + zip                      | 2       | ☐      |        |
