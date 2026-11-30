@@ -87,7 +87,7 @@ Done when: gate green; owner has created the Render service and the deployed `/h
 - R3.4 THE SYSTEM SHALL build a dependency graph and detect cycles (cells in a cycle → unsupported `CIRCULAR_REFERENCE`).
 - R3.5 Inputs SHALL be non-formula cells referenced (directly or via ranges) by at least one supported formula; outputs SHALL be formula cells not referenced by any other formula. Each input SHALL carry an inferred domain: number (with observed value), text, boolean, date.
 - R3.6 THE SYSTEM SHALL produce a topological order of supported formula cells.
-- R3.7 The supported function set SHALL be a single exported constant generated from `spike/REPORT.md` ship tier (plus stretch tier only if the owner approves later).
+- R3.7 The supported function set SHALL be: SUM, IF, ROUND, AVERAGE, SUMIF, ABS, MIN, MAX, AND, PMT, PV, LEFT, RIGHT, LEN, FIND, VLOOKUP, EDATE (17 functions, owner decision 2026-11-30). A function counts as supported when its emitted helper passes property tests against HyperFormula.
   Tests: TC-PARSE-01..10, PROP-PARSE-01 (round-trip), TC-GRAPH-01..05 (inputs, outputs, cycle, unsupported propagation, topo order), GOLD-01..05 analysis snapshots.
 
 ## Step 04 — Code generator + runtime helpers ⛔ design reviewed first

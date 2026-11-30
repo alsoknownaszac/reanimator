@@ -147,6 +147,7 @@ Render Free web service (Node), build `npm ci && npm run build`, start `node dis
 
 | Date       | Decision                                                                                                                                                       | Owner                         |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| 2026-11-30 | Supported function set for codegen: SUM, IF, ROUND, AVERAGE, SUMIF, ABS, MIN, MAX, AND, PMT, PV, LEFT, RIGHT, LEN, FIND, VLOOKUP, EDATE (17 functions chosen by file coverage in census) | Collins                       |
 | 2026-11-27 | Compressed planning set (this doc) replaces separate Stage 2–9 documents for the hackathon                                                                     | Collins (approved 2026-11-28) |
 | 2026-11-27 | No database in v1; in-memory 24 h cache (ADR-0001)                                                                                                             | Collins (approved 2026-11-28) |
 | 2026-11-27 | LibreOffice cross-check, public corpus page, async jobs deferred                                                                                               | Collins (approved 2026-11-28) |
