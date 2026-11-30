@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check .",
     "lint": "oxlint .",
-    "openapi:check": "echo 'no routes yet' && exit 0",
+    "openapi:write": "tsx scripts/generate-openapi.ts",
+    "openapi:check": "tsx scripts/check-openapi.ts",
     "test:flow": "echo 'no flows yet' && exit 0",
     "build": "tsc -p tsconfig.json"
   },
@@ -28,16 +29,28 @@
   },
   "homepage": "https://github.com/alsoknownaszac/reanimator#readme",
   "devDependencies": {
+    "@fastify/type-provider-zod": "^1.0.3",
     "@types/node": "^26.6.6",
+    "@types/supertest": "^7.2.1",
     "fast-check": "^4.10.2",
     "oxlint": "^1.94.0",
+    "pino-pretty": "^13.2.0",
     "prettier": "^3.10.1",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.0",
+    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger-ui": "^6.1.5",
+    "fastify": "^5.12.8",
+    "fastify-plugin": "^6.0.1",
     "hyperformula": "^3.5.0",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "pino": "^10.4.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.7"
   }
 }

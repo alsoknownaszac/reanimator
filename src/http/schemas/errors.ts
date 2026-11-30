@@ -1,0 +1,52 @@
+/**
+ * Error definitions and domain error class
+ */
+
+export type ErrorCode =
+  | 'INTERNAL'
+  | 'FILE_MISSING'
+  | 'FILE_TOO_LARGE'
+  | 'UNSUPPORTED_FILE_TYPE'
+  | 'WORKBOOK_UNREADABLE'
+  | 'NO_FORMULAS'
+  | 'ANALYSIS_NOT_FOUND'
+  | 'INVALID_CELL_REF'
+  | 'NOTHING_TO_GENERATE'
+  | 'NOT_REANIMATED';
+
+export interface ErrorEnvelope {
+  error: {
+    code: ErrorCode;
+    message: string;
+    details?: unknown;
+    requestId: string;
+  };
+}
+
+export class DomainError extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    message: string,
+    public readonly statusCode: number = 400,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = 'DomainError';
+  }
+}
+
+/**
+ * Maps error codes to HTTP status codes
+ */
+export const ERROR_CODE_TO_STATUS: Record<ErrorCode, number> = {
+  INTERNAL: 500,
+  FILE_MISSING: 400,
+  FILE_TOO_LARGE: 413,
+  UNSUPPORTED_FILE_TYPE: 415,
+  WORKBOOK_UNREADABLE: 422,
+  NO_FORMULAS: 422,
+  ANALYSIS_NOT_FOUND: 404,
+  INVALID_CELL_REF: 400,
+  NOTHING_TO_GENERATE: 422,
+  NOT_REANIMATED: 409,
+};

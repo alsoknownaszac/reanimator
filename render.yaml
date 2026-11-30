@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: reanimator
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: node dist/src/main.js
+    healthCheckPath: /health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGINS
+        value: '*'
+      - key: LOG_LEVEL
+        value: info

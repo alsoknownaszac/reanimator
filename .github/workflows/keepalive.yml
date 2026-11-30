@@ -1,0 +1,34 @@
+name: Keep-Alive
+
+on:
+  schedule:
+    # Every 10 minutes (adjust as needed during judging)
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check if DEPLOY_URL is set
+        id: check
+        run: |
+          if [ -z "${{ vars.DEPLOY_URL }}" ]; then
+            echo "DEPLOY_URL not set, skipping"
+            echo "skip=true" >> $GITHUB_OUTPUT
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Ping health endpoint
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          URL="${{ vars.DEPLOY_URL }}/health/live"
+          echo "Pinging $URL"
+          response=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
+          if [ "$response" = "200" ]; then
+            echo "✓ Service is alive (200)"
+          else
+            echo "✗ Unexpected response: $response"
+            exit 1
+          fi

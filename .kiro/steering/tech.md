@@ -9,10 +9,10 @@ inclusion: always
 - Node LTS, TypeScript `strict: true`, ESM.
 - Fastify with `@fastify/swagger` (OpenAPI generated from route schemas; `docs/openapi.json` committed and drift-checked in CI).
 - Validation: zod for config and DTOs; `@fastify/type-provider-zod` or JSON Schema from zod.
-- PostgreSQL on Neon via Prisma. Each module owns its tables; other modules call its service, never its tables.
+- **v1: No database.** In-memory TTL cache (24 h, LRU) keyed by file hash per ADR-0001. Neon + Prisma deferred to v2.
 - Spreadsheet: SheetJS (`xlsx`) for parsing and cached values; HyperFormula (GPLv3, `licenseKey: 'gpl-v3'`) as primary engine; LibreOffice headless as independent judge (runs in GitHub Actions, never on the web dyno).
 - Tests: Vitest + fast-check (property-based) + Supertest. Lint/format: oxlint + Prettier. Logs: pino, structured, with request IDs.
-- Hosting: Render Free (web) + Neon Free (DB) + GitHub Actions (heavy jobs). Keep-alive ping configured. No LibreOffice on Render.
+- Hosting: Render Free (web) + GitHub Actions (heavy jobs). Keep-alive ping configured. No LibreOffice on Render.
 - Licence: GPLv3 (file `LICENSE` at repo root).
 
 ## Non-negotiable engineering rules
