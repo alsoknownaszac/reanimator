@@ -41,14 +41,7 @@ function emitInterfaces(ir: CodegenIR): string {
   const outputProps = ir.outputs
     .map((output) => {
       const comment = output.label ? `  /** ${output.label} */\n` : '';
-      let type: string;
-      if (output.type === 'null') {
-        type = 'number | string | boolean | null | { error: ExcelError }';
-      } else if (output.type === 'error') {
-        type = 'number | string | boolean | null | { error: ExcelError }';
-      } else {
-        type = `${output.type} | { error: ExcelError }`;
-      }
+      const type = 'RuntimeValue'; // All outputs are RuntimeValue
       return `${comment}  ${output.id}: ${type};`;
     })
     .join('\n');

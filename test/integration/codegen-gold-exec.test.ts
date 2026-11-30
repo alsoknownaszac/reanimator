@@ -1,13 +1,12 @@
 /**
  * TC-CG-GOLD-01..05: Execute generated code and verify outputs
- * TC-CG-TSC: Compile generated code with real TypeScript compiler
+ * TC-CG-TSC: Compile generated code with TypeScript CLI
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const ts = require('typescript');
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { parseWorkbook } from '../../src/adapters/sheetjs/parser.js';
 import { buildGraph } from '../../src/domain/graph/builder.js';
 import { analyze } from '../../src/domain/graph/analyze.js';
@@ -49,29 +48,41 @@ function parseAddress(address: string): { sheet: string; cellRef: string } {
   return { sheet, cellRef };
 }
 
-// Helper to compile TypeScript code with real TypeScript compiler
-function compileTypeScript(source: string, fileName: string): (typeof ts.Diagnostic)[] {
-  const compilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-  };
+// Helper to compile TypeScript code with TypeScript CLI
+function compileTypeScript(source: string, fileName: string): { exitCode: number; output: string } {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'ts-check-'));
+  const modelPath = join(tmpDir, 'model.ts');
 
-  const host = ts.createCompilerHost(compilerOptions);
-  const origGetSourceFile = host.getSourceFile;
+  try {
+    writeFileSync(modelPath, source, 'utf-8');
 
-  host.getSourceFile = (f: string, v: any, ...r: any[]) => {
-    if (f === 'model.ts') {
-      return ts.createSourceFile(f, source, v);
-    }
-    return origGetSourceFile.call(host, f, v, ...r);
-  };
+    const result = spawnSync(
+      'npx',
+      [
+        'tsc',
+        '--noEmit',
+        '--strict',
+        '--target',
+        'es2022',
+        '--module',
+        'esnext',
+        '--skipLibCheck',
+        '--ignoreConfig',
+        modelPath,
+      ],
+      {
+        encoding: 'utf-8',
+        cwd: process.cwd(),
+      },
+    );
 
-  const program = ts.createProgram(['model.ts'], compilerOptions, host);
-  const diags = ts.getPreEmitDiagnostics(program);
-
-  return diags;
+    return {
+      exitCode: result.status ?? 1,
+      output: (result.stdout + result.stderr).trim(),
+    };
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
 }
 
 // Helper to run execution test for a fixture
@@ -281,25 +292,14 @@ describe('TC-CG-TSC: Compile with TypeScript compiler', () => {
       const ir = compileWorkbook(workbook, graph, analysis, `${fixture}.xlsx`, bytes);
       const code = emit(ir);
 
-      const diags = compileTypeScript(code, 'model.ts');
+      const result = compileTypeScript(code, 'model.ts');
 
-      if (diags.length > 0) {
-        console.log(`\n${fixture} TypeScript diagnostics:`);
-        diags.forEach((diagnostic) => {
-          const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
-          if (diagnostic.file && diagnostic.start !== undefined) {
-            const { line, character } = ts.getLineAndCharacterOfPosition(
-              diagnostic.file,
-              diagnostic.start,
-            );
-            console.log(`  Line ${line + 1}:${character + 1}: ${message}`);
-          } else {
-            console.log(`  ${message}`);
-          }
-        });
+      if (result.exitCode !== 0) {
+        console.log(`\n${fixture} TypeScript compilation failed (exit ${result.exitCode}):`);
+        console.log(result.output);
       }
 
-      expect(diags.length).toBe(0);
+      expect(result.exitCode).toBe(0);
     });
   }
 });

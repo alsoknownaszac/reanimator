@@ -3,6 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import HyperFormula from 'hyperformula';
+import { ORACLE_CONFIG } from '../../src/test-support/oracle.js';
 import { loadGenerated } from '../../src/domain/prove/load.js';
 
 describe('TC-CG-FN-18: EDATE value tests', () => {
@@ -19,8 +20,17 @@ describe('TC-CG-FN-18: EDATE value tests', () => {
   ];
 
   it('should match HyperFormula for all EDATE cases', () => {
-    const hf = HyperFormula.buildEmpty({ licenseKey: 'gpl-v3' });
+    const hf = HyperFormula.buildEmpty(ORACLE_CONFIG);
     hf.addSheet('Sheet1');
+
+    // Sanity assertions: verify oracle is configured correctly
+    hf.setCellContents({ sheet: 0, col: 0, row: 0 }, [['=DATE(2024,2,29)']]);
+    const date_2024_02_29 = hf.getCellValue({ sheet: 0, col: 0, row: 0 });
+    expect(date_2024_02_29).toBe(45352); // HyperFormula with leapYear1900:true
+
+    hf.setCellContents({ sheet: 0, col: 1, row: 0 }, [['=EDATE(45322,1)']]);
+    const edate_45322_1 = hf.getCellValue({ sheet: 0, col: 1, row: 0 });
+    expect(edate_45322_1).toBe(45351); // HyperFormula result
 
     // Create a minimal test module that exports fn_EDATE
     const testCode = `
