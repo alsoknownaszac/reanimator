@@ -4,6 +4,16 @@
 import type { CodegenIR, IRExpr, IRInput, IROutput } from './types.js';
 import { TYPE_DEFINITIONS, HELPER_FUNCTIONS } from './runtime.js';
 
+/**
+ * Sanitize text for safe inclusion in comments
+ * Prevents newline injection and comment-break attacks
+ */
+function sanitizeComment(text: string): string {
+  return text
+    .replace(/[\r\n\u2028\u2029]/g, ' ') // newlines → space
+    .replace(/\*\//g, '* /'); // comment-break → safe
+}
+
 export function emit(ir: CodegenIR): string {
   const sections: string[] = [];
 
@@ -32,7 +42,7 @@ function emitHeader(ir: CodegenIR): string {
 function emitInterfaces(ir: CodegenIR): string {
   const inputProps = ir.inputs
     .map((input) => {
-      const comment = input.label ? `  /** ${input.label} */\n` : '';
+      const comment = input.label ? `  /** ${sanitizeComment(input.label)} */\n` : '';
       const type = input.type === 'null' ? 'number | null' : input.type;
       return `${comment}  ${input.id}: ${type};`;
     })
@@ -40,7 +50,7 @@ function emitInterfaces(ir: CodegenIR): string {
 
   const outputProps = ir.outputs
     .map((output) => {
-      const comment = output.label ? `  /** ${output.label} */\n` : '';
+      const comment = output.label ? `  /** ${sanitizeComment(output.label)} */\n` : '';
       const type = 'RuntimeValue'; // All outputs are RuntimeValue
       return `${comment}  ${output.id}: ${type};`;
     })
@@ -63,7 +73,7 @@ function emitCompute(ir: CodegenIR): string {
 
   // Emit statements in topological order
   for (const stmt of ir.statements) {
-    const comment = stmt.label ? `  // ${stmt.label}\n` : '';
+    const comment = stmt.label ? `  // ${sanitizeComment(stmt.label)}\n` : '';
     const expr = emitExpr(stmt.expr, 2);
     lines.push(`${comment}  const ${stmt.id}: RuntimeValue = ${expr};`);
   }
