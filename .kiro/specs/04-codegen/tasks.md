@@ -173,3 +173,5 @@
 - Defined names resolved at compile time
 - No timestamp in header
 - Blank inputs passed as null
+
+**Time tracking correction:** Previous session reported "3.5 estimated hours" but actual elapsed time was ~7 minutes. Only real elapsed time counts. Estimated hours are not a stop condition.

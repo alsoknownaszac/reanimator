@@ -463,4 +463,73 @@ function fn_AND(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
   
   return true;
 }
+
+// ============================================================================
+// Functions: Group B (LEFT, RIGHT, LEN, FIND)
+// ============================================================================
+
+function fn_LEFT(text: RuntimeValue, num_chars: RuntimeValue = 1): RuntimeValue {
+  if (isError(text)) return text;
+  if (isError(num_chars)) return num_chars;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  
+  const n = toNumber(num_chars);
+  if (isError(n)) return n;
+  
+  if (n < 0) return { error: '#VALUE!' };
+  
+  return str.substring(0, Math.floor(n));
+}
+
+function fn_RIGHT(text: RuntimeValue, num_chars: RuntimeValue = 1): RuntimeValue {
+  if (isError(text)) return text;
+  if (isError(num_chars)) return num_chars;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  
+  const n = toNumber(num_chars);
+  if (isError(n)) return n;
+  
+  if (n < 0) return { error: '#VALUE!' };
+  
+  const len = str.length;
+  return str.substring(Math.max(0, len - Math.floor(n)));
+}
+
+function fn_LEN(text: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  
+  return str.length;
+}
+
+function fn_FIND(find_text: RuntimeValue, within_text: RuntimeValue, start_num: RuntimeValue = 1): RuntimeValue {
+  if (isError(find_text)) return find_text;
+  if (isError(within_text)) return within_text;
+  if (isError(start_num)) return start_num;
+  
+  const findStr = toString(find_text);
+  if (isError(findStr)) return findStr;
+  
+  const withinStr = toString(within_text);
+  if (isError(withinStr)) return withinStr;
+  
+  const startN = toNumber(start_num);
+  if (isError(startN)) return startN;
+  
+  const startPos = Math.floor(startN);
+  if (startPos < 1 || startPos > withinStr.length) return { error: '#VALUE!' };
+  
+  // FIND is case-sensitive, 1-based index
+  const index = withinStr.indexOf(findStr, startPos - 1);
+  
+  if (index === -1) return { error: '#VALUE!' };
+  
+  return index + 1; // Convert to 1-based
+}
 `.trim();
