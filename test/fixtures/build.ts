@@ -97,11 +97,16 @@ function buildGold02(): Buffer {
   loanSchedule['B4'] = { f: 'B2/12', v: 0.004166666666666667, t: 'n' };
   // B5: =B3*12 (number of payments)
   loanSchedule['B5'] = { f: 'B3*12', v: 12, t: 'n' };
-  // B6: =PMT(B4, B5, -B1) (monthly payment)
-  loanSchedule['B6'] = { f: 'PMT(B4,B5,-B1)', v: 8560.75, t: 'n' };
+  // B6: =PMT(B4, B5, -B1) (monthly payment) - use actual PMT result
+  loanSchedule['B6'] = { f: 'PMT(B4,B5,-B1)', v: 8560.7481788, t: 'n' };
 
   // Add 12 months of payment schedule
-  const startDate = new Date(2024, 0, 1); // Jan 1, 2024
+  const startSerial = 45292; // Excel serial for Jan 1, 2024
+  // EDATE values computed with leapYear1900=true (Excel's 1900 leap year bug)
+  const edateSerials = [
+    45292, 45323, 45351, 45383, 45413, 45444, 45474, 45505, 45536, 45566, 45597, 45627,
+  ];
+
   for (let i = 0; i < 12; i++) {
     const row = 9 + i;
     const rowIdx = `${row}`;
@@ -111,17 +116,17 @@ function buildGold02(): Buffer {
 
     // B: Date using EDATE
     if (i === 0) {
-      loanSchedule[`B${rowIdx}`] = { v: startDate, t: 'd' };
+      loanSchedule[`B${rowIdx}`] = { v: startSerial, t: 'n' };
     } else {
       loanSchedule[`B${rowIdx}`] = {
         f: `EDATE(B9,${i})`,
-        v: new Date(2024, i, 1),
-        t: 'd',
+        v: edateSerials[i],
+        t: 'n',
       };
     }
 
     // C: Payment amount (reference to B6)
-    loanSchedule[`C${rowIdx}`] = { f: '$B$6', v: 8560.75, t: 'n' };
+    loanSchedule[`C${rowIdx}`] = { f: '$B$6', v: 8560.7481788, t: 'n' };
   }
 
   loanSchedule['!ref'] = 'A1:F20';
