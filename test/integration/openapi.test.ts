@@ -34,9 +34,7 @@ describe('TC-OPENAPI-01: OpenAPI drift detection', () => {
     const committedSpec = readFileSync('docs/openapi.json', 'utf-8');
 
     const currentHash = createHash('sha256').update(currentSpec).digest('hex');
-    const committedHash = createHash('sha256')
-      .update(committedSpec)
-      .digest('hex');
+    const committedHash = createHash('sha256').update(committedSpec).digest('hex');
 
     expect(currentHash).toBe(committedHash);
   });

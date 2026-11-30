@@ -3,6 +3,7 @@
 Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner running Kiro (IDE) as builder, Claude as tech lead reviewing every Report.
 
 **Compressed schedule (owner-approved 2026-11-30):**
+
 - Mon 30 Nov: Steps 02 + 03
 - Tue 1 Dec: Step 04 (design reviewed first)
 - Wed 2 Dec: Step 05 (design reviewed first), then Steps 06+07 merged
@@ -14,7 +15,7 @@ Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner 
 | #   | Step                                                             | Est. h  | Status | Actual |
 | --- | ---------------------------------------------------------------- | ------- | ------ | ------ |
 | 01  | Walking skeleton + CI + first deploy                             | 3       | ✓      | 3.5    |
-| 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | ☐      |        |
+| 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | ✓      | 3.0    |
 | 03  | Formula parser + dependency graph + I/O inference                | 4       | ☐      |        |
 | 04  | Code generator + runtime helpers (design reviewed first)         | 6       | ☐      |        |
 | 05  | Proof engine (cached + scenario) (design reviewed first)         | 5       | ☐      |        |
