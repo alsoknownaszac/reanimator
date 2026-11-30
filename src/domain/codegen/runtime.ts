@@ -552,8 +552,8 @@ function matchWildcard(text: string, pattern: string): boolean {
     } else if (ch === '?') {
       regex += '.';
     } else {
-      // Escape regex special chars - avoiding template parsing issues
-      const parts = ['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'];
+      // Escape regex special chars
+      const parts = ['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\\\'];
       let shouldEscape = false;
       for (const p of parts) {
         if (ch === p) {
