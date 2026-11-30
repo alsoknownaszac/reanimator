@@ -839,7 +839,7 @@ function fn_PV(rate: RuntimeValue, nper: RuntimeValue, pmt: RuntimeValue, fv: Ru
   const pvPmt = p * ((1 - factor) / r) * (1 + r * t);
   const pvFv = f * factor;
   
-  return pvPmt + pvFv;
+  return -(pvPmt + pvFv);
 }
 
 function fn_EDATE(start_date: RuntimeValue, months: RuntimeValue): RuntimeValue {
