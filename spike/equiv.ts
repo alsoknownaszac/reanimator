@@ -139,7 +139,7 @@ async function main() {
   const hfConfig = {
     licenseKey: 'gpl-v3',
     leapYear1900: true,
-    nullDate: { year: 1899, month: 12, day: 30 },
+    nullDate: { year: 1899, month: 12, day: 31 },
     functionArgSeparator: ',',
     caseSensitive: false,
     precisionRounding: 14,

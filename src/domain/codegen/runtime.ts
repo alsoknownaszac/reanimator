@@ -866,9 +866,9 @@ function fn_EDATE(start_date: RuntimeValue, months: RuntimeValue): RuntimeValue 
   // Handle fake Feb 29, 1900
   let targetDay = d;
   if (y === 1900 && m === 2 && d === 29) {
-    // Keep 29 only if target is also Feb-1900 (months === 0)
+    // If we're leaving Feb-1900, the fake 29th should map to the 29th (if target month has it) or 28th
     if (ny !== 1900 || nm !== 2) {
-      targetDay = Math.min(28, dim);
+      targetDay = dim >= 29 ? 29 : 28;
     }
   } else {
     targetDay = Math.min(d, dim);

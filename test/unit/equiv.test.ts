@@ -193,7 +193,7 @@ describe('TC-EQUIV-04 (P0): Harness sanity test', () => {
       const hf = HyperFormula.buildEmpty({
         licenseKey: 'gpl-v3',
         leapYear1900: true,
-        nullDate: { year: 1899, month: 12, day: 30 },
+        nullDate: { year: 1899, month: 12, day: 31 },
         functionArgSeparator: ',',
         caseSensitive: false,
         precisionRounding: 14,

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseWorkbook } from '../../src/adapters/sheetjs/parser.js';
 import { HyperFormula } from 'hyperformula';
+import { ORACLE_CONFIG } from '../../src/test-support/oracle.js';
 
 function validateFixture(name: string, excludeUnsupported: string[] = []) {
   const path = join(process.cwd(), 'demo', `${name}.xlsx`);
@@ -43,10 +44,7 @@ function validateFixture(name: string, excludeUnsupported: string[] = []) {
     hfSheets[sheetName] = rows;
   }
 
-  const hf = HyperFormula.buildFromSheets(hfSheets, {
-    licenseKey: 'gpl-v3',
-    leapYear1900: workbook.dateSystem === '1900',
-  });
+  const hf = HyperFormula.buildFromSheets(hfSheets, ORACLE_CONFIG);
 
   // Map sheet names to IDs
   const sheetIds: Record<string, number> = {};

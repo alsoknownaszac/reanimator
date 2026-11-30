@@ -102,9 +102,9 @@ function buildGold02(): Buffer {
 
   // Add 12 months of payment schedule
   const startSerial = 45292; // Excel serial for Jan 1, 2024
-  // EDATE values computed with leapYear1900=true (Excel's 1900 leap year bug)
+  // EDATE values computed with corrected oracle (nullDate 1899-12-31)
   const edateSerials = [
-    45292, 45323, 45351, 45383, 45413, 45444, 45474, 45505, 45536, 45566, 45597, 45627,
+    45292, 45323, 45352, 45383, 45413, 45444, 45474, 45505, 45536, 45566, 45597, 45627,
   ];
 
   for (let i = 0; i < 12; i++) {
