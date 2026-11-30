@@ -39,10 +39,14 @@ module.exports = {
 
 /**
  * Apply a mutation to the helper functions source
+ * @throws {Error} if the find string is not present in the source
  */
-export function mutate(find: string, replace: string): string {
-  const out = HELPER_FUNCTIONS.replace(find, replace);
-  if (out === HELPER_FUNCTIONS) {
+export function mutate(source: string, find: string, replace: string): string {
+  if (!source.includes(find)) {
+    throw new Error(`Mutation failed: "${find}" not found in source`);
+  }
+  const out = source.replace(find, replace);
+  if (out === source) {
     throw new Error(`Mutation did not apply: ${find}`);
   }
   return out;

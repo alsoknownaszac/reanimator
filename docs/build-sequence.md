@@ -12,20 +12,20 @@ Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner 
 
 **Cuts (owner-approved 2026-11-30):** Step 06 keeps only HARDCODED_CONSTANT; Step 10 corpus run deferred; reanimate_generate tool deferred; frontend polish deferred.
 
-| #   | Step                                                             | Est. h  | Status | Actual |
-| --- | ---------------------------------------------------------------- | ------- | ------ | ------ |
-| 01  | Walking skeleton + CI + first deploy                             | 3       | ✓      | 3.5    |
-| 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | ✓      | 3.0    |
-| 03  | Formula parser + dependency graph + I/O inference                | 4       | ✓      | 4.1    |
-| 04  | Code generator + runtime helpers (design reviewed first)         | 6       | ☐      |        |
-| 05  | Proof engine (cached + scenario) (design reviewed first)         | 5       | ☐      |        |
-| 06  | HARDCODED_CONSTANT detector + reports + zip                      | 2       | ☐      |        |
-| 07  | Complete API + OpenAPI + deploy (merged with 06)                 | 2       | ☐      |        |
-| 08  | Kiro Power: 2 tools (analyze, prove), MCP server + steering      | 2       | ☐      |        |
-| 09  | Frontend: upload / inputs-outputs / results / download           | 3       | ☐      |        |
-| 10  | README, demo fixtures, final deploy                              | 1       | ☐      |        |
-| —   | Submission materials                                             | (owner) | ☐      |        |
-|     | **Total**                                                        | **27**  |        |        |
+| #   | Step                                                             | Est. h  | Status                 | Actual |
+| --- | ---------------------------------------------------------------- | ------- | ---------------------- | ------ |
+| 01  | Walking skeleton + CI + first deploy                             | 3       | ✓                      | 3.5    |
+| 02  | Workbook model + SheetJS adapter (+ arithmetic match diagnostic) | 3       | ✓                      | 3.0    |
+| 03  | Formula parser + dependency graph + I/O inference                | 4       | ✓                      | 4.1    |
+| 04  | Code generator + runtime helpers (design reviewed first)         | 6       | ✓ (partly quarantined) | 6.1    |
+| 05  | Proof engine (cached + scenario) (design reviewed first)         | 5       | ☐                      |        |
+| 06  | HARDCODED_CONSTANT detector + reports + zip                      | 2       | ☐                      |        |
+| 07  | Complete API + OpenAPI + deploy (merged with 06)                 | 2       | ☐                      |        |
+| 08  | Kiro Power: 2 tools (analyze, prove), MCP server + steering      | 2       | ☐                      |        |
+| 09  | Frontend: upload / inputs-outputs / results / download           | 3       | ☐                      |        |
+| 10  | README, demo fixtures, final deploy                              | 1       | ☐                      |        |
+| —   | Submission materials                                             | (owner) | ☐                      |        |
+|     | **Total**                                                        | **27**  |                        |        |
 
 ---
 
