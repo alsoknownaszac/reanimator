@@ -1,0 +1,466 @@
+/**
+ * Runtime helper templates (emitted into generated code)
+ *
+ * LICENSING NOTE: These helpers are implemented from Excel's documented behaviour.
+ * Do NOT copy HyperFormula source (GPLv3) into this file or generated output.
+ * HyperFormula is used only as the test oracle.
+ */
+
+export const TYPE_DEFINITIONS = `
+type ExcelError =
+  | '#DIV/0!'
+  | '#N/A'
+  | '#NAME?'
+  | '#NULL!'
+  | '#NUM!'
+  | '#REF!'
+  | '#VALUE!';
+
+type RuntimeValue = number | string | boolean | null | { error: ExcelError };
+`.trim();
+
+export const HELPER_FUNCTIONS = `
+// ============================================================================
+// Type guards and coercion
+// ============================================================================
+
+function isError(v: RuntimeValue): v is { error: ExcelError } {
+  return typeof v === 'object' && v !== null && 'error' in v;
+}
+
+function isBlank(v: RuntimeValue): v is null {
+  return v === null;
+}
+
+function toNumber(v: RuntimeValue): number | { error: ExcelError } {
+  if (isError(v)) return v;
+  if (typeof v === 'number') return v;
+  if (isBlank(v)) return 0;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (trimmed === '' || /^\\s+$/.test(trimmed)) return { error: '#VALUE!' };
+    // Reject hex, Infinity, etc.
+    if (/^0x/i.test(trimmed) || /infinity/i.test(trimmed)) return { error: '#VALUE!' };
+    const n = Number(trimmed);
+    if (isNaN(n)) return { error: '#VALUE!' };
+    return n;
+  }
+  return { error: '#VALUE!' };
+}
+
+function toString(v: RuntimeValue): string | { error: ExcelError } {
+  if (isError(v)) return v;
+  if (typeof v === 'string') return v;
+  if (isBlank(v)) return '';
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  if (typeof v === 'number') return numberToText(v);
+  return { error: '#VALUE!' };
+}
+
+function toBoolean(v: RuntimeValue): boolean | { error: ExcelError } {
+  if (isError(v)) return v;
+  if (typeof v === 'boolean') return v;
+  if (isBlank(v)) return false;
+  const n = toNumber(v);
+  if (isError(n)) return n;
+  return n !== 0;
+}
+
+function numberToText(n: number): string {
+  if (!isFinite(n)) return String(n);
+  
+  const absN = Math.abs(n);
+  
+  // Use exponent for |v| outside [1e-9, 1e15)
+  if (absN !== 0 && (absN < 1e-9 || absN >= 1e15)) {
+    return n.toPrecision(15);
+  }
+  
+  // Up to 15 significant digits, no trailing zeros
+  const str = Number(n.toPrecision(15)).toString();
+  
+  // Remove trailing zeros after decimal point
+  if (str.includes('.')) {
+    return str.replace(/\\.?0+$/, '');
+  }
+  
+  return str;
+}
+
+// ============================================================================
+// Comparison (corrected Excel semantics)
+// Type precedence: number < text < boolean
+// Blank takes the type of the other operand
+// Text comparison is case-insensitive
+// ============================================================================
+
+function compare(left: RuntimeValue, right: RuntimeValue): number | { error: ExcelError } {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  
+  // Handle blanks: take the type of the other operand
+  if (isBlank(left) && isBlank(right)) return 0; // both blank → equal
+  if (isBlank(left)) {
+    if (typeof right === 'number') return compare(0, right);
+    if (typeof right === 'string') return compare('', right);
+    if (typeof right === 'boolean') return compare(false, right);
+  }
+  if (isBlank(right)) {
+    if (typeof left === 'number') return compare(left, 0);
+    if (typeof left === 'string') return compare(left, '');
+    if (typeof left === 'boolean') return compare(left, false);
+  }
+  
+  const leftType = typeof left;
+  const rightType = typeof right;
+  
+  // Different types: compare by precedence (number < text < boolean)
+  if (leftType !== rightType) {
+    const precedence: Record<string, number> = { number: 0, string: 1, boolean: 2 };
+    const leftP = precedence[leftType] ?? 999;
+    const rightP = precedence[rightType] ?? 999;
+    return leftP < rightP ? -1 : leftP > rightP ? 1 : 0;
+  }
+  
+  // Same type comparisons
+  if (typeof left === 'number' && typeof right === 'number') {
+    return left < right ? -1 : left > right ? 1 : 0;
+  }
+  
+  if (typeof left === 'string' && typeof right === 'string') {
+    // Case-insensitive comparison
+    const l = left.toLowerCase();
+    const r = right.toLowerCase();
+    return l < r ? -1 : l > r ? 1 : 0;
+  }
+  
+  if (typeof left === 'boolean' && typeof right === 'boolean') {
+    // FALSE < TRUE
+    return left === right ? 0 : left ? 1 : -1;
+  }
+  
+  return 0;
+}
+
+// ============================================================================
+// Arithmetic operators
+// ============================================================================
+
+function op_add(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const l = toNumber(left);
+  if (isError(l)) return l;
+  const r = toNumber(right);
+  if (isError(r)) return r;
+  return l + r;
+}
+
+function op_subtract(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const l = toNumber(left);
+  if (isError(l)) return l;
+  const r = toNumber(right);
+  if (isError(r)) return r;
+  return l - r;
+}
+
+function op_multiply(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const l = toNumber(left);
+  if (isError(l)) return l;
+  const r = toNumber(right);
+  if (isError(r)) return r;
+  return l * r;
+}
+
+function op_divide(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const l = toNumber(left);
+  if (isError(l)) return l;
+  const r = toNumber(right);
+  if (isError(r)) return r;
+  if (r === 0) return { error: '#DIV/0!' };
+  return l / r;
+}
+
+function op_power(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const l = toNumber(left);
+  if (isError(l)) return l;
+  const r = toNumber(right);
+  if (isError(r)) return r;
+  const result = Math.pow(l, r);
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
+}
+
+function op_concat(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const l = toString(left);
+  if (isError(l)) return l;
+  const r = toString(right);
+  if (isError(r)) return r;
+  return l + r;
+}
+
+function op_unary_plus(operand: RuntimeValue): RuntimeValue {
+  if (isError(operand)) return operand;
+  return toNumber(operand);
+}
+
+function op_unary_minus(operand: RuntimeValue): RuntimeValue {
+  if (isError(operand)) return operand;
+  const n = toNumber(operand);
+  if (isError(n)) return n;
+  return -n;
+}
+
+function op_percent(operand: RuntimeValue): RuntimeValue {
+  if (isError(operand)) return operand;
+  const n = toNumber(operand);
+  if (isError(n)) return n;
+  return n / 100;
+}
+
+// ============================================================================
+// Comparison operators
+// ============================================================================
+
+function op_eq(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  const cmp = compare(left, right);
+  if (isError(cmp)) return cmp;
+  return cmp === 0;
+}
+
+function op_ne(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  const cmp = compare(left, right);
+  if (isError(cmp)) return cmp;
+  return cmp !== 0;
+}
+
+function op_lt(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  const cmp = compare(left, right);
+  if (isError(cmp)) return cmp;
+  return cmp < 0;
+}
+
+function op_gt(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  const cmp = compare(left, right);
+  if (isError(cmp)) return cmp;
+  return cmp > 0;
+}
+
+function op_le(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  const cmp = compare(left, right);
+  if (isError(cmp)) return cmp;
+  return cmp <= 0;
+}
+
+function op_ge(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
+  const cmp = compare(left, right);
+  if (isError(cmp)) return cmp;
+  return cmp >= 0;
+}
+
+// ============================================================================
+// Range helper: flatten range to array
+// ============================================================================
+
+function flattenRange(cells: RuntimeValue[][]): RuntimeValue[] {
+  return cells.flat();
+}
+
+// ============================================================================
+// Functions: Group A (SUM, IF, ROUND, ABS, MIN, MAX, AVERAGE, AND)
+// ============================================================================
+
+function fn_SUM(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let sum = 0;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // It's a range
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'number') {
+          sum += val;
+        }
+        // Skip text, booleans, blanks in ranges
+      }
+    } else {
+      // It's a direct argument - coerce
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      sum += n;
+    }
+  }
+  
+  return sum;
+}
+
+function fn_IF(condition: RuntimeValue, trueValue: RuntimeValue, falseValue: RuntimeValue): RuntimeValue {
+  if (isError(condition)) return condition;
+  const cond = toBoolean(condition);
+  if (isError(cond)) return cond;
+  return cond ? trueValue : falseValue;
+}
+
+function fn_ROUND(value: RuntimeValue, digits: RuntimeValue): RuntimeValue {
+  if (isError(value)) return value;
+  if (isError(digits)) return digits;
+  
+  const v = toNumber(value);
+  if (isError(v)) return v;
+  const d = toNumber(digits);
+  if (isError(d)) return d;
+  
+  // Truncate digits toward zero
+  const digitsInt = d >= 0 ? Math.floor(d) : Math.ceil(d);
+  
+  // Excel's 15-significant-digit behaviour
+  const multiplier = Math.pow(10, digitsInt);
+  const sign = v >= 0 ? 1 : -1;
+  
+  // Apply 15-digit precision
+  const scaled = Number((Math.abs(v) * multiplier).toPrecision(15));
+  
+  // Round half away from zero
+  const rounded = sign * Math.round(scaled) / multiplier;
+  
+  return rounded;
+}
+
+function fn_ABS(value: RuntimeValue): RuntimeValue {
+  if (isError(value)) return value;
+  const n = toNumber(value);
+  if (isError(n)) return n;
+  return Math.abs(n);
+}
+
+function fn_MIN(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let min = Infinity;
+  let hasNumber = false;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // It's a range - only numbers count
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'number') {
+          hasNumber = true;
+          if (val < min) min = val;
+        }
+      }
+    } else {
+      // Direct argument - coerce
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      hasNumber = true;
+      if (n < min) min = n;
+    }
+  }
+  
+  // MIN with no numbers → 0
+  return hasNumber ? min : 0;
+}
+
+function fn_MAX(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let max = -Infinity;
+  let hasNumber = false;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // It's a range - only numbers count
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'number') {
+          hasNumber = true;
+          if (val > max) max = val;
+        }
+      }
+    } else {
+      // Direct argument - coerce
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      hasNumber = true;
+      if (n > max) max = n;
+    }
+  }
+  
+  // MAX with no numbers → 0
+  return hasNumber ? max : 0;
+}
+
+function fn_AVERAGE(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let sum = 0;
+  let count = 0;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // It's a range - only numbers count
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'number') {
+          sum += val;
+          count++;
+        }
+      }
+    } else {
+      // Direct argument - coerce
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      sum += n;
+      count++;
+    }
+  }
+  
+  // AVERAGE with no numbers → #DIV/0!
+  if (count === 0) return { error: '#DIV/0!' };
+  
+  return sum / count;
+}
+
+function fn_AND(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let hasLogical = false;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // It's a range - skip text/blanks
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'boolean') {
+          hasLogical = true;
+          if (!val) return false;
+        } else if (typeof val === 'number') {
+          hasLogical = true;
+          if (val === 0) return false;
+        }
+        // Skip text and blanks in ranges
+      }
+    } else {
+      // Direct argument
+      if (isError(arg)) return arg;
+      const b = toBoolean(arg);
+      if (isError(b)) return b;
+      hasLogical = true;
+      if (!b) return false;
+    }
+  }
+  
+  // No logical values at all → #VALUE!
+  if (!hasLogical) return { error: '#VALUE!' };
+  
+  return true;
+}
+`.trim();

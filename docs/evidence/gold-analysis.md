@@ -49,4 +49,3 @@
 
 - UNSUPPORTED_FUNCTION: Function XIRR is not supported (1 cells)
 - UNSUPPORTED_FUNCTION: Function NOW is not supported (1 cells)
-
