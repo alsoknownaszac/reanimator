@@ -29,8 +29,11 @@ export function emit(ir: CodegenIR): string {
   // Interfaces
   sections.push(emitInterfaces(ir));
 
-  // compute() function
+  // compute() function (outputs only)
   sections.push(emitCompute(ir));
+
+  // computeAll() function (all supported formula cells)
+  sections.push(emitComputeAll(ir));
 
   return sections.join('\n\n');
 }
@@ -84,6 +87,39 @@ function emitCompute(ir: CodegenIR): string {
   lines.push('  return {');
   for (const output of ir.outputs) {
     lines.push(`    ${output.id},`);
+  }
+  lines.push('  };');
+
+  lines.push('}');
+
+  return lines.join('\n');
+}
+
+function emitComputeAll(ir: CodegenIR): string {
+  const lines: string[] = [];
+
+  lines.push('export function computeAll(inputs: Inputs): Record<string, RuntimeValue> {');
+
+  // Convert inputs to RuntimeValue
+  for (const input of ir.inputs) {
+    lines.push(`  const ${input.id}: RuntimeValue = inputs.${input.id};`);
+  }
+
+  if (ir.inputs.length > 0) lines.push('');
+
+  // Emit statements in topological order
+  for (const stmt of ir.statements) {
+    const comment = stmt.label ? `  // ${sanitizeComment(stmt.label)}\n` : '';
+    const expr = emitExpr(stmt.expr, 2);
+    lines.push(`${comment}  const ${stmt.id}: RuntimeValue = ${expr};`);
+  }
+
+  if (ir.statements.length > 0) lines.push('');
+
+  // Build result object with ALL statements (supported formula cells)
+  lines.push('  return {');
+  for (const stmt of ir.statements) {
+    lines.push(`    ${stmt.id},`);
   }
   lines.push('  };');
 
