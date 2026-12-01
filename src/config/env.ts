@@ -12,6 +12,22 @@ const envSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().default(1),
   RATE_LIMIT_UPLOADS: z.coerce.number().default(20),
   RATE_LIMIT_COMPUTE: z.coerce.number().default(60),
+  // Worker pool and limits
+  WORKER_POOL_SIZE: z.coerce
+    .number()
+    .default(2)
+    .transform((val, ctx) => {
+      // If NODE_ENV=production on a small instance, default to 1
+      if (process.env.NODE_ENV === 'production' && !process.env.WORKER_POOL_SIZE) {
+        return 1;
+      }
+      return val;
+    }),
+  MAX_QUEUE: z.coerce.number().default(10),
+  MAX_FORMULA_CELLS: z.coerce.number().default(20000),
+  MAX_SHEETS: z.coerce.number().default(100),
+  ANALYSE_TIMEOUT_MS: z.coerce.number().default(20000),
+  REANIMATE_TIMEOUT_MS: z.coerce.number().default(45000),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'FILE_TOO_LARGE'
   | 'UNSUPPORTED_FILE_TYPE'
   | 'WORKBOOK_UNREADABLE'
+  | 'WORKBOOK_TOO_COMPLEX'
   | 'NO_FORMULAS'
   | 'ANALYSIS_NOT_FOUND'
   | 'INVALID_CELL_REF'
@@ -16,7 +17,9 @@ export type ErrorCode =
   | 'INVALID_INPUT'
   | 'PROOF_TIMEOUT'
   | 'COMPUTATION_ERROR'
-  | 'RATE_LIMITED';
+  | 'RATE_LIMITED'
+  | 'BUSY'
+  | 'JOB_TIMEOUT';
 
 export interface ErrorEnvelope {
   error: {
@@ -48,6 +51,7 @@ export const ERROR_CODE_TO_STATUS: Record<ErrorCode, number> = {
   FILE_TOO_LARGE: 413,
   UNSUPPORTED_FILE_TYPE: 415,
   WORKBOOK_UNREADABLE: 422,
+  WORKBOOK_TOO_COMPLEX: 422,
   NO_FORMULAS: 422,
   ANALYSIS_NOT_FOUND: 404,
   INVALID_CELL_REF: 400,
@@ -57,6 +61,8 @@ export const ERROR_CODE_TO_STATUS: Record<ErrorCode, number> = {
   PROOF_TIMEOUT: 504,
   COMPUTATION_ERROR: 500,
   RATE_LIMITED: 429,
+  BUSY: 503,
+  JOB_TIMEOUT: 504,
 };
 
 // Convenience wrapper

@@ -5,6 +5,8 @@
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'crypto';
 import type { Env } from '../../config/env.js';
+import type { WorkerPoolService } from '../../services/worker-pool.js';
+import type { AnalyzeWorkerOutput } from '../../workers/analyze-worker.js';
 import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
 import { buildGraph } from '../../domain/graph/builder.js';
 import { analyze } from '../../domain/graph/analyze.js';
@@ -13,7 +15,10 @@ import { buildAnalysis } from '../../domain/analysis/builder.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
 
-export async function analysesRoutes(app: FastifyInstance, opts: { env: Env }) {
+export async function analysesRoutes(
+  app: FastifyInstance,
+  opts: { env: Env; workerPool: WorkerPoolService },
+) {
   // POST /analyses
   app.post(
     '/analyses',
@@ -141,15 +146,35 @@ export async function analysesRoutes(app: FastifyInstance, opts: { env: Env }) {
         }
       }
 
-      // Parse workbook
+      // Parse workbook using worker pool
       let workbook;
+      let analysisData;
       try {
-        workbook = parseWorkbook(buffer);
+        const workerResult = (await opts.workerPool.analyze({
+          fileBytes: new Uint8Array(buffer),
+          limits: {
+            maxFormulaLength: 8192, // Excel's limit
+            maxNestingDepth: 64, // Excel's limit
+            maxFormulaCells: opts.env.MAX_FORMULA_CELLS,
+            maxSheets: opts.env.MAX_SHEETS,
+          },
+        })) as AnalyzeWorkerOutput;
+
+        workbook = workerResult.workbook;
+        analysisData = workerResult.analysis;
       } catch (err) {
         if (err instanceof Error) {
           // Check for DomainError with specific codes
           if ('code' in err && (err as any).code === 'NO_FORMULAS') {
             throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
+          }
+          if ('code' in err && (err as any).code === 'WORKBOOK_TOO_COMPLEX') {
+            const error = err as Error & { code: string; details: unknown };
+            throw Object.assign(new Error(error.message), {
+              code: 'WORKBOOK_TOO_COMPLEX',
+              statusCode: 422,
+              details: error.details,
+            });
           }
           if (err.message.includes('UNSUPPORTED_FILE_TYPE')) {
             throw new AppError('UNSUPPORTED_FILE_TYPE', 'File type not supported', 415);
@@ -161,11 +186,8 @@ export async function analysesRoutes(app: FastifyInstance, opts: { env: Env }) {
         throw new AppError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);
       }
 
-      // Build graph and analyze
+      // Compile to get IR with input/output IDs (need to rebuild graph for now)
       const graph = buildGraph(workbook);
-      const analysisData = analyze(workbook);
-
-      // Compile to get IR with input/output IDs
       const ir = compileWorkbook(workbook, graph, analysisData, data.filename, buffer);
 
       // Build Analysis response

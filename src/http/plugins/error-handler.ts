@@ -13,6 +13,48 @@ export function errorHandler(
 ): void {
   const requestId = request.id || 'unknown';
 
+  // Worker pool errors (BUSY, JOB_TIMEOUT)
+  if ('code' in error && 'statusCode' in error) {
+    const workerError = error as Error & { code: string; statusCode: number; retryAfter?: number };
+    if (workerError.code === 'BUSY' && workerError.statusCode === 503) {
+      const envelope: ErrorEnvelope = {
+        error: {
+          code: 'BUSY',
+          message: workerError.message,
+          requestId,
+        },
+      };
+      if (workerError.retryAfter) {
+        reply.header('Retry-After', workerError.retryAfter.toString());
+      }
+      void reply.status(503).send(envelope);
+      return;
+    }
+    if (workerError.code === 'JOB_TIMEOUT' && workerError.statusCode === 504) {
+      const envelope: ErrorEnvelope = {
+        error: {
+          code: 'JOB_TIMEOUT',
+          message: workerError.message,
+          requestId,
+        },
+      };
+      void reply.status(504).send(envelope);
+      return;
+    }
+    if (workerError.code === 'WORKBOOK_TOO_COMPLEX' && workerError.statusCode === 422) {
+      const envelope: ErrorEnvelope = {
+        error: {
+          code: 'WORKBOOK_TOO_COMPLEX',
+          message: workerError.message,
+          details: (workerError as any).details,
+          requestId,
+        },
+      };
+      void reply.status(422).send(envelope);
+      return;
+    }
+  }
+
   // Rate limit errors (check if error is the envelope itself)
   if (typeof error === 'object' && error !== null && 'error' in error) {
     const errorEnvelope = error as unknown as { error: { code?: string } };

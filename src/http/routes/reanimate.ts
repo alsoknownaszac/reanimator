@@ -2,6 +2,8 @@
  * POST /v1/analyses/:id/reanimate - Generate code and proof
  */
 import type { FastifyInstance } from 'fastify';
+import type { WorkerPoolService } from '../../services/worker-pool.js';
+import type { ReanimateWorkerOutput } from '../../workers/reanimate-worker.js';
 import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
 import { buildGraph } from '../../domain/graph/builder.js';
 import { analyze } from '../../domain/graph/analyze.js';
@@ -20,7 +22,10 @@ interface ReanimateBody {
   seed?: number;
 }
 
-export async function reanimateRoutes(app: FastifyInstance) {
+export async function reanimateRoutes(
+  app: FastifyInstance,
+  opts: { workerPool: WorkerPoolService },
+) {
   app.post(
     '/analyses/:id/reanimate',
     {
@@ -145,15 +150,30 @@ export async function reanimateRoutes(app: FastifyInstance) {
       const scenarios = Math.min(body.scenarios ?? 100, 500);
       const seed = body.seed;
 
-      // Generate package
-      const fileName = entry.analysis.fileName;
-      const opts = seed !== undefined ? { scenarios, seed } : { scenarios };
-      const packageResult = await buildPackage(entry.fileBytes, fileName, opts);
-
-      // Extract generated source, inputs with values, and output IDs from IR
       const workbook = parseWorkbook(entry.fileBytes);
       const graph = buildGraph(workbook);
       const analysisData = analyze(workbook);
+      const supportedCount = analysisData.supportedFormulas.length;
+
+      let actualScenarios = scenarios;
+      if (supportedCount > 2000) {
+        // Scale down: 2000 cells → 500 scenarios, 10000 cells → 100 scenarios
+        actualScenarios = Math.max(100, Math.floor((2000 / supportedCount) * scenarios));
+      }
+
+      // Generate package using worker pool
+      const fileName = entry.analysis.fileName;
+
+      const workerResult = (await opts.workerPool.reanimate({
+        fileBytes: new Uint8Array(entry.fileBytes),
+        fileName,
+        scenarios: actualScenarios,
+        seed,
+      })) as ReanimateWorkerOutput;
+
+      const packageResult = workerResult.result;
+
+      // Extract generated source, inputs with values, and output IDs from IR
       const ir = compileWorkbook(workbook, graph, analysisData, fileName, entry.fileBytes);
       const generatedSource = emit(ir);
 

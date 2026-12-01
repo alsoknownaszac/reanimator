@@ -1,0 +1,119 @@
+/**
+ * Worker pool service using Piscina
+ */
+import Piscina from 'piscina';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import type { Env } from '../config/env.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+export interface WorkerPoolConfig {
+  size: number;
+  maxQueue: number;
+  analyzeTimeout: number;
+  reanimateTimeout: number;
+}
+
+export class WorkerPoolService {
+  private analyzePool: any;
+  private reanimatePool: any;
+  private config: WorkerPoolConfig;
+
+  constructor(config: WorkerPoolConfig) {
+    this.config = config;
+
+    this.analyzePool = new (Piscina as any)({
+      filename: join(__dirname, '../workers/analyze-worker.js'),
+      minThreads: 0,
+      maxThreads: config.size,
+      maxQueue: config.maxQueue,
+      idleTimeout: 60_000, // 1 minute
+    });
+
+    this.reanimatePool = new (Piscina as any)({
+      filename: join(__dirname, '../workers/reanimate-worker.js'),
+      minThreads: 0,
+      maxThreads: config.size,
+      maxQueue: config.maxQueue,
+      idleTimeout: 60_000,
+    });
+  }
+
+  async analyze<T>(input: T): Promise<unknown> {
+    if (this.analyzePool.queueSize >= this.config.maxQueue) {
+      const error = new Error('Reanimator is busy. Please try again in a minute.') as Error & {
+        code: string;
+        statusCode: number;
+        retryAfter: number;
+      };
+      error.code = 'BUSY';
+      error.statusCode = 503;
+      error.retryAfter = 60;
+      throw error;
+    }
+
+    try {
+      const result = await this.analyzePool.run(input, {
+        signal: AbortSignal.timeout(this.config.analyzeTimeout),
+      });
+      return result;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        const error = new Error('Analysis timed out. The workbook may be too complex.') as Error & {
+          code: string;
+          statusCode: number;
+        };
+        error.code = 'JOB_TIMEOUT';
+        error.statusCode = 504;
+        throw error;
+      }
+      throw err;
+    }
+  }
+
+  async reanimate<T>(input: T): Promise<unknown> {
+    if (this.reanimatePool.queueSize >= this.config.maxQueue) {
+      const error = new Error('Reanimator is busy. Please try again in a minute.') as Error & {
+        code: string;
+        statusCode: number;
+        retryAfter: number;
+      };
+      error.code = 'BUSY';
+      error.statusCode = 503;
+      error.retryAfter = 60;
+      throw error;
+    }
+
+    try {
+      const result = await this.reanimatePool.run(input, {
+        signal: AbortSignal.timeout(this.config.reanimateTimeout),
+      });
+      return result;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        const error = new Error(
+          'Code generation timed out. The workbook may be too complex.',
+        ) as Error & { code: string; statusCode: number };
+        error.code = 'JOB_TIMEOUT';
+        error.statusCode = 504;
+        throw error;
+      }
+      throw err;
+    }
+  }
+
+  async destroy(): Promise<void> {
+    await Promise.all([this.analyzePool.destroy(), this.reanimatePool.destroy()]);
+  }
+}
+
+export function createWorkerPool(env: Env): WorkerPoolService {
+  return new WorkerPoolService({
+    size: env.WORKER_POOL_SIZE,
+    maxQueue: env.MAX_QUEUE,
+    analyzeTimeout: env.ANALYSE_TIMEOUT_MS,
+    reanimateTimeout: env.REANIMATE_TIMEOUT_MS,
+  });
+}

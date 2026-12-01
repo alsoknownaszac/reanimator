@@ -13,6 +13,7 @@ import fastifyStatic from '@fastify/static';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { type Env } from './config/env.js';
+import { createWorkerPool, type WorkerPoolService } from './services/worker-pool.js';
 import { errorHandler } from './http/plugins/error-handler.js';
 import { requestId } from './http/plugins/request-id.js';
 import { validateRequestBody } from './http/middleware/validate-request-body.js';
@@ -25,7 +26,9 @@ import { computeRoutes } from './http/routes/compute.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-export async function configureApp(env: Env) {
+export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
+  // Create worker pool if not provided (tests can inject a mock)
+  const pool = workerPool || createWorkerPool(env);
   // Check if pino-pretty is available (dev mode)
   let prettyTransport;
   try {
@@ -120,10 +123,15 @@ export async function configureApp(env: Env) {
 
   // Routes
   fastify.register(healthRoutes);
-  fastify.register(analysesRoutes, { prefix: '/v1', env });
-  fastify.register(reanimateRoutes, { prefix: '/v1' });
+  fastify.register(analysesRoutes, { prefix: '/v1', env, workerPool: pool });
+  fastify.register(reanimateRoutes, { prefix: '/v1', workerPool: pool });
   fastify.register(downloadRoutes, { prefix: '/v1' });
   fastify.register(computeRoutes, { prefix: '/v1', env });
+
+  // Cleanup on close
+  fastify.addHook('onClose', async () => {
+    await pool.destroy();
+  });
 
   return fastify;
 }
