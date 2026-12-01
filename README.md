@@ -159,6 +159,8 @@ Reanimator was built using **Kiro IDE** with spec-driven development, steering, 
 
 Reanimator uses HyperFormula (GPLv3) as an oracle for scenario checking, which requires this project to be GPLv3-licensed.
 
+**Generated output is MIT-licensed** — The TypeScript code generated from your spreadsheet is licensed under the MIT License, allowing you to use it in any project without GPL obligations. See [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) for details.
+
 ---
 
 ## Credits

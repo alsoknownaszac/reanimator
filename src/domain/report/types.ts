@@ -16,4 +16,5 @@ export interface PackageContents {
   modelTestTs: string;
   proofJson: string;
   healthJson: string;
+  license: string;
 }

@@ -7,8 +7,9 @@ import type { PackageContents } from './types.js';
 export async function buildZip(contents: PackageContents): Promise<Uint8Array> {
   const zip = new JSZip();
 
-  // Fixed order
+  // Fixed order (LICENSE first per standard convention)
   const entries: Array<[string, string]> = [
+    ['LICENSE', contents.license],
     ['README.md', contents.readme],
     ['package.json', contents.packageJson],
     ['model.ts', contents.modelTs],

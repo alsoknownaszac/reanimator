@@ -26,9 +26,8 @@ describe('Request body validation', () => {
     await app.close();
   });
 
-  it('TC-API-PROTO: Fastify blocks __proto__ in JSON (defense layer 1)', async () => {
-    // Note: Fastify's secure-json-parse blocks __proto__ before our validator runs
-    // This test documents that Fastify provides the first layer of defense
+  it('TC-API-PROTO: should reject __proto__ in request body', async () => {
+    // Fastify's secure-json-parse blocks __proto__ - error handler returns 400
     const response = await app.inject({
       method: 'POST',
       url: '/v1/analyses/test-id/reanimate',
@@ -36,17 +35,16 @@ describe('Request body validation', () => {
       body: '{"__proto__": {"polluted": true}, "outputs": ["Sheet1!A1"]}',
     });
 
-    // Fastify returns 500 INTERNAL (JSON parse error) before our validator runs
-    expect(response.statusCode).toBe(500);
+    expect(response.statusCode).toBe(400);
     const body = JSON.parse(response.body);
-    expect(body.error.code).toBe('INTERNAL');
+    expect(body.error.code).toBe('INVALID_INPUT');
 
     // Verify no pollution occurred
     expect(({} as any).polluted).toBeUndefined();
   });
 
-  it('TC-API-PROTO: Fastify blocks constructor in JSON (defense layer 1)', async () => {
-    // Constructor as a key is also blocked by Fastify's secure-json-parse
+  it('TC-API-PROTO: should reject constructor in request body', async () => {
+    // Fastify's secure-json-parse blocks constructor - error handler returns 400
     const response = await app.inject({
       method: 'POST',
       url: '/v1/analyses/test-id/reanimate',
@@ -54,9 +52,9 @@ describe('Request body validation', () => {
       body: '{"constructor": {"prototype": {"polluted": true}}, "outputs": ["Sheet1!A1"]}',
     });
 
-    expect(response.statusCode).toBe(500);
+    expect(response.statusCode).toBe(400);
     const body = JSON.parse(response.body);
-    expect(body.error.code).toBe('INTERNAL');
+    expect(body.error.code).toBe('INVALID_INPUT');
 
     // Verify no pollution occurred
     expect(({} as any).polluted).toBeUndefined();
@@ -78,6 +76,9 @@ describe('Request body validation', () => {
     const body = JSON.parse(response.body);
     expect(body.error.code).toBe('INVALID_INPUT');
     expect(body.error.message).toContain('prototype');
+
+    // Verify no pollution occurred
+    expect(({} as any).polluted).toBeUndefined();
   });
 
   it('TC-API-PROTO: should reject nested prototype (defense layer 2)', async () => {
@@ -152,6 +153,20 @@ describe('Request body validation', () => {
 
     // Should fail with 404 (not found), validation passes
     expect(response.statusCode).toBe(404);
+  });
+
+  it('TC-ERR-03: malformed JSON returns 400, never 500', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/analyses/test-id/reanimate',
+      headers: { 'content-type': 'application/json' },
+      body: '{"outputs": ["Sheet1!A1", malformed}',
+    });
+
+    expect(response.statusCode).toBe(400);
+    const body = JSON.parse(response.body);
+    expect(body.error.code).toBe('INVALID_INPUT');
+    expect(body.error.message).toContain('Invalid request body');
   });
 
   it('should accept valid request body', async () => {

@@ -9,6 +9,7 @@ export function buildPackageJson(fileName: string): string {
       .toLowerCase(),
     version: '1.0.0',
     type: 'module',
+    license: 'MIT',
     scripts: {
       start: 'node --experimental-strip-types server.ts',
       test: 'vitest run',

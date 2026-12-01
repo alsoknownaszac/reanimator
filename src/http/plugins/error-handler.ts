@@ -64,6 +64,54 @@ export function errorHandler(
       void reply.status(413).send(envelope);
       return;
     }
+
+    // JSON parsing errors (content-type parser, malformed JSON, secure-json-parse)
+    // These are client errors (400), not server errors (500)
+    if (
+      fastifyError.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
+      fastifyError.code === 'FST_ERR_CTP_INVALID_CONTENT_LENGTH' ||
+      fastifyError.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ||
+      fastifyError.code === 'FST_ERR_CTP_INVALID_HANDLER' ||
+      fastifyError.code?.startsWith('FST_ERR_CTP_')
+    ) {
+      const envelope: ErrorEnvelope = {
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'Invalid request body',
+          requestId,
+        },
+      };
+      void reply.status(400).send(envelope);
+      return;
+    }
+  }
+
+  // SyntaxError from JSON.parse or secure-json-parse errors
+  if (error instanceof SyntaxError || error.message?.includes('Forbidden prototype property')) {
+    const envelope: ErrorEnvelope = {
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'Invalid request body',
+        requestId,
+      },
+    };
+    void reply.status(400).send(envelope);
+    return;
+  }
+
+  // Any error with a 4xx statusCode is a client error
+  if ('statusCode' in error && typeof error.statusCode === 'number') {
+    if (error.statusCode >= 400 && error.statusCode < 500) {
+      const envelope: ErrorEnvelope = {
+        error: {
+          code: 'INVALID_INPUT',
+          message: error.message || 'Invalid request',
+          requestId,
+        },
+      };
+      void reply.status(error.statusCode).send(envelope);
+      return;
+    }
   }
 
   // Fastify validation errors

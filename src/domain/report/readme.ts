@@ -149,5 +149,11 @@ export function buildReadme(opts: ReadmeOptions): string {
   sections.push('**GET /openapi.json** - OpenAPI 3.1 specification');
   sections.push('');
 
+  // Licence
+  sections.push('## Licence');
+  sections.push('');
+  sections.push('This generated code is licensed under the MIT License.');
+  sections.push('');
+
   return sections.join('\n');
 }

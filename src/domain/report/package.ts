@@ -16,6 +16,7 @@ import { buildModelTest } from './model-test.js';
 import { buildServerTs } from './server-ts.js';
 import { buildPackageJson } from './package-json.js';
 import { buildZip } from './zip.js';
+import { MIT_LICENSE } from './mit-licence.js';
 import type { Analysis } from '../graph/types.js';
 import type { ProofResult } from '../prove/types.js';
 import type { Finding } from '../detect/types.js';
@@ -105,6 +106,7 @@ export async function buildPackage(
     modelTestTs,
     proofJson,
     healthJson,
+    license: MIT_LICENSE,
   });
 
   return {
