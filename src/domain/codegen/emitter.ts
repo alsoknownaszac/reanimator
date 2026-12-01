@@ -66,30 +66,12 @@ function emitCompute(ir: CodegenIR): string {
   const lines: string[] = [];
 
   lines.push('export function compute(inputs: Inputs): Outputs {');
-
-  // Convert inputs to RuntimeValue
-  for (const input of ir.inputs) {
-    lines.push(`  const ${input.id}: RuntimeValue = inputs.${input.id};`);
-  }
-
-  if (ir.inputs.length > 0) lines.push('');
-
-  // Emit statements in topological order
-  for (const stmt of ir.statements) {
-    const comment = stmt.label ? `  // ${sanitizeComment(stmt.label)}\n` : '';
-    const expr = emitExpr(stmt.expr, 2);
-    lines.push(`${comment}  const ${stmt.id}: RuntimeValue = ${expr};`);
-  }
-
-  if (ir.statements.length > 0) lines.push('');
-
-  // Build outputs object
+  lines.push('  const all = computeAll(inputs);');
   lines.push('  return {');
   for (const output of ir.outputs) {
-    lines.push(`    ${output.id},`);
+    lines.push(`    ${output.id}: all.${output.id},`);
   }
   lines.push('  };');
-
   lines.push('}');
 
   return lines.join('\n');
