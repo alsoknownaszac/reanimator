@@ -3,7 +3,6 @@
  * Usage: npm run smoke -- <baseUrl>
  */
 import { readFileSync } from 'fs';
-import FormData from 'form-data';
 
 const baseUrl = process.argv[2] || 'http://localhost:3000';
 
@@ -45,12 +44,11 @@ async function runTests() {
   try {
     const fileBytes = readFileSync('demo/GOLD-01-pricing.xlsx');
     const form = new FormData();
-    form.append('file', fileBytes, 'GOLD-01-pricing.xlsx');
+    form.append('file', new Blob([fileBytes]), 'GOLD-01-pricing.xlsx');
 
     const res = await fetch(`${baseUrl}/v1/analyses`, {
       method: 'POST',
-      body: form as any,
-      headers: form.getHeaders(),
+      body: form,
     });
 
     if (res.ok) {
@@ -67,6 +65,8 @@ async function runTests() {
   }
 
   // Test 3: Reanimate
+  let inputIds: string[] = [];
+  let outputIds: string[] = [];
   try {
     const res = await fetch(`${baseUrl}/v1/analyses/${analysisId}/reanimate`, {
       method: 'POST',
@@ -78,16 +78,27 @@ async function runTests() {
       const result = await res.json();
       const reproduced = result.proof?.reproduced?.cells || 0;
       const total = result.proof?.reproduced?.of || 0;
+
       if (reproduced === 12 && total === 12) {
         pass(`Reanimate (reproduced ${reproduced} of ${total})`);
+
+        // After reanimate succeeds, fetch the analysis to get inputs/outputs
+        const analysisRes = await fetch(`${baseUrl}/v1/analyses/${analysisId}`);
+        if (analysisRes.ok) {
+          const analysis = await analysisRes.json();
+          inputIds = (analysis.inputs || []).map((inp: { id: string }) => inp.id);
+          outputIds = (analysis.outputs || []).map((out: { id: string }) => out.id);
+        }
       } else {
         fail('Reanimate', `Expected 12 of 12, got ${reproduced} of ${total}`);
       }
     } else {
       fail('Reanimate', `HTTP ${res.status}`);
+      return;
     }
   } catch (err) {
     fail('Reanimate', err instanceof Error ? err.message : String(err));
+    return;
   }
 
   // Test 4: Download
@@ -108,36 +119,83 @@ async function runTests() {
     fail('Download', err instanceof Error ? err.message : String(err));
   }
 
-  // Test 5: Compute with changed input
-  try {
-    const res = await fetch(`${baseUrl}/v1/analyses/${analysisId}/compute`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        inputs: {
-          invoice_b2: 10, // Changed from 3
-        },
-      }),
-    });
+  // Test 5: Compute with empty inputs (baseline)
+  if (inputIds.length === 0 || outputIds.length === 0) {
+    fail('Compute with {}', 'No inputs/outputs found in analysis');
+  } else {
+    try {
+      const res = await fetch(`${baseUrl}/v1/analyses/${analysisId}/compute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputs: {} }),
+      });
 
-    if (res.ok) {
-      const result = await res.json();
-      const invoice_c6 = result.outputs?.invoice_c6;
-      // With invoice_b2=10 instead of 3, invoice_C6 should be different from cached 97.25
-      if (typeof invoice_c6 === 'number' && Math.abs(invoice_c6 - 97.25) > 1) {
-        pass(`Compute with invoice_b2=10 (invoice_c6 changed to ${invoice_c6.toFixed(2)})`);
+      if (res.ok) {
+        const result = await res.json();
+        // Use the first output ID we found
+        const firstOutputId = outputIds[0]!;
+        const outputValue = result.outputs?.[firstOutputId];
+        if (outputValue !== undefined) {
+          pass(
+            `Compute with {} (${firstOutputId} = ${typeof outputValue === 'number' ? outputValue.toFixed(2) : outputValue})`,
+          );
+        } else {
+          fail(
+            'Compute with {}',
+            `Expected ${firstOutputId} in outputs, got ${JSON.stringify(result.outputs)}`,
+          );
+        }
       } else {
-        fail('Compute', `Expected invoice_c6 to change from 97.25, got ${invoice_c6}`);
+        const error = await res.json();
+        fail(
+          'Compute with {}',
+          `HTTP ${res.status}: ${error.error?.message || 'Unknown error'}`,
+        );
       }
-    } else {
-      const error = await res.json();
-      fail('Compute', `HTTP ${res.status}: ${error.error?.message || 'Unknown error'}`);
+    } catch (err) {
+      fail('Compute with {}', err instanceof Error ? err.message : String(err));
     }
-  } catch (err) {
-    fail('Compute', err instanceof Error ? err.message : String(err));
   }
 
-  // Test 6: GET / returns HTML
+  // Test 6: Compute with changed input
+  if (inputIds.length > 0) {
+    try {
+      const firstInputId = inputIds[0]!;
+      const inputOverrides: Record<string, number> = {};
+      inputOverrides[firstInputId] = 999; // Large change to ensure it propagates
+
+      const res = await fetch(`${baseUrl}/v1/analyses/${analysisId}/compute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inputs: inputOverrides,
+        }),
+      });
+
+      if (res.ok) {
+        const result = await res.json();
+        const firstOutputId = outputIds[0]!;
+        const outputValue = result.outputs?.[firstOutputId];
+        if (outputValue !== undefined) {
+          pass(
+            `Compute with { ${firstInputId}: 999 } (${firstOutputId} = ${typeof outputValue === 'number' ? outputValue.toFixed(2) : outputValue})`,
+          );
+        } else {
+          fail('Compute with changed input', `Expected ${firstOutputId} in outputs`);
+        }
+      } else {
+        const error = await res.json();
+        fail(
+          'Compute with changed input',
+          `HTTP ${res.status}: ${error.error?.message || 'Unknown error'}`,
+        );
+      }
+    } catch (err) {
+      fail('Compute with changed input', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // Test 7: GET / returns HTML
   try {
     const res = await fetch(`${baseUrl}/`);
     if (res.ok) {

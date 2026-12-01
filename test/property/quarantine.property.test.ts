@@ -196,7 +196,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: 0 (number)
   //   our helper call: op_divide(0, "")
   //   our result: {value: '#VALUE!'} (error)
-  it('/ should match HyperFormula', { timeout: 120_000 }, () => {
+  it('/ should match HyperFormula', () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1/B1', [[a, b]]);
@@ -214,7 +214,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: 0 (number)
   //   our helper call: op_power("", -233678)
   //   our result: {value: '#VALUE!'} (error)
-  it('^ should match HyperFormula', { timeout: 120_000 }, () => {
+  it('^ should match HyperFormula', () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1^B1', [[a, b]]);
@@ -234,7 +234,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   our result: 0 (number, matches Excel; HF is wrong)
   //   FINDING: HyperFormula returns false for +false; Excel returns 0.
   //   We now match Excel but not HF. Same issue for blank: HF returns blank, Excel returns 0.
-  it('unary + should match HyperFormula', { timeout: 120_000 }, () => {
+  it('unary + should match HyperFormula', () => {
     fc.assert(
       fc.property(mixedValue, (a) => {
         const expected = evaluateHF('=+A1', [[a]]);
@@ -252,7 +252,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_SUM(range)
   //   our result: (varies)
-  it('SUM should match HyperFormula for mixed-type ranges', { timeout: 120_000 }, () => {
+  it('SUM should match HyperFormula for mixed-type ranges', () => {
     fc.assert(
       fc.property(range2D, (range) => {
         const rows = range.length;
@@ -274,7 +274,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_IF(cond, ifTrue, ifFalse)
   //   our result: (varies)
-  it('IF should match HyperFormula', { timeout: 120_000 }, () => {
+  it('IF should match HyperFormula', () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, mixedValue, (cond, ifTrue, ifFalse) => {
         const expected = evaluateHF('=IF(A1,B1,C1)', [[cond, ifTrue, ifFalse]]);
@@ -294,7 +294,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_ROUND(num, digits)
   //   our result: (varies)
-  it('ROUND should match HyperFormula', { timeout: 120_000 }, () => {
+  it('ROUND should match HyperFormula', () => {
     fc.assert(
       fc.property(mixedValue, fc.integer({ min: -10, max: 10 }), (num, digits) => {
         const expected = evaluateHF('=ROUND(A1,B1)', [[num, digits]]);
@@ -312,7 +312,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_ABS(num)
   //   our result: (varies)
-  it('ABS should match HyperFormula', { timeout: 120_000 }, () => {
+  it('ABS should match HyperFormula', () => {
     fc.assert(
       fc.property(mixedValue, (num) => {
         const expected = evaluateHF('=ABS(A1)', [[num]]);
@@ -330,7 +330,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_MIN(range)
   //   our result: (varies)
-  it('MIN should match HyperFormula', { timeout: 120_000 }, () => {
+  it('MIN should match HyperFormula', () => {
     fc.assert(
       fc.property(range2D, (range) => {
         const rows = range.length;
@@ -352,7 +352,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_MAX(range)
   //   our result: (varies)
-  it('MAX should match HyperFormula', { timeout: 120_000 }, () => {
+  it('MAX should match HyperFormula', () => {
     fc.assert(
       fc.property(range2D, (range) => {
         const rows = range.length;
@@ -374,7 +374,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_AVERAGE(range)
   //   our result: (varies)
-  it('AVERAGE should match HyperFormula', { timeout: 120_000 }, () => {
+  it('AVERAGE should match HyperFormula', () => {
     fc.assert(
       fc.property(range2D, (range) => {
         const rows = range.length;
@@ -396,7 +396,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_AND(range)
   //   our result: (varies)
-  it('AND should match HyperFormula', { timeout: 120_000 }, () => {
+  it('AND should match HyperFormula', () => {
     fc.assert(
       fc.property(range2D, (range) => {
         const rows = range.length;
@@ -410,7 +410,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
       }),
       { numRuns: 1000, endOnFailure: true, seed: 2000000008 },
     );
-  });
+  }, 120000);
 
   // Counterexample (seed 2000000012):
   //   cells written: A1 = findText, B1 = withinText, C1 = startNum
@@ -418,7 +418,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_FIND(findText, withinText, startNum)
   //   our result: (varies)
-  it('FIND should match HyperFormula', { timeout: 120_000 }, () => {
+  it('FIND should match HyperFormula', () => {
     fc.assert(
       fc.property(
         fc.string({ maxLength: 5 }),
@@ -447,7 +447,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_SUMIF(range, criteria)
   //   our result: (varies)
-  it('SUMIF should match HyperFormula', { timeout: 120_000 }, () => {
+  it('SUMIF should match HyperFormula', () => {
     fc.assert(
       fc.property(
         range2D,
@@ -477,7 +477,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_COUNTIF(range, criteria)
   //   our result: (varies)
-  it('COUNTIF should match HyperFormula', { timeout: 120_000 }, () => {
+  it('COUNTIF should match HyperFormula', () => {
     fc.assert(
       fc.property(
         range2D,
@@ -509,7 +509,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_VLOOKUP(lookupValue, table, colIndex, false)
   //   our result: (varies)
-  it('VLOOKUP should match HyperFormula for exact match', { timeout: 120_000 }, () => {
+  it('VLOOKUP should match HyperFormula for exact match', () => {
     fc.assert(
       fc.property(
         mixedValue,
@@ -548,7 +548,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_PMT(rate, nper, pv)
   //   our result: (varies)
-  it('PMT should match HyperFormula', { timeout: 120_000 }, () => {
+  it('PMT should match HyperFormula', () => {
     fc.assert(
       fc.property(
         fc.double({ min: -1, max: 1 }),
@@ -573,7 +573,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_PV(rate, nper, pmt)
   //   our result: (varies)
-  it('PV should match HyperFormula', { timeout: 120_000 }, () => {
+  it('PV should match HyperFormula', () => {
     fc.assert(
       fc.property(
         fc.double({ min: -1, max: 1 }),
@@ -598,7 +598,7 @@ describe.skip('QUARANTINE — pending tech-lead review (2026-11-30)', () => {
   //   HyperFormula raw result: (varies)
   //   our helper call: fn_EDATE(startDate, months)
   //   our result: (varies)
-  it('EDATE should match HyperFormula', { timeout: 120_000 }, () => {
+  it('EDATE should match HyperFormula', () => {
     fc.assert(
       fc.property(
         fc.double({ min: 1, max: 50000, noNaN: true }),

@@ -33,7 +33,7 @@ inclusion: always
 ## Commands (the full gate; all must pass before a task is marked done)
 
 ```
-npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:flow && npm run openapi:check && npm run build
+npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:flow && npm run test:property && npm run openapi:check && npm run build
 ```
 
 ## Reporting rule (every prompt, no exceptions)

@@ -18,6 +18,7 @@
     "fixtures:export": "tsx test/fixtures/build.ts",
     "proof:corpus": "tsx scripts/proof-corpus.ts",
     "test:flow": "vitest run test/flow",
+    "test:property": "vitest run -c vitest.property.config.ts",
     "smoke": "tsx scripts/smoke.ts",
     "build": "tsc -p tsconfig.json"
   },
@@ -34,7 +35,6 @@
   },
   "homepage": "https://github.com/alsoknownaszac/reanimator#readme",
   "devDependencies": {
-    "@types/form-data": "^2.2.1",
     "@types/node": "^26.6.6",
     "@types/supertest": "^7.2.1",
     "form-data": "^4.0.6",

@@ -40,6 +40,10 @@ jobs:
       - name: Flow tests
         run: npm run test:flow
 
+      - name: Property tests
+        run: npm run test:property
+        timeout-minutes: 20
+
       - name: OpenAPI drift check
         run: npm run openapi:check
 

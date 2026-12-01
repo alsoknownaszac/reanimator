@@ -6,7 +6,7 @@ import * as fc from 'fast-check';
  * Requirement: R2 - Cumulative % must be monotonic and never exceed 100%
  */
 describe('PROP-CENSUS-01 (P0): Cumulative % properties', () => {
-  it('cumulative % should be monotonic and <= 100%', { timeout: 120_000 }, async () => {
+  it('cumulative % should be monotonic and <= 100%', async () => {
     // Import the cumulative % computation logic
     const { computeCumulativePercent } = await import('../../spike/lib/census-lib.js');
 
