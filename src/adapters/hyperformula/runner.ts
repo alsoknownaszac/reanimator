@@ -82,7 +82,9 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
 
   return {
     evaluate(inputValues: Record<string, unknown>): Record<string, unknown> {
-      // Set input values
+      // Build batch update array for all inputs
+      const updates: Array<{ sheet: number; col: number; row: number; value: CellValue }> = [];
+
       for (const [inputId, value] of Object.entries(inputValues)) {
         const address = inputIdToAddress.get(inputId);
         if (!address) continue;
@@ -105,7 +107,24 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
           hfValue = null;
         }
 
-        hf.setCellContents({ sheet: coords.sheetId, col: coords.col, row: coords.row }, hfValue);
+        updates.push({
+          sheet: coords.sheetId,
+          col: coords.col,
+          row: coords.row,
+          value: hfValue,
+        });
+      }
+
+      // Apply all updates in one batch
+      if (updates.length > 0) {
+        hf.batch(() => {
+          for (const update of updates) {
+            hf.setCellContents(
+              { sheet: update.sheet, col: update.col, row: update.row },
+              update.value,
+            );
+          }
+        });
       }
 
       // Read all formula cell values

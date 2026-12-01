@@ -5,33 +5,10 @@ import fc from 'fast-check';
 import type { Workbook } from '../workbook/types.js';
 import type { Analysis } from '../graph/types.js';
 import type { CodegenIR } from '../codegen/types.js';
+import type { ScenarioResult, Counterexample, AgreeingScenario } from './types.js';
 import { createOracle } from '../../adapters/hyperformula/runner.js';
 import { loadModuleExports } from './load.js';
 import { compareValues } from './compare.js';
-
-export interface ScenarioResult {
-  seed: number;
-  scenarios: number; // Total scenarios run
-  cellsChecked: number; // Total cell evaluations (scenarios × supported formulas)
-  cellsAgreed: number; // Cell evaluations that matched
-  oracleUnavailable: number; // Cell evaluations where oracle returned non-Excel error (like #ERROR!)
-  counterexamples: Counterexample[]; // Up to 10
-  agreeingScenarios: AgreeingScenario[]; // Up to 20
-}
-
-export interface AgreeingScenario {
-  inputs: Record<string, unknown>; // Input identifier → value
-  outputs: Record<string, unknown>; // Output identifier → expected value
-}
-
-export interface Counterexample {
-  inputs: Record<string, unknown>; // Input identifier → value
-  disagreement: {
-    cell: string; // First disagreeing cell address
-    ours: unknown;
-    oracle: unknown;
-  };
-}
 
 /**
  * Run scenario-based proof
@@ -45,6 +22,8 @@ export interface Counterexample {
  * @param source Generated TypeScript code
  * @param numScenarios Number of scenarios to generate (default 500, max 2000)
  * @param seed Random seed for reproducibility (default 20261130)
+ * @param timings Optional timing object to populate
+ * @param budgetMs Optional time budget in ms; stops early if exceeded
  * @returns ScenarioResult with agreement metrics and counterexamples
  */
 export function checkScenarios(
@@ -54,6 +33,8 @@ export function checkScenarios(
   source: string,
   numScenarios: number = 500,
   seed: number = 20261130,
+  timings?: { buildOracleMs: number; loadCodeMs: number; runMs: number },
+  budgetMs?: number,
 ): ScenarioResult {
   if (numScenarios === 0) {
     throw new Error('numScenarios must be > 0');
@@ -62,8 +43,19 @@ export function checkScenarios(
   // Cap at 2000
   const cappedScenarios = Math.min(numScenarios, 2000);
 
-  // Create oracle
+  // Create oracle ONCE
+  const oracleStart = Date.now();
   const oracle = createOracle(workbook, analysis, ir);
+  if (timings) timings.buildOracleMs = Date.now() - oracleStart;
+
+  // Load generated code ONCE
+  const loadStart = Date.now();
+  const mod = loadModuleExports(source);
+  if (typeof mod.computeAll !== 'function') {
+    throw new Error('Generated module must export computeAll function');
+  }
+  const computeAll = mod.computeAll as (i: Record<string, unknown>) => Record<string, unknown>;
+  if (timings) timings.loadCodeMs = Date.now() - loadStart;
 
   // Build input generators
   const inputArb = buildInputGenerators(ir, workbook);
@@ -74,22 +66,22 @@ export function checkScenarios(
   let oracleUnavailable = 0;
   const counterexamples: Counterexample[] = [];
   const agreeingScenarios: AgreeingScenario[] = [];
+  let scenariosRun = 0;
+  let stoppedEarly: 'time_budget' | undefined;
 
-  // Run scenarios
+  // Run scenarios with time budget
+  const runStart = Date.now();
   fc.assert(
     fc.property(inputArb, (inputs) => {
-      try {
-        // Execute our generated code - need computeAll for all intermediate cells
-        // runGenerated only calls compute() which returns outputs only
-        // We need to call computeAll() directly
-        const mod = loadModuleExports(source);
-        if (typeof mod.computeAll !== 'function') {
-          throw new Error('Generated module must export computeAll function');
-        }
+      // Check time budget before each scenario
+      if (budgetMs !== undefined && Date.now() - runStart >= budgetMs && scenariosRun > 0) {
+        // Stop early - we've hit the budget
+        stoppedEarly = 'time_budget';
+        return; // Skip this scenario
+      }
 
-        const computeAll = mod.computeAll as (
-          i: Record<string, unknown>,
-        ) => Record<string, unknown>;
+      try {
+        // Execute our generated code (computeAll returns all intermediate cells)
         const ourOutputs = computeAll(inputs);
 
         // Execute oracle
@@ -160,6 +152,8 @@ export function checkScenarios(
             outputs,
           });
         }
+
+        scenariosRun++;
       } catch (err) {
         // Execution error - count all cells as disagreed
         cellsChecked += ir.statements.length;
@@ -174,14 +168,18 @@ export function checkScenarios(
             },
           });
         }
+        scenariosRun++;
       }
     }),
     { numRuns: cappedScenarios, seed, endOnFailure: false },
   );
+  if (timings) timings.runMs = Date.now() - runStart;
 
   return {
     seed,
-    scenarios: cappedScenarios,
+    scenarios: scenariosRun,
+    scenariosRequested: cappedScenarios,
+    ...(stoppedEarly ? { stoppedEarly } : {}),
     cellsChecked,
     cellsAgreed,
     oracleUnavailable,

@@ -124,7 +124,7 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
   // Routes
   fastify.register(healthRoutes);
   fastify.register(analysesRoutes, { prefix: '/v1', env, workerPool: pool });
-  fastify.register(reanimateRoutes, { prefix: '/v1', workerPool: pool });
+  fastify.register(reanimateRoutes, { prefix: '/v1', env, workerPool: pool });
   fastify.register(downloadRoutes, { prefix: '/v1' });
   fastify.register(computeRoutes, { prefix: '/v1', env });
 

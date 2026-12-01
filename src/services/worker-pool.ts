@@ -20,6 +20,8 @@ export class WorkerPoolService {
   private analyzePool: any;
   private reanimatePool: any;
   private config: WorkerPoolConfig;
+  private recentJobTimes: number[] = []; // Track recent job execution times for estimation
+  private maxJobTimeSamples = 10;
 
   constructor(config: WorkerPoolConfig) {
     this.config = config;
@@ -110,7 +112,51 @@ export class WorkerPoolService {
   }
 
   async reanimate<T>(input: T): Promise<unknown> {
-    if (this.reanimatePool.queueSize >= this.config.maxQueue) {
+    // Check RSS guard if configured
+    const maxRssMb = process.env.MAX_RSS_GUARD_MB
+      ? parseInt(process.env.MAX_RSS_GUARD_MB)
+      : undefined;
+    if (maxRssMb) {
+      const currentRssMb = process.memoryUsage().rss / 1024 / 1024;
+      if (currentRssMb > maxRssMb) {
+        const error = new Error(
+          `Reanimator is busy (high memory usage). Please try again in a minute.`,
+        ) as Error & {
+          code: string;
+          statusCode: number;
+          retryAfter: number;
+        };
+        error.code = 'BUSY';
+        error.statusCode = 503;
+        error.retryAfter = 60;
+        throw error;
+      }
+    }
+
+    // Estimate wait time based on queue size and recent job times
+    const queueSize = this.reanimatePool.queueSize;
+    if (queueSize > 0 && this.recentJobTimes.length > 0) {
+      const avgJobTime =
+        this.recentJobTimes.reduce((a, b) => a + b, 0) / this.recentJobTimes.length;
+      const estimatedWaitMs = queueSize * avgJobTime;
+      if (estimatedWaitMs > 30000) {
+        // If estimated wait > 30s, reject with 503 and honest Retry-After
+        const retryAfter = Math.ceil(estimatedWaitMs / 1000);
+        const error = new Error(
+          `Reanimator is busy. Estimated wait time: ${retryAfter}s. Please try again later.`,
+        ) as Error & {
+          code: string;
+          statusCode: number;
+          retryAfter: number;
+        };
+        error.code = 'BUSY';
+        error.statusCode = 503;
+        error.retryAfter = retryAfter;
+        throw error;
+      }
+    }
+
+    if (queueSize >= this.config.maxQueue) {
       const error = new Error('Reanimator is busy. Please try again in a minute.') as Error & {
         code: string;
         statusCode: number;
@@ -123,9 +169,18 @@ export class WorkerPoolService {
     }
 
     try {
+      const jobStart = Date.now();
       const result = await this.reanimatePool.run(input, {
         signal: AbortSignal.timeout(this.config.reanimateTimeout),
       });
+      const jobTime = Date.now() - jobStart;
+
+      // Track job time for future estimates
+      this.recentJobTimes.push(jobTime);
+      if (this.recentJobTimes.length > this.maxJobTimeSamples) {
+        this.recentJobTimes.shift();
+      }
+
       return result;
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {

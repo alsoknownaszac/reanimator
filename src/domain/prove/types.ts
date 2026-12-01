@@ -21,6 +21,13 @@ export interface ProofResult {
     hyperformula: string;
   };
   scenario: ScenarioResult | null; // Null when scenarios: 0
+  profiling?: {
+    cachedMs: number;
+    scenarioMs?: number;
+    scenarioBuildOracleMs?: number;
+    scenarioLoadCodeMs?: number;
+    scenarioRunMs?: number;
+  };
 }
 
 export interface MismatchDetail {
@@ -33,6 +40,8 @@ export interface MismatchDetail {
 export interface ScenarioResult {
   seed: number;
   scenarios: number; // Total scenarios run
+  scenariosRequested: number; // Originally requested
+  stoppedEarly?: 'time_budget'; // Reason if stopped before requested count
   cellsChecked: number; // Total cell evaluations (scenarios × supported formulas)
   cellsAgreed: number; // Cell evaluations that matched
   oracleUnavailable: number; // Cell evaluations where oracle returned non-Excel error

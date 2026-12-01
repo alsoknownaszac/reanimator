@@ -21,7 +21,7 @@ import { checkScenarios } from './scenarios.js';
  * @param analysis Graph analysis with supported/unsupported formulas
  * @param ir CodegenIR with identifiers
  * @param source Generated TypeScript source code
- * @param opts Optional: scenarios (default 500, max 2000, 0 to skip), seed (default 20261130)
+ * @param opts Optional: scenarios (default 500, max 2000, 0 to skip), seed (default 20261130), scenarioBudgetMs (default none, stops early if reached)
  * @returns ProofResult with reproducibility metrics and mismatches
  */
 export function prove(
@@ -29,10 +29,21 @@ export function prove(
   analysis: Analysis,
   ir: CodegenIR,
   source: string,
-  opts?: { scenarios?: number; seed?: number },
+  opts?: { scenarios?: number; seed?: number; scenarioBudgetMs?: number },
 ): ProofResult {
+  const enableProfiling = process.env.NODE_ENV === 'development';
+  const profiling: {
+    cachedMs: number;
+    scenarioMs?: number;
+    scenarioBuildOracleMs?: number;
+    scenarioLoadCodeMs?: number;
+    scenarioRunMs?: number;
+  } = { cachedMs: 0 };
+
   // Run cached-value check
+  const cachedStart = Date.now();
   const cached = checkCached(workbook, ir, source);
+  profiling.cachedMs = Date.now() - cachedStart;
 
   // Calculate breakdown
   const formulaCells = workbook.formulaCellCount;
@@ -58,9 +69,25 @@ export function prove(
   let scenarioResult: ScenarioResult | null = null;
   const numScenarios = opts?.scenarios ?? 500;
   const seed = opts?.seed ?? 20261130;
+  const scenarioBudgetMs = opts?.scenarioBudgetMs;
 
   if (numScenarios > 0) {
-    scenarioResult = checkScenarios(workbook, analysis, ir, source, numScenarios, seed);
+    const scenarioStart = Date.now();
+    const scenarioTimings = { buildOracleMs: 0, loadCodeMs: 0, runMs: 0 };
+    scenarioResult = checkScenarios(
+      workbook,
+      analysis,
+      ir,
+      source,
+      numScenarios,
+      seed,
+      scenarioTimings,
+      scenarioBudgetMs,
+    );
+    profiling.scenarioMs = Date.now() - scenarioStart;
+    profiling.scenarioBuildOracleMs = scenarioTimings.buildOracleMs;
+    profiling.scenarioLoadCodeMs = scenarioTimings.loadCodeMs;
+    profiling.scenarioRunMs = scenarioTimings.runMs;
   }
 
   return {
@@ -82,6 +109,7 @@ export function prove(
       hyperformula: hfVersion,
     },
     scenario: scenarioResult,
+    ...(enableProfiling ? { profiling } : {}),
   };
 }
 

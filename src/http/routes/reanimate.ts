@@ -24,7 +24,7 @@ interface ReanimateBody {
 
 export async function reanimateRoutes(
   app: FastifyInstance,
-  opts: { workerPool: WorkerPoolService },
+  opts: { workerPool: WorkerPoolService; env: any },
 ) {
   app.post(
     '/analyses/:id/reanimate',
@@ -169,6 +169,7 @@ export async function reanimateRoutes(
         fileName,
         scenarios: actualScenarios,
         seed,
+        scenarioBudgetMs: opts.env.SCENARIO_BUDGET_MS,
       })) as ReanimateWorkerOutput;
 
       const packageResult = workerResult.result;

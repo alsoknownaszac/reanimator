@@ -68,12 +68,23 @@ export function buildReadme(opts: ReadmeOptions): string {
 
   // Scenario check (wording rule: "consistent with independent engines")
   if (opts.proof.scenario) {
-    const { scenarios, cellsChecked, cellsAgreed, oracleUnavailable } = opts.proof.scenario;
+    const {
+      scenarios,
+      scenariosRequested,
+      stoppedEarly,
+      cellsChecked,
+      cellsAgreed,
+      oracleUnavailable,
+    } = opts.proof.scenario;
     const available = cellsChecked - oracleUnavailable;
     sections.push('## Scenario Testing');
     sections.push('');
+    const scenarioDescription =
+      stoppedEarly === 'time_budget'
+        ? `${scenarios} of ${scenariosRequested} requested scenarios checked (time budget)`
+        : `${scenarios} scenarios`;
     sections.push(
-      `${scenarios} scenarios; ${cellsAgreed} of ${available} cell checks agreed with an independent calculation engine.`,
+      `${scenarioDescription}; ${cellsAgreed} of ${available} cell checks agreed with an independent calculation engine.`,
     );
     sections.push('');
 

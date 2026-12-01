@@ -257,7 +257,10 @@ async function runUser(
         }
         stats.reanimate.errors.set(code, (stats.reanimate.errors.get(code) || 0) + 1);
         if (isFirstUser) {
-          throw err;
+          console.error('\n❌ FIRST USER REANIMATE FAILED:');
+          console.error(`Status: ${err.status || 'unknown'}`);
+          console.error(`Response:`, err.body || err.message);
+          process.exit(1);
         }
       }
     } catch (err: any) {

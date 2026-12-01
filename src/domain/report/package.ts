@@ -24,6 +24,7 @@ import type { Finding } from '../detect/types.js';
 export interface BuildPackageOptions {
   scenarios?: number;
   seed?: number;
+  scenarioBudgetMs?: number;
 }
 
 export interface BuildPackageResult {
@@ -31,6 +32,17 @@ export interface BuildPackageResult {
   proof: ProofResult;
   health: { findings: Finding[] };
   analysis: Analysis;
+  profiling?: {
+    stages: Array<{
+      stage: string;
+      durationMs: number;
+      heapUsedMB: number;
+      rssMB: number;
+    }>;
+    totalMs: number;
+    peakHeapMB: number;
+    peakRssMB: number;
+  };
 }
 
 export async function buildPackage(
@@ -38,32 +50,65 @@ export async function buildPackage(
   fileName: string,
   opts?: BuildPackageOptions,
 ): Promise<BuildPackageResult> {
+  const enableProfiling = process.env.NODE_ENV === 'development';
+  const stages: Array<{ stage: string; durationMs: number; heapUsedMB: number; rssMB: number }> =
+    [];
+  let peakHeapMB = 0;
+  let peakRssMB = 0;
+  const startTime = Date.now();
+
+  function recordStage(stage: string, start: number) {
+    if (!enableProfiling) return;
+    const duration = Date.now() - start;
+    const mem = process.memoryUsage();
+    const heapMB = mem.heapUsed / 1024 / 1024;
+    const rssMB = mem.rss / 1024 / 1024;
+    peakHeapMB = Math.max(peakHeapMB, heapMB);
+    peakRssMB = Math.max(peakRssMB, rssMB);
+    stages.push({ stage, durationMs: duration, heapUsedMB: heapMB, rssMB });
+  }
+
   // Hash
+  let stageStart = Date.now();
   const hash = createHash('sha256').update(fileBytes).digest('hex');
+  recordStage('hash', stageStart);
 
   // Parse
+  stageStart = Date.now();
   const workbook = parseWorkbook(Buffer.from(fileBytes));
+  recordStage('parse', stageStart);
 
-  // Analyze
+  // Analyze (graph + analysis)
+  stageStart = Date.now();
   const graph = buildGraph(workbook);
   const analysis = analyze(workbook);
+  recordStage('graph', stageStart);
 
-  // Codegen
+  // Codegen (compile + emit)
+  stageStart = Date.now();
   const ir = compileWorkbook(workbook, graph, analysis, fileName, Buffer.from(fileBytes));
   const modelTs = emit(ir);
+  recordStage('codegen', stageStart);
 
   // Prove
-  const proveOpts: { scenarios: number; seed?: number } = {
+  const proveOpts: { scenarios: number; seed?: number; scenarioBudgetMs?: number } = {
     scenarios: opts?.scenarios ?? 500,
   };
   if (opts?.seed !== undefined) {
     proveOpts.seed = opts.seed;
   }
+  if (opts?.scenarioBudgetMs !== undefined) {
+    proveOpts.scenarioBudgetMs = opts.scenarioBudgetMs;
+  }
+  stageStart = Date.now();
   const proof = prove(workbook, analysis, ir, modelTs, proveOpts);
+  recordStage('prove', stageStart);
 
   // Detect
+  stageStart = Date.now();
   const findings = detectHardcodedConstants(workbook);
   const health = { findings };
+  recordStage('detect', stageStart);
 
   // Build unsupported list
   const unsupported: Array<{ cell: string; reason: string }> = [];
@@ -75,6 +120,7 @@ export async function buildPackage(
   }
 
   // Build reports
+  stageStart = Date.now();
   const proofJson = buildProofJson(proof);
   const healthJson = buildHealthJson(findings);
   const readme = buildReadme({
@@ -96,8 +142,10 @@ export async function buildPackage(
 
   const serverTs = buildServerTs(ir);
   const packageJson = buildPackageJson(fileName);
+  recordStage('reports', stageStart);
 
   // Build ZIP
+  stageStart = Date.now();
   const zip = await buildZip({
     readme,
     packageJson,
@@ -108,11 +156,24 @@ export async function buildPackage(
     healthJson,
     license: MIT_LICENSE,
   });
+  recordStage('zip', stageStart);
+
+  const totalMs = Date.now() - startTime;
 
   return {
     zip,
     proof,
     health,
     analysis,
+    ...(enableProfiling
+      ? {
+          profiling: {
+            stages,
+            totalMs,
+            peakHeapMB,
+            peakRssMB,
+          },
+        }
+      : {}),
   };
 }
