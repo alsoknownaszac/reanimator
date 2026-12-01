@@ -228,7 +228,7 @@ function buildGold05(): Buffer {
     ['Description', 'Formula', 'Note'],
     ['Unsupported: XIRR', null, 'Financial'],
     ['Unsupported: NOW', null, 'Volatile'],
-    ['Supported: SUM', null, 'Control'],
+    ['Dependent on unsupported', null, 'Depends on XIRR'],
   ]);
 
   // These formulas use unsupported functions
@@ -238,8 +238,9 @@ function buildGold05(): Buffer {
   // B3: =NOW()
   unsupported['B3'] = { f: 'NOW()', v: 45200, t: 'n' }; // Excel serial date
 
-  // B4: =SUM(1,2,3) - this IS supported
-  unsupported['B4'] = { f: 'SUM(1,2,3)', v: 6, t: 'n' };
+  // B4: =B2+1 - this is supported (addition), but depends on unsupported B2
+  // Cached value computed from B2's dummy value: 0.1 + 1 = 1.1
+  unsupported['B4'] = { f: 'B2+1', v: 1.1, t: 'n' };
 
   unsupported['!ref'] = 'A1:C4';
 
