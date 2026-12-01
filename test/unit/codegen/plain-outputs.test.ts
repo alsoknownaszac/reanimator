@@ -1,6 +1,6 @@
 /**
  * TC-CG-PLAIN: compute() returns plain values (not RuntimeValue)
- * Step 06, Task 1
+ * Step 06, Task 1 - strengthened to assert exact cached values
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
@@ -10,9 +10,10 @@ import { analyze } from '../../../src/domain/graph/analyze.js';
 import { compileWorkbook } from '../../../src/domain/codegen/compiler.js';
 import { emit } from '../../../src/domain/codegen/emitter.js';
 import { loadGenerated } from '../../../src/domain/prove/load.js';
+import { compareValues } from '../../../src/domain/prove/compare.js';
 
 describe('TC-CG-PLAIN: Plain output values', () => {
-  it('compute() returns plain values, not RuntimeValue', () => {
+  it('GOLD-01: compute() returns exact cached values', () => {
     const bytes = readFileSync('demo/GOLD-01-pricing.xlsx');
     const workbook = parseWorkbook(bytes);
     const graph = buildGraph(workbook);
@@ -20,10 +21,9 @@ describe('TC-CG-PLAIN: Plain output values', () => {
     const ir = compileWorkbook(workbook, graph, analysis, 'GOLD-01-pricing.xlsx', bytes);
     const source = emit(ir);
 
-    // Load and execute
     const compute = loadGenerated(source);
 
-    // Build inputs
+    // Build inputs from workbook
     const inputs: Record<string, unknown> = {};
     for (const input of ir.inputs) {
       const [sheetName, cellRef] = input.ref.split('!');
@@ -33,33 +33,119 @@ describe('TC-CG-PLAIN: Plain output values', () => {
       inputs[input.id] = cell?.value ?? null;
     }
 
-    // Execute
     const outputs = compute(inputs);
 
-    // Check that outputs are plain values
-    for (const [key, value] of Object.entries(outputs)) {
-      // Must be one of: number, string, boolean, null, or { error: string }
-      const isPlain =
-        typeof value === 'number' ||
-        typeof value === 'string' ||
-        typeof value === 'boolean' ||
-        value === null ||
-        (typeof value === 'object' &&
-          value !== null &&
-          'error' in value &&
-          typeof (value as any).error === 'string');
-
-      expect(isPlain).toBe(true);
-
-      // Should NOT have any other properties if it's an object
-      if (typeof value === 'object' && value !== null) {
-        expect(Object.keys(value)).toEqual(['error']);
-      }
-    }
-
-    // GOLD-01 outputs should all be numbers
+    // Assert plain types
     for (const output of ir.outputs) {
       expect(typeof outputs[output.id]).toBe('number');
+    }
+
+    // Assert exact cached values with tolerance
+    for (const output of ir.outputs) {
+      const [sheetName, cellRef] = output.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      const cell = sheet?.cells.get(cellRef);
+      const cached = cell?.value;
+
+      const result = compareValues(cached, outputs[output.id]);
+      expect(result.match).toBe('MATCH');
+    }
+  });
+
+  it('GOLD-02: compute() returns exact cached values', () => {
+    const bytes = readFileSync('demo/GOLD-02-loan.xlsx');
+    const workbook = parseWorkbook(bytes);
+    const graph = buildGraph(workbook);
+    const analysis = analyze(workbook);
+    const ir = compileWorkbook(workbook, graph, analysis, 'GOLD-02-loan.xlsx', bytes);
+    const source = emit(ir);
+
+    const compute = loadGenerated(source);
+
+    const inputs: Record<string, unknown> = {};
+    for (const input of ir.inputs) {
+      const [sheetName, cellRef] = input.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      if (!sheet) continue;
+      const cell = sheet.cells.get(cellRef);
+      inputs[input.id] = cell?.value ?? null;
+    }
+
+    const outputs = compute(inputs);
+
+    // Assert exact cached values with tolerance
+    for (const output of ir.outputs) {
+      const [sheetName, cellRef] = output.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      const cell = sheet?.cells.get(cellRef);
+      const cached = cell?.value;
+
+      const result = compareValues(cached, outputs[output.id]);
+      expect(result.match).toBe('MATCH');
+    }
+  });
+
+  it('GOLD-03: compute() returns exact cached values', () => {
+    const bytes = readFileSync('demo/GOLD-03-payroll.xlsx');
+    const workbook = parseWorkbook(bytes);
+    const graph = buildGraph(workbook);
+    const analysis = analyze(workbook);
+    const ir = compileWorkbook(workbook, graph, analysis, 'GOLD-03-payroll.xlsx', bytes);
+    const source = emit(ir);
+
+    const compute = loadGenerated(source);
+
+    const inputs: Record<string, unknown> = {};
+    for (const input of ir.inputs) {
+      const [sheetName, cellRef] = input.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      if (!sheet) continue;
+      const cell = sheet.cells.get(cellRef);
+      inputs[input.id] = cell?.value ?? null;
+    }
+
+    const outputs = compute(inputs);
+
+    for (const output of ir.outputs) {
+      const [sheetName, cellRef] = output.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      const cell = sheet?.cells.get(cellRef);
+      const cached = cell?.value;
+
+      const result = compareValues(cached, outputs[output.id]);
+      expect(result.match).toBe('MATCH');
+    }
+  });
+
+  it('GOLD-04: compute() returns exact cached values', () => {
+    const bytes = readFileSync('demo/GOLD-04-errors.xlsx');
+    const workbook = parseWorkbook(bytes);
+    const graph = buildGraph(workbook);
+    const analysis = analyze(workbook);
+    const ir = compileWorkbook(workbook, graph, analysis, 'GOLD-04-errors.xlsx', bytes);
+    const source = emit(ir);
+
+    const compute = loadGenerated(source);
+
+    const inputs: Record<string, unknown> = {};
+    for (const input of ir.inputs) {
+      const [sheetName, cellRef] = input.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      if (!sheet) continue;
+      const cell = sheet.cells.get(cellRef);
+      inputs[input.id] = cell?.value ?? null;
+    }
+
+    const outputs = compute(inputs);
+
+    for (const output of ir.outputs) {
+      const [sheetName, cellRef] = output.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName);
+      const cell = sheet?.cells.get(cellRef);
+      const cached = cell?.value;
+
+      const result = compareValues(cached, outputs[output.id]);
+      expect(result.match).toBe('MATCH');
     }
   });
 
