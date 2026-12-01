@@ -16,7 +16,15 @@ import type {
 
 // Magic bytes for Excel files
 const XLSX_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // ZIP (xlsx)
-const XLS_MAGIC = [0xd0, 0xcf, 0x11, 0xe0]; // OLE (xls)
+const XLS_MAGIC = [0xd0, 0xcf, 0x11, 0xe0]; // OLE (xls BIFF8)
+// BIFF2-BIFF5 formats start with BOF record (not OLE-wrapped)
+// BOF record types: 0x09 0x00 (BIFF2), 0x09 0x02 (BIFF3), 0x09 0x04 (BIFF4), 0x09 0x08 (BIFF5)
+const BIFF_BOF_PATTERNS = [
+  [0x09, 0x00], // BIFF2
+  [0x09, 0x02], // BIFF3
+  [0x09, 0x04], // BIFF4
+  [0x09, 0x08], // BIFF5
+];
 
 function hasValidMagicBytes(bytes: Buffer): boolean {
   if (bytes.length < 4) return false;
@@ -31,7 +39,7 @@ function hasValidMagicBytes(bytes: Buffer): boolean {
     return true;
   }
 
-  // Check for xls (OLE)
+  // Check for xls BIFF8 (OLE)
   if (
     bytes[0] === XLS_MAGIC[0] &&
     bytes[1] === XLS_MAGIC[1] &&
@@ -39,6 +47,15 @@ function hasValidMagicBytes(bytes: Buffer): boolean {
     bytes[3] === XLS_MAGIC[3]
   ) {
     return true;
+  }
+
+  // Check for BIFF2-BIFF5 (BOF record at start)
+  if (bytes.length >= 2) {
+    for (const pattern of BIFF_BOF_PATTERNS) {
+      if (bytes[0] === pattern[0] && bytes[1] === pattern[1]) {
+        return true;
+      }
+    }
   }
 
   return false;
@@ -239,6 +256,16 @@ export function parseWorkbook(bytes: Buffer): Workbook {
     });
   } catch (error) {
     throw new DomainError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);
+  }
+
+  // Verify bookType is a supported Excel format
+  const supportedBookTypes = ['biff2', 'biff3', 'biff4', 'biff5', 'biff8', 'xlsx', 'xlsb', 'xlsm'];
+  if (wb.bookType && !supportedBookTypes.includes(wb.bookType)) {
+    throw new DomainError(
+      'UNSUPPORTED_FILE_TYPE',
+      `File format ${wb.bookType} is not supported`,
+      415,
+    );
   }
 
   // Build domain model

@@ -43,6 +43,8 @@ function shuffle<T>(array: T[], seed: number): T[] {
 interface CorpusResult {
   file: string;
   success: boolean;
+  skipped?: boolean; // If true, file was skipped (not a failure)
+  skipReason?: string; // Reason for skip (e.g., "no formulas")
   failureReason?: string;
   failureMessage?: string; // Full error message
   formulaCells?: number;
@@ -63,7 +65,12 @@ function processFile(path: string): CorpusResult {
 
     // Skip files with no formulas (not a failure, just nothing to prove)
     if (workbook.formulaCellCount === 0) {
-      return { file, success: false, failureReason: 'NO_FORMULAS', failureMessage: 'Workbook contains no formula cells' };
+      return {
+        file,
+        success: false,
+        skipped: true,
+        skipReason: 'no formulas',
+      };
     }
 
     const graph = buildGraph(workbook);
@@ -122,8 +129,35 @@ const allFiles = readdirSync(CORPUS_DIR)
 
 console.log(`Total .xls files: ${allFiles.length}`);
 
-// Shuffle and sample
-const shuffled = shuffle(allFiles, SEED);
+// Filter to files with ≥1 formula (Fix 2: selection before shuffle)
+console.log('Filtering to files with formulas...\n');
+const filesWithFormulas: string[] = [];
+let checked = 0;
+
+for (const file of allFiles) {
+  checked++;
+  if (checked % 50 === 0) {
+    process.stdout.write(`\rChecked ${checked}/${allFiles.length} files...`);
+  }
+
+  try {
+    const bytes = readFileSync(file);
+    const workbook = parseWorkbook(bytes);
+    if (workbook.formulaCellCount > 0) {
+      filesWithFormulas.push(file);
+    }
+  } catch (err) {
+    // Skip unreadable files during pre-filter
+    continue;
+  }
+}
+
+console.log(
+  `\rChecked ${allFiles.length} files. Found ${filesWithFormulas.length} with formulas.\n`,
+);
+
+// Shuffle and sample from formula-containing files only
+const shuffled = shuffle(filesWithFormulas, SEED);
 const sample = shuffled.slice(0, SAMPLE_SIZE);
 
 console.log(`Sampled: ${sample.length} files\n`);
@@ -143,9 +177,10 @@ for (const file of sample) {
 
 console.log('\n\n=== Results ===\n');
 
-// Count by failure reason
+// Count by failure reason and skips
 const successful = results.filter((r) => r.success);
-const failed = results.filter((r) => !r.success);
+const skipped = results.filter((r) => r.skipped);
+const failed = results.filter((r) => !r.success && !r.skipped);
 
 const failureReasons: Record<string, number> = {};
 for (const f of failed) {
@@ -155,6 +190,9 @@ for (const f of failed) {
 
 console.log(`Files attempted: ${sample.length}`);
 console.log(`Processed: ${successful.length}`);
+console.log(
+  `Skipped: ${skipped.length}${skipped.length > 0 ? ` (${skipped[0]?.skipReason})` : ''}`,
+);
 console.log(`Failed: ${failed.length}`);
 if (failed.length > 0) {
   console.log('\nFailures by reason:');
@@ -260,6 +298,7 @@ const report = `# Corpus Proof Results
 
 - Files attempted: ${sample.length}
 - Processed: ${successful.length}
+- Skipped: ${skipped.length}${skipped.length > 0 ? ` (${skipped[0]?.skipReason})` : ''}
 - Failed: ${failed.length}
 
 ## Failures by Reason

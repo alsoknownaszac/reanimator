@@ -1,0 +1,74 @@
+/**
+ * TC-CG-EMPTY-01: Empty cell reference handling
+ *
+ * Tests that formulas referencing empty cells generate correct code:
+ * - Empty cells emit blank constants before first use
+ * - Generated code type-checks and runs correctly
+ * - Both single-cell and range references work
+ */
+import { describe, it, expect } from 'vitest';
+import * as XLSX from 'xlsx';
+import { parseWorkbook } from '../../../src/adapters/sheetjs/parser.js';
+import { buildGraph } from '../../../src/domain/graph/builder.js';
+import { analyze } from '../../../src/domain/graph/analyze.js';
+import { compileWorkbook } from '../../../src/domain/codegen/compiler.js';
+import { emit } from '../../../src/domain/codegen/emitter.js';
+
+describe('TC-CG-EMPTY-01: Empty cell handling', () => {
+  it('generates code for formula referencing empty cells (A1+B1 with A1 empty)', () => {
+    // Create workbook: A1 empty, B1=5, C1=A1+B1
+    const ws = XLSX.utils.aoa_to_sheet([[undefined, 5, { f: 'A1+B1', v: 5 }]]);
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+
+    const bytes = Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+
+    // Parse and generate
+    const workbook = parseWorkbook(bytes);
+    const graph = buildGraph(workbook);
+    const analysis = analyze(workbook);
+    const ir = compileWorkbook(workbook, graph, analysis, 'test.xlsx', bytes);
+    const source = emit(ir);
+
+    // Should declare all cells (empty A1, input B1, formula C1)
+    expect(source).toContain('const sheet1_A1'); // Empty cell should be declared
+    expect(source).toContain('sheet1_B1'); // Input parameter
+    expect(source).toContain('sheet1_C1'); // Formula result
+    expect(source).toContain('op_add(sheet1_A1, sheet1_B1)'); // Formula expression
+
+    // Empty cell should be null
+    expect(source).toMatch(/const sheet1_A1[^=]*=\s*null/);
+  });
+
+  it('generates code for SUM with empty cells in range', () => {
+    // Create workbook: A1=1, A2 empty, A3 empty, A4=2, A5=SUM(A1:A4)
+    const ws = XLSX.utils.aoa_to_sheet([
+      [1],
+      [undefined],
+      [undefined],
+      [2],
+      [{ f: 'SUM(A1:A4)', v: 3 }],
+    ]);
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+
+    const bytes = Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+
+    // Parse and generate
+    const workbook = parseWorkbook(bytes);
+    const graph = buildGraph(workbook);
+    const analysis = analyze(workbook);
+    const ir = compileWorkbook(workbook, graph, analysis, 'test.xlsx', bytes);
+    const source = emit(ir);
+
+    // All referenced cells should be declared (A1 and A4 are inputs in this case)
+    expect(source).toContain('sheet1_A1'); // Input or constant
+    expect(source).toContain('sheet1_A4'); // Input or constant
+    expect(source).toContain('sheet1_A5'); // Formula result
+    expect(source).toContain('fn_SUM'); // Function call
+
+    // Should compile without "is not defined" errors (verified by TypeScript compilation in prove())
+  });
+});

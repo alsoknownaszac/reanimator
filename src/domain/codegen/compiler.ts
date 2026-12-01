@@ -133,7 +133,37 @@ export function compileWorkbook(
     statements.push(stmt);
   }
 
-  return { metadata, inputs, outputs, statements };
+  // Fix 3: Emit blank constants for referenced cells that are not in statements or inputs
+  // This ensures empty cells and constant cells are declared before use
+  const declaredCells = new Set([...inputs.map((i) => i.ref), ...statements.map((s) => s.ref)]);
+
+  const referencedCells = ctx.getReferencedCells();
+  const blankCells: IRStatement[] = [];
+
+  for (const address of referencedCells) {
+    if (declaredCells.has(address)) continue;
+
+    const cell = getCellByAddress(workbook, address);
+    const id = ctx.getIdentifier(address);
+
+    // Emit as a literal: null for empty, or the cached value
+    let value: RuntimeValue = null;
+    if (cell) {
+      value = cell.value ?? null;
+    }
+
+    const stmt: IRStatement = {
+      id,
+      ref: address,
+      expr: { kind: 'literal', value },
+    };
+    blankCells.push(stmt);
+  }
+
+  // Prepend blank cells to statements (must come before formulas that reference them)
+  const allStatements = [...blankCells, ...statements];
+
+  return { metadata, inputs, outputs, statements: allStatements };
 }
 
 class CompilerContext {
@@ -143,6 +173,7 @@ class CompilerContext {
   private identifiers = new Map<string, string>(); // address → identifier
   private identifierCounts = new Map<string, number>(); // base → count for collision handling
   private definedNameMap = new Map<string, string>(); // name → formula
+  private referencedCells = new Set<string>(); // Track all cells referenced during compilation
   public currentSheet: string; // current sheet context for resolving relative refs
 
   constructor(workbook: Workbook, graph: Graph, analysis: Analysis) {
@@ -184,13 +215,19 @@ class CompilerContext {
     return id;
   }
 
+  getReferencedCells(): Set<string> {
+    return this.referencedCells;
+  }
+
   setCurrentSheet(sheet: string): void {
     this.currentSheet = sheet;
   }
 
   resolveCell(ref: CellRef): string {
-    const sheet = ref.sheet || this.currentSheet;
-    return `${sheet}!${ref.col}${ref.row}`;
+    const address = `${ref.sheet || this.currentSheet}!${ref.col}${ref.row}`;
+    // Track this cell reference
+    this.referencedCells.add(address);
+    return address;
   }
 
   compileExpr(ast: ASTNode): IRExpr {
