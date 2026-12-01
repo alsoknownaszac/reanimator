@@ -89,24 +89,9 @@ export async function validateRequestBody(
 ): Promise<void> {
   if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
     if (request.body) {
-      try {
-        scanObject(request.body);
-        validateNumbers(request.body);
-      } catch (error) {
-        if (error instanceof AppError) {
-          // Send error response directly from hook
-          reply.code(error.statusCode).send({
-            error: {
-              code: error.code,
-              message: error.message,
-              requestId: request.id,
-            },
-          });
-          return;
-        }
-        // Re-throw unexpected errors
-        throw error;
-      }
+      // Just run the validators - they throw AppError which will be caught by error handler
+      scanObject(request.body);
+      validateNumbers(request.body);
     }
   }
 }

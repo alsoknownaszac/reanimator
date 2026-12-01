@@ -147,11 +147,15 @@ export async function analysesRoutes(app: FastifyInstance, opts: { env: Env }) {
         workbook = parseWorkbook(buffer);
       } catch (err) {
         if (err instanceof Error) {
+          // Check for DomainError with specific codes
+          if ('code' in err && (err as any).code === 'NO_FORMULAS') {
+            throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
+          }
           if (err.message.includes('UNSUPPORTED_FILE_TYPE')) {
             throw new AppError('UNSUPPORTED_FILE_TYPE', 'File type not supported', 415);
           }
           if (err.message.includes('NO_FORMULAS')) {
-            throw new AppError('NO_FORMULAS', 'Workbook contains no formulas', 422);
+            throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
           }
         }
         throw new AppError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);
