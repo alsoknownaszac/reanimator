@@ -99,10 +99,12 @@ export function buildReadme(opts: ReadmeOptions): string {
   // Usage
   sections.push('## Usage');
   sections.push('');
+  sections.push('**Requires Node.js 22.6 or newer** (runs TypeScript directly).');
+  sections.push('');
   sections.push('### Calling compute()');
   sections.push('');
   sections.push('```typescript');
-  sections.push("import { compute } from './model.js';");
+  sections.push("import { compute } from './model.ts';");
   sections.push('');
   sections.push('const result = compute({');
 
