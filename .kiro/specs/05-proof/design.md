@@ -3,6 +3,10 @@
 **Status:** APPROVED WITH CHANGES (tech lead, 2026-11-30)  
 **Estimated effort:** 5 hours (3 commits: a→b→c)
 
+## Tech-lead decisions 2026-12-01
+
+**GOLD-01 Invoice!D2 counterexample (ours 87.05, oracle 87.04):** This is a documented HyperFormula difference, not our bug. Excel's ROUND applies 15-significant-digit precision first (87.045 stored as 87.0449999… rounds to 87.05 in Excel). Our implementation follows Excel's behavior. This counterexample is added to the scenario check as a documented known difference.
+
 ## Review changes 2026-11-30
 
 **C1 Production oracle**: HyperFormula config and oracle runner moved to `src/adapters/hyperformula/` (production code; scenario check runs in live API). `src/test-support/oracle.ts` re-exports from there. One config only.

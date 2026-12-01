@@ -188,30 +188,38 @@ function buildGold03(): Buffer {
 
 /**
  * GOLD-04: Errors & Edge Cases
- * Tests: Hardcoded constants, unusual formulas
+ * Tests: Hardcoded constants (detector should flag), unusual formulas
  */
 function buildGold04(): Buffer {
   const errors = XLSX.utils.aoa_to_sheet([
     ['Description', 'Formula', 'Result'],
-    ['Hardcoded constant', null, 42],
-    ['Simple arithmetic', null, null],
+    ['Ref to data', null, null],
+    ['HARDCODED 10!', null, null],
+    ['Ref to data', null, null],
     ['String concat', null, null],
     ['Array reference', null, null],
   ]);
 
-  // B2: Just value, no formula (hardcoded constant)
-  errors['C2'] = { v: 42, t: 'n' };
+  // Plant hardcoded constant with 2 neighbors that have same structure but cell refs
+  // B1 value for reference
+  errors['B1'] = { v: 10, t: 'n' };
 
-  // B3: =1+2*3
-  errors['C3'] = { f: '1+2*3', v: 7, t: 'n' };
+  // C2: =B1 * 5 (references B1)
+  errors['C2'] = { f: 'B1*5', v: 50, t: 'n' };
 
-  // B4: =LEN("hello")
-  errors['C4'] = { f: 'LEN("hello")', v: 5, t: 'n' };
+  // C3: =10 * 5 (HARDCODED - should be flagged, has 10 literal where neighbors have B1)
+  errors['C3'] = { f: '10*5', v: 50, t: 'n' };
 
-  // B5: =SUM(A1:A3)
-  errors['C5'] = { f: 'SUM(A1:A3)', v: 0, t: 'n' };
+  // C4: =B1 * 5 (references B1, same structure as C2)
+  errors['C4'] = { f: 'B1*5', v: 50, t: 'n' };
 
-  errors['!ref'] = 'A1:C5';
+  // C5: =LEN("hello")
+  errors['C5'] = { f: 'LEN("hello")', v: 5, t: 'n' };
+
+  // C6: =SUM(A1:A3)
+  errors['C6'] = { f: 'SUM(A1:A3)', v: 0, t: 'n' };
+
+  errors['!ref'] = 'A1:C6';
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, errors, 'EdgeCases');

@@ -147,6 +147,14 @@ THE SYSTEM SHALL enforce timeout and global access restrictions. Test cases TC-P
 
 **Note:** Per session rules, only the owner can classify counterexamples as "acceptable". These are documented for owner review.
 
+### Tech-lead decision 2026-12-01: GOLD-01 Invoice!D2
+
+- **Inputs:** Default workbook inputs
+- **Cell:** Invoice!D2
+- **Ours:** 87.05
+- **Oracle:** 87.04
+- **Classification:** ACCEPTABLE DIFFERENCE (we match Excel, not HyperFormula). Excel's ROUND applies 15-significant-digit precision first (87.045 stored as 87.0449999… rounds to 87.05 in Excel). HyperFormula differs. Documented in `docs/evidence/known-differences.md`.
+
 ## Gate Status
 
 **Command:**

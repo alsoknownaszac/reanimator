@@ -54,7 +54,8 @@ function emitInterfaces(ir: CodegenIR): string {
   const outputProps = ir.outputs
     .map((output) => {
       const comment = output.label ? `  /** ${sanitizeComment(output.label)} */\n` : '';
-      const type = 'RuntimeValue'; // All outputs are RuntimeValue
+      // Plain type: number | string | boolean | null | { error: ExcelError }
+      const type = 'number | string | boolean | null | { error: ExcelError }';
       return `${comment}  ${output.id}: ${type};`;
     })
     .join('\n');
@@ -69,7 +70,7 @@ function emitCompute(ir: CodegenIR): string {
   lines.push('  const all = computeAll(inputs);');
   lines.push('  return {');
   for (const output of ir.outputs) {
-    lines.push(`    ${output.id}: all.${output.id},`);
+    lines.push(`    ${output.id}: toPlainValue(all.${output.id}),`);
   }
   lines.push('  };');
   lines.push('}');

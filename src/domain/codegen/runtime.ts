@@ -21,6 +21,19 @@ type RuntimeValue = number | string | boolean | null | { error: ExcelError };
 
 export const HELPER_FUNCTIONS = `
 // ============================================================================
+// Plain value conversion (for compute() output)
+// ============================================================================
+
+function toPlainValue(v: RuntimeValue): number | string | boolean | null | { error: ExcelError } {
+  if (v === null) return null;
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') return v;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'object' && 'error' in v) return { error: v.error };
+  return null;
+}
+
+// ============================================================================
 // Type guards and coercion
 // ============================================================================
 
