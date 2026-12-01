@@ -3,3 +3,4 @@ spike/data/
 spike/out/
 .env
 dist/
+tmp/
