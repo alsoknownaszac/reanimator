@@ -104,6 +104,13 @@ export async function configureApp(env: Env) {
     prefix: '/',
   });
 
+  // Static files (demo/ samples)
+  fastify.register(fastifyStatic, {
+    root: join(__dirname, '../demo'),
+    prefix: '/samples/',
+    decorateReply: false,
+  });
+
   // Error handling
   fastify.setErrorHandler(errorHandler);
 

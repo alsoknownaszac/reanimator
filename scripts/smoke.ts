@@ -192,7 +192,24 @@ async function runTests() {
     }
   }
 
-  // Test 7: GET / returns HTML
+  // Test 7: GET /samples/GOLD-01-pricing.xlsx
+  try {
+    const res = await fetch(`${baseUrl}/samples/GOLD-01-pricing.xlsx`);
+    if (res.ok) {
+      const bytes = await res.arrayBuffer();
+      if (bytes.byteLength > 0) {
+        pass(`GET /samples/GOLD-01-pricing.xlsx (${(bytes.byteLength / 1024).toFixed(1)} KB)`);
+      } else {
+        fail('GET /samples/GOLD-01-pricing.xlsx', 'Empty file');
+      }
+    } else {
+      fail('GET /samples/GOLD-01-pricing.xlsx', `HTTP ${res.status}`);
+    }
+  } catch (err) {
+    fail('GET /samples/GOLD-01-pricing.xlsx', err instanceof Error ? err.message : String(err));
+  }
+
+  // Test 8: GET / returns HTML
   try {
     const res = await fetch(`${baseUrl}/`);
     if (res.ok) {
