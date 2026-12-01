@@ -7,6 +7,7 @@ import { createHash } from 'crypto';
 import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
 import { buildGraph } from '../../domain/graph/builder.js';
 import { analyze } from '../../domain/graph/analyze.js';
+import { compileWorkbook } from '../../domain/codegen/compiler.js';
 import { buildAnalysis } from '../../domain/analysis/builder.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
@@ -16,6 +17,12 @@ export async function analysesRoutes(app: FastifyInstance) {
   app.post(
     '/analyses',
     {
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '10 minutes',
+        },
+      },
       schema: {
         description: 'Upload and analyze a spreadsheet',
         tags: ['analyses'],
@@ -87,7 +94,22 @@ export async function analysesRoutes(app: FastifyInstance) {
     },
     async (request, reply) => {
       // Get file from multipart
-      const data = await request.file();
+      let data;
+      try {
+        data = await request.file();
+      } catch (err) {
+        // Map multipart errors
+        if (err instanceof Error) {
+          if (err.message.includes('FST_INVALID_MULTIPART_CONTENT_TYPE') || 
+              err.message.includes('the request is not multipart')) {
+            throw new AppError('FILE_MISSING', 'No file provided', 400);
+          }
+          if (err.message.includes('FST_REQ_FILE_TOO_LARGE')) {
+            throw new AppError('FILE_TOO_LARGE', 'File exceeds 10 MB limit', 413);
+          }
+        }
+        throw err;
+      }
 
       if (!data) {
         throw new AppError('FILE_MISSING', 'No file provided', 400);
@@ -130,8 +152,11 @@ export async function analysesRoutes(app: FastifyInstance) {
       const graph = buildGraph(workbook);
       const analysisData = analyze(workbook);
 
+      // Compile to get IR with input/output IDs
+      const ir = compileWorkbook(workbook, graph, analysisData, data.filename, buffer);
+
       // Build Analysis response
-      const analysis = buildAnalysis(id, data.filename, workbook, graph, analysisData);
+      const analysis = buildAnalysis(id, data.filename, workbook, graph, analysisData, ir);
 
       // Store
       store.set(id, buffer, analysis);

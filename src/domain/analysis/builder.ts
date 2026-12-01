@@ -38,6 +38,7 @@ export function buildAnalysis(
   workbook: Workbook,
   graph: Graph,
   analysis: GraphAnalysis,
+  ir?: { inputs: Array<{ id: string; ref: string; label?: string }>; outputs: Array<{ id: string; ref: string; label?: string }> },
 ): Analysis {
   // Build sheets info
   const sheets: SheetInfo[] = [];
@@ -75,16 +76,58 @@ export function buildAnalysis(
     }))
     .sort((a, b) => b.cells - a.cells);
 
-  // Build inputs
-  const inputs: CellRef[] = analysis.inputs.map((input) => ({
-    cell: input.address,
-    type: input.domain,
-  }));
+  // Build inputs - if IR is provided, use its IDs and labels
+  const inputs: CellRef[] = [];
+  if (ir) {
+    for (const input of ir.inputs) {
+      const parts = input.ref.split('!');
+      const sheetName = parts[0] ?? '';
+      const cellAddr = parts[1] ?? '';
+      const sheet = workbook.sheets.get(sheetName);
+      const cell = sheet?.cells.get(cellAddr);
+      const value = cell?.value ?? null;
+
+      const cellRef: CellRef = {
+        id: input.id,
+        cell: input.ref,
+        value,
+      };
+      if (input.label) {
+        cellRef.label = input.label;
+      }
+      inputs.push(cellRef);
+    }
+  } else {
+    // Fallback: use analysis inputs without IR IDs
+    for (const input of analysis.inputs) {
+      inputs.push({
+        cell: input.address,
+        type: input.domain,
+      });
+    }
+  }
 
   // Build outputs
-  const outputs: CellRef[] = analysis.outputs.map((output) => ({
-    cell: output.address,
-  }));
+  const outputs: CellRef[] = [];
+  if (ir) {
+    for (const output of ir.outputs) {
+      const cellRef: CellRef = {
+        id: output.id,
+        cell: output.ref,
+      };
+      if (output.label) {
+        cellRef.label = output.label;
+      }
+      outputs.push(cellRef);
+    }
+  } else {
+    // Fallback: use analysis outputs without IR IDs
+    for (const output of analysis.outputs) {
+      outputs.push({
+        cell: output.address,
+      });
+    }
+  }
 
   // Build unsupported list
   const unsupported: UnsupportedCell[] = analysis.unsupportedFormulas.map((cell) => ({

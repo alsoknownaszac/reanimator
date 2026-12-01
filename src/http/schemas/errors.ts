@@ -15,7 +15,8 @@ export type ErrorCode =
   | 'NOT_REANIMATED'
   | 'INVALID_INPUT'
   | 'PROOF_TIMEOUT'
-  | 'COMPUTATION_ERROR';
+  | 'COMPUTATION_ERROR'
+  | 'RATE_LIMITED';
 
 export interface ErrorEnvelope {
   error: {
@@ -55,6 +56,7 @@ export const ERROR_CODE_TO_STATUS: Record<ErrorCode, number> = {
   INVALID_INPUT: 400,
   PROOF_TIMEOUT: 504,
   COMPUTATION_ERROR: 500,
+  RATE_LIMITED: 429,
 };
 
 // Convenience wrapper

@@ -19,6 +19,12 @@ export async function computeRoutes(app: FastifyInstance) {
   app.post(
     '/analyses/:id/compute',
     {
+      config: {
+        rateLimit: {
+          max: 60,
+          timeWindow: '1 minute',
+        },
+      },
       schema: {
         description: 'Try it live - compute outputs from inputs',
         tags: ['analyses'],

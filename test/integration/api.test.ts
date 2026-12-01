@@ -209,6 +209,29 @@ describe('TC-API: API Routes', () => {
     });
   });
 
+  describe('TC-API-RATE: Rate limiting', () => {
+    it('returns 429 on 21st upload within 10 minutes', async () => {
+      // Upload 20 times quickly (using small files to avoid timeout)
+      const fileBytes = readFileSync('demo/GOLD-01-pricing.xlsx');
+      const form = new FormData();
+      form.append('file', fileBytes, 'GOLD-01-pricing.xlsx');
+
+      let lastResponse;
+      for (let i = 0; i < 21; i++) {
+        lastResponse = await app.inject({
+          method: 'POST',
+          url: '/v1/analyses',
+          headers: form.getHeaders(),
+          payload: form,
+        });
+      }
+
+      expect(lastResponse.statusCode).toBe(429);
+      const error = lastResponse.json();
+      expect(error.error.code).toBe('RATE_LIMITED');
+    }, 60000);
+  });
+
   describe('TC-API-05: POST /v1/analyses/:id/compute', () => {
     let analysisId: string;
 
@@ -235,23 +258,28 @@ describe('TC-API: API Routes', () => {
     }, 40000);
 
     it('computes outputs from inputs', async () => {
+      // First, get the analysis to retrieve input IDs
+      const analysisRes = await app.inject({
+        method: 'GET',
+        url: `/v1/analyses/${analysisId}`,
+      });
+
+      const analysis = analysisRes.json();
+      
+      // Build inputs using the actual IR IDs from the analysis
+      const inputs: Record<string, unknown> = {};
+      for (const input of analysis.inputs) {
+        if (input.id) {
+          // Use default values or specific test values
+          inputs[input.id] = input.value;
+        }
+      }
+
       const response = await app.inject({
         method: 'POST',
         url: `/v1/analyses/${analysisId}/compute`,
         headers: { 'content-type': 'application/json' },
-        payload: JSON.stringify({
-          inputs: {
-            pricelist_b2: 10.5,
-            pricelist_c2: 0.08,
-            pricelist_b3: 25,
-            pricelist_c3: 0.08,
-            pricelist_b4: 15.75,
-            pricelist_c4: 0.08,
-            invoice_b2: 3,
-            invoice_b3: 2,
-            invoice_b4: 1,
-          },
-        }),
+        payload: JSON.stringify({ inputs }),
       });
 
       expect(response.statusCode).toBe(200);

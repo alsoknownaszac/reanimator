@@ -6,9 +6,10 @@ const envSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   CORS_ORIGINS: z
     .string()
-    .default('*')
-    .transform((s) => s.split(',').map((o) => o.trim())),
+    .optional()
+    .transform((s) => (s ? s.split(',').map((o) => o.trim()) : false)),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  TRUST_PROXY_HOPS: z.coerce.number().default(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

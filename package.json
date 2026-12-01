@@ -17,7 +17,7 @@
     "diag:arith": "tsx scripts/diag-arith.ts",
     "fixtures:export": "tsx test/fixtures/build.ts",
     "proof:corpus": "tsx scripts/proof-corpus.ts",
-    "test:flow": "echo 'no flows yet' && exit 0",
+    "test:flow": "vitest run test/flow",
     "smoke": "tsx scripts/smoke.ts",
     "build": "tsc -p tsconfig.json"
   },

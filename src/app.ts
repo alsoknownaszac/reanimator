@@ -40,6 +40,7 @@ export function configureApp(env: Env) {
           },
     bodyLimit: 10 * 1024 * 1024, // 10 MB
     genReqId: () => crypto.randomUUID(),
+    trustProxy: env.TRUST_PROXY_HOPS,
   });
 
   // Plugins (order matters)
@@ -52,6 +53,15 @@ export function configureApp(env: Env) {
   // Rate limiting
   fastify.register(rateLimit, {
     global: false,
+    errorResponseBuilder: (request, context) => {
+      return {
+        error: {
+          code: 'RATE_LIMITED',
+          message: `Rate limit exceeded, retry in ${context.after}`,
+          requestId: request.id,
+        },
+      };
+    },
   });
 
   // Multipart for file uploads

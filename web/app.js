@@ -194,12 +194,13 @@ function showTryItLive() {
     div.className = 'input-field';
 
     const label = document.createElement('label');
-    label.textContent = input.label || input.cell;
+    label.textContent = input.label || input.id || input.cell;
 
     const inputEl = document.createElement('input');
     inputEl.type = input.type === 'string' ? 'text' : 'number';
-    inputEl.name = input.cell;
-    inputEl.dataset.id = input.cell; // Will be mapped to ID in compute
+    inputEl.name = input.id || input.cell;
+    inputEl.dataset.id = input.id || input.cell;
+    inputEl.value = input.value !== undefined ? String(input.value) : '';
     inputEl.placeholder = `${input.cell}`;
 
     div.appendChild(label);
@@ -213,24 +214,13 @@ document.getElementById('computeBtn').addEventListener('click', async () => {
   const computeError = document.getElementById('computeError');
   computeError.classList.add('hidden');
 
-  // Build inputs - collect from form, but we need to map cell refs to input IDs
-  // For simplicity, we'll send all as cell refs and let server map
-  // Actually, the API expects input IDs, not cell refs
-  // We need to get the IR input IDs - but we don't have them in the analysis response
-  // Let's just send empty inputs first to get default values
-
-  const formData = new FormData(document.querySelector('.input-form'));
+  // Build inputs from form - use the IR IDs from the analysis
   const inputs = {};
 
-  // We need to map from cell addresses to input IDs
-  // The analysis gives us inputs with cell addresses
-  // But the compute API expects input IDs like pricelist_B2
-  // For now, let's make the input IDs from the cell addresses
   for (const input of currentAnalysis.inputs) {
-    const inputEl = document.querySelector(`input[data-id="${input.cell}"]`);
-    if (inputEl && inputEl.value) {
-      // Convert cell ref to ID: Sheet!A1 -> sheet_A1
-      const id = input.cell.toLowerCase().replace(/!/g, '_');
+    const inputEl = document.querySelector(`input[data-id="${input.id || input.cell}"]`);
+    if (inputEl && inputEl.value !== '') {
+      const id = input.id || input.cell;
       inputs[id] = inputEl.type === 'number' ? parseFloat(inputEl.value) : inputEl.value;
     }
   }

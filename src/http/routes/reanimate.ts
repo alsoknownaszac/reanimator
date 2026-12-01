@@ -134,6 +134,7 @@ export async function reanimateRoutes(app: FastifyInstance) {
           seed: packageResult.proof.scenario.seed,
           cellsChecked: packageResult.proof.scenario.cellsChecked,
           cellsAgreed: packageResult.proof.scenario.cellsAgreed,
+          oracleUnavailable: packageResult.proof.scenario.oracleUnavailable,
           counterexamplesCount: packageResult.proof.scenario.counterexamples.length,
         };
       }
