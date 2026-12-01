@@ -24,20 +24,35 @@ export class WorkerPoolService {
   constructor(config: WorkerPoolConfig) {
     this.config = config;
 
+    // In tests (NODE_ENV=test), workers are in src/ as .ts
+    // In production, workers are in dist/ as .js
+    const isTest = process.env.NODE_ENV === 'test';
+    const analyzeWorkerPath = isTest
+      ? join(__dirname, '../workers/analyze-worker.ts')
+      : join(__dirname, '../workers/analyze-worker.js');
+    const reanimateWorkerPath = isTest
+      ? join(__dirname, '../workers/reanimate-worker.ts')
+      : join(__dirname, '../workers/reanimate-worker.js');
+
+    // Use tsx loader for TypeScript in tests
+    const execArgv = isTest ? ['--import', 'tsx'] : [];
+
     this.analyzePool = new (Piscina as any)({
-      filename: join(__dirname, '../workers/analyze-worker.js'),
+      filename: analyzeWorkerPath,
       minThreads: 0,
       maxThreads: config.size,
       maxQueue: config.maxQueue,
       idleTimeout: 60_000, // 1 minute
+      execArgv,
     });
 
     this.reanimatePool = new (Piscina as any)({
-      filename: join(__dirname, '../workers/reanimate-worker.js'),
+      filename: reanimateWorkerPath,
       minThreads: 0,
       maxThreads: config.size,
       maxQueue: config.maxQueue,
       idleTimeout: 60_000,
+      execArgv,
     });
   }
 

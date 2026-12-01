@@ -164,23 +164,31 @@ export async function analysesRoutes(
         analysisData = workerResult.analysis;
       } catch (err) {
         if (err instanceof Error) {
-          // Check for DomainError with specific codes
-          if ('code' in err && (err as any).code === 'NO_FORMULAS') {
-            throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
+          // Check for worker pool errors first (BUSY, JOB_TIMEOUT)
+          // These are thrown directly by the worker pool, not from within workers
+          if ('code' in err && 'statusCode' in err) {
+            const workerError = err as Error & {
+              code: string;
+              statusCode: number;
+              retryAfter?: number;
+            };
+            if (workerError.code === 'BUSY') {
+              throw err; // Let the error handler deal with it
+            }
+            if (workerError.code === 'JOB_TIMEOUT') {
+              throw err; // Let the error handler deal with it
+            }
+            if (workerError.code === 'WORKBOOK_TOO_COMPLEX') {
+              throw err; // Let the error handler deal with it
+            }
           }
-          if ('code' in err && (err as any).code === 'WORKBOOK_TOO_COMPLEX') {
-            const error = err as Error & { code: string; details: unknown };
-            throw Object.assign(new Error(error.message), {
-              code: 'WORKBOOK_TOO_COMPLEX',
-              statusCode: 422,
-              details: error.details,
-            });
+
+          // Check error messages for domain errors (custom properties don't cross worker boundary)
+          if (err.message.includes('no formula cells')) {
+            throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
           }
           if (err.message.includes('UNSUPPORTED_FILE_TYPE')) {
             throw new AppError('UNSUPPORTED_FILE_TYPE', 'File type not supported', 415);
-          }
-          if (err.message.includes('NO_FORMULAS')) {
-            throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
           }
         }
         throw new AppError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);

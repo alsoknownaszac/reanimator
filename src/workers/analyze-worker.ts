@@ -23,7 +23,9 @@ export interface AnalyzeWorkerOutput {
   analysis: Analysis;
 }
 
-export default async function analyzeWorker(input: AnalyzeWorkerInput): Promise<AnalyzeWorkerOutput> {
+export default async function analyzeWorker(
+  input: AnalyzeWorkerInput,
+): Promise<AnalyzeWorkerOutput> {
   const { fileBytes, limits } = input;
 
   // Parse
