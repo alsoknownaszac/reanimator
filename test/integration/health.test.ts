@@ -17,7 +17,7 @@ describe('Health endpoints', () => {
 
   beforeAll(async () => {
     const env = loadEnv();
-    app = configureApp(env);
+    app = await configureApp(env);
     await app.ready();
   });
 

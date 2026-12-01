@@ -19,7 +19,7 @@ describe('TC-OPENAPI-01: OpenAPI drift detection', () => {
 
   beforeAll(async () => {
     const env = loadEnv();
-    app = configureApp(env);
+    app = await configureApp(env);
     await app.ready();
   });
 

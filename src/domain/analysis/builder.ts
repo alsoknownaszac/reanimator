@@ -38,7 +38,10 @@ export function buildAnalysis(
   workbook: Workbook,
   graph: Graph,
   analysis: GraphAnalysis,
-  ir?: { inputs: Array<{ id: string; ref: string; label?: string }>; outputs: Array<{ id: string; ref: string; label?: string }> },
+  ir?: {
+    inputs: Array<{ id: string; ref: string; label?: string }>;
+    outputs: Array<{ id: string; ref: string; label?: string }>;
+  },
 ): Analysis {
   // Build sheets info
   const sheets: SheetInfo[] = [];

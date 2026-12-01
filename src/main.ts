@@ -5,7 +5,7 @@ import { configureApp } from './app.js';
 import { loadEnv } from './config/env.js';
 
 const env = loadEnv();
-const app = configureApp(env);
+const app = await configureApp(env);
 
 try {
   await app.listen({ port: env.PORT, host: env.HOST });

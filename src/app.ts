@@ -24,23 +24,33 @@ import { computeRoutes } from './http/routes/compute.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-export function configureApp(env: Env) {
+export async function configureApp(env: Env) {
+  // Check if pino-pretty is available (dev mode)
+  let prettyTransport;
+  try {
+    if (env.NODE_ENV === 'development') {
+      await import('pino-pretty');
+      prettyTransport = {
+        target: 'pino-pretty',
+        options: { colorize: true },
+      };
+    }
+  } catch {
+    // pino-pretty not available (production), use plain pino
+  }
+
   const fastify = Fastify({
-    logger:
-      env.NODE_ENV === 'development'
-        ? {
-            level: env.LOG_LEVEL,
-            transport: {
-              target: 'pino-pretty',
-              options: { colorize: true },
-            },
-          }
-        : {
-            level: env.LOG_LEVEL,
-          },
+    logger: prettyTransport
+      ? {
+          level: env.LOG_LEVEL,
+          transport: prettyTransport,
+        }
+      : {
+          level: env.LOG_LEVEL,
+        },
     bodyLimit: 10 * 1024 * 1024, // 10 MB
     genReqId: () => crypto.randomUUID(),
-    trustProxy: env.TRUST_PROXY_HOPS,
+    trustProxy: env.TRUST_PROXY_HOPS > 0,
   });
 
   // Plugins (order matters)
@@ -51,7 +61,7 @@ export function configureApp(env: Env) {
   });
 
   // Rate limiting
-  fastify.register(rateLimit, {
+  await fastify.register(rateLimit, {
     global: false,
     errorResponseBuilder: (request, context) => {
       return {
@@ -98,10 +108,10 @@ export function configureApp(env: Env) {
 
   // Routes
   fastify.register(healthRoutes);
-  fastify.register(analysesRoutes, { prefix: '/v1' });
+  fastify.register(analysesRoutes, { prefix: '/v1', env });
   fastify.register(reanimateRoutes, { prefix: '/v1' });
   fastify.register(downloadRoutes, { prefix: '/v1' });
-  fastify.register(computeRoutes, { prefix: '/v1' });
+  fastify.register(computeRoutes, { prefix: '/v1', env });
 
   return fastify;
 }

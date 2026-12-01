@@ -6,12 +6,27 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { DomainError, ERROR_CODE_TO_STATUS, type ErrorEnvelope } from '../schemas/errors.js';
 
-export async function errorHandler(
+export function errorHandler(
   error: FastifyError | Error,
   request: FastifyRequest,
   reply: FastifyReply,
-): Promise<void> {
+): void {
   const requestId = request.id || 'unknown';
+
+  // Rate limit errors (check if error is the envelope itself)
+  if (typeof error === 'object' && error !== null && 'error' in error) {
+    const errorEnvelope = error as unknown as { error: { code?: string } };
+    if (errorEnvelope.error?.code === 'RATE_LIMITED') {
+      void reply.status(429).send(error);
+      return;
+    }
+  }
+
+  // Rate limit errors (check statusCode)
+  if ('statusCode' in error && error.statusCode === 429) {
+    void reply.status(429).send(error);
+    return;
+  }
 
   // Domain errors (expected)
   if (error instanceof DomainError) {
@@ -28,7 +43,7 @@ export async function errorHandler(
     }
 
     const statusCode = ERROR_CODE_TO_STATUS[error.code] || error.statusCode;
-    reply.status(statusCode).send(envelope);
+    void reply.status(statusCode).send(envelope);
     return;
   }
 
@@ -42,7 +57,7 @@ export async function errorHandler(
         requestId,
       },
     };
-    reply.status(400).send(envelope);
+    void reply.status(400).send(envelope);
     return;
   }
 
@@ -57,5 +72,5 @@ export async function errorHandler(
     },
   };
 
-  reply.status(500).send(envelope);
+  void reply.status(500).send(envelope);
 }

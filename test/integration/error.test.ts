@@ -17,7 +17,7 @@ describe('Error handling', () => {
 
   beforeAll(async () => {
     const env = loadEnv();
-    app = configureApp(env);
+    app = await configureApp(env);
 
     // Register test routes BEFORE calling ready()
     app.get('/test/domain-error', async () => {

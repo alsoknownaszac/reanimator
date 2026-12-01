@@ -6,7 +6,7 @@ import { configureApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 
 const env = loadEnv();
-const app = configureApp(env);
+const app = await configureApp(env);
 
 await app.ready();
 
