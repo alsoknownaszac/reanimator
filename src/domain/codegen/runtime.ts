@@ -154,7 +154,9 @@ function op_add(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
   if (isError(l)) return l;
   const r = toNumber(right);
   if (isError(r)) return r;
-  return l + r;
+  const result = l + r;
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
 }
 
 function op_subtract(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
@@ -164,7 +166,9 @@ function op_subtract(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
   if (isError(l)) return l;
   const r = toNumber(right);
   if (isError(r)) return r;
-  return l - r;
+  const result = l - r;
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
 }
 
 function op_multiply(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
@@ -174,7 +178,10 @@ function op_multiply(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
   if (isError(l)) return l;
   const r = toNumber(right);
   if (isError(r)) return r;
-  return l * r;
+  const result = l * r;
+  // Check for overflow/underflow (NaN or Infinity, but not from divide-by-zero)
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
 }
 
 function op_divide(left: RuntimeValue, right: RuntimeValue): RuntimeValue {
@@ -804,14 +811,18 @@ function fn_PMT(rate: RuntimeValue, nper: RuntimeValue, pv: RuntimeValue, fv: Ru
   
   // Excel PMT formula with cash-flow sign convention
   if (r === 0) {
-    return -(p + f) / n;
+    const result = -(p + f) / n;
+    if (!isFinite(result)) return { error: '#NUM!' };
+    return result;
   }
   
   const pvFactor = p * Math.pow(1 + r, n);
   const numerator = -(r * (pvFactor + f));
   const denominator = (1 + r * t) * (Math.pow(1 + r, n) - 1);
+  const result = numerator / denominator;
   
-  return numerator / denominator;
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
 }
 
 function fn_PV(rate: RuntimeValue, nper: RuntimeValue, pmt: RuntimeValue, fv: RuntimeValue = 0, type: RuntimeValue = 0): RuntimeValue {
@@ -836,16 +847,23 @@ function fn_PV(rate: RuntimeValue, nper: RuntimeValue, pmt: RuntimeValue, fv: Ru
   const t = toNumber(type);
   if (isError(t)) return t;
   
+  // Check for invalid parameters
+  if (n === 0 && r !== 0) return { error: '#NUM!' };
+  
   // Excel PV formula
   if (r === 0) {
-    return -(p * n + f);
+    const result = -(p * n + f);
+    // Normalize -0 to 0
+    return result === 0 ? 0 : result;
   }
   
   const factor = Math.pow(1 + r, -n);
   const pvPmt = p * ((1 - factor) / r) * (1 + r * t);
   const pvFv = f * factor;
+  const result = -(pvPmt + pvFv);
   
-  return -(pvPmt + pvFv);
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
 }
 
 function fn_EDATE(start_date: RuntimeValue, months: RuntimeValue): RuntimeValue {

@@ -33,9 +33,7 @@ describe('TC-PROVE-01: GOLD-01 fully reproduced', () => {
 });
 
 describe('TC-PROVE-02: GOLD-05 unsupported handling', () => {
-  it(
-    'unsupported and dependentOnUnsupported counted in `of` but not `cells`',
-    () => {
+  it('unsupported and dependentOnUnsupported counted in `of` but not `cells`', () => {
     const fixturePath = join(process.cwd(), 'demo', 'GOLD-05-unsupported.xlsx');
     const bytes = readFileSync(fixturePath);
 
@@ -61,9 +59,7 @@ describe('TC-PROVE-02: GOLD-05 unsupported handling', () => {
 });
 
 describe('TC-PROVE-03: Mismatch detection', () => {
-  it(
-    'changed cached value is detected as mismatch with ours and cached',
-    () => {
+  it('changed cached value is detected as mismatch with ours and cached', () => {
     const fixturePath = join(process.cwd(), 'demo', 'GOLD-01-pricing.xlsx');
     const bytes = readFileSync(fixturePath);
 

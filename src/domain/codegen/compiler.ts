@@ -251,7 +251,7 @@ class CompilerContext {
         }
       }
       case 'range': {
-        const cells = expandRange(ast.start, ast.end, this.workbook, this);
+        const cells = expandRange(ast.start, ast.end, this.workbook, this.analysis, this);
         return { kind: 'range', cells, isDirect: true };
       }
       case 'name': {
@@ -311,6 +311,7 @@ function expandRange(
   start: CellRef,
   end: CellRef,
   workbook: Workbook,
+  analysis: Analysis,
   ctx: CompilerContext,
 ): IRExpr[][] {
   const sheet = start.sheet || ctx.currentSheet || workbook.sheets.keys().next().value;
@@ -332,18 +333,25 @@ function expandRange(
       if (cell && cell.formula) {
         // It's a calculated cell
         rowCells.push({ kind: 'ref', id: ctx.getIdentifier(address) });
-      } else if (cell) {
-        // It's a value cell or blank
-        const value: RuntimeValue =
-          cell.valueType === 'blank' || cell.value === null
-            ? null
-            : cell.valueType === 'error'
-              ? { error: cell.value as string as any }
-              : (cell.value as RuntimeValue);
-        rowCells.push({ kind: 'literal', value });
       } else {
-        // Empty cell
-        rowCells.push({ kind: 'literal', value: null });
+        // Check if it's an input (non-formula cell referenced by formulas)
+        const isInput = analysis.inputs.some((inp) => inp.address === address);
+        if (isInput) {
+          // It's an input cell - emit as reference
+          rowCells.push({ kind: 'ref', id: ctx.getIdentifier(address) });
+        } else if (cell) {
+          // It's a value cell or blank (not an input)
+          const value: RuntimeValue =
+            cell.valueType === 'blank' || cell.value === null
+              ? null
+              : cell.valueType === 'error'
+                ? { error: cell.value as string as any }
+                : (cell.value as RuntimeValue);
+          rowCells.push({ kind: 'literal', value });
+        } else {
+          // Empty cell
+          rowCells.push({ kind: 'literal', value: null });
+        }
       }
     }
     cells.push(rowCells);

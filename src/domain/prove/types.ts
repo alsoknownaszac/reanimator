@@ -35,6 +35,7 @@ export interface ScenarioResult {
   scenarios: number; // Total scenarios run
   cellsChecked: number; // Total cell evaluations (scenarios × supported formulas)
   cellsAgreed: number; // Cell evaluations that matched
+  oracleUnavailable: number; // Cell evaluations where oracle returned non-Excel error
   counterexamples: Counterexample[]; // Up to 10
 }
 

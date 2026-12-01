@@ -14,6 +14,7 @@ export interface ScenarioResult {
   scenarios: number; // Total scenarios run
   cellsChecked: number; // Total cell evaluations (scenarios × supported formulas)
   cellsAgreed: number; // Cell evaluations that matched
+  oracleUnavailable: number; // Cell evaluations where oracle returned non-Excel error (like #ERROR!)
   counterexamples: Counterexample[]; // Up to 10
 }
 
@@ -64,6 +65,7 @@ export function checkScenarios(
   // Track results
   let cellsChecked = 0;
   let cellsAgreed = 0;
+  let oracleUnavailable = 0;
   const counterexamples: Counterexample[] = [];
 
   // Run scenarios
@@ -103,18 +105,30 @@ export function checkScenarios(
 
           cellsChecked++;
 
-          const result = compareValues(oracleVal, ours);
-          if (result.match === 'MATCH') {
-            cellsAgreed++;
+          // Check if oracle value is a non-Excel error (#ERROR! means HyperFormula parse failure)
+          const isOracleError =
+            typeof oracleVal === 'object' &&
+            oracleVal !== null &&
+            'error' in oracleVal &&
+            oracleVal.error === '#ERROR!';
+
+          if (isOracleError) {
+            // Oracle unavailable - don't count as agree or disagree
+            oracleUnavailable++;
           } else {
-            if (scenarioAgreed) {
-              // Record first disagreement in this scenario
-              firstDisagreement = {
-                cell: stmt.ref,
-                ours,
-                oracle: oracleVal,
-              };
-              scenarioAgreed = false;
+            const result = compareValues(oracleVal, ours);
+            if (result.match === 'MATCH') {
+              cellsAgreed++;
+            } else {
+              if (scenarioAgreed) {
+                // Record first disagreement in this scenario
+                firstDisagreement = {
+                  cell: stmt.ref,
+                  ours,
+                  oracle: oracleVal,
+                };
+                scenarioAgreed = false;
+              }
             }
           }
         }
@@ -150,6 +164,7 @@ export function checkScenarios(
     scenarios: cappedScenarios,
     cellsChecked,
     cellsAgreed,
+    oracleUnavailable,
     counterexamples,
   };
 }
@@ -219,7 +234,10 @@ function buildInputGenerators(
             fc.integer({ min: -Math.floor(maxMagnitude), max: Math.floor(maxMagnitude) }),
             // ±2-decimal amounts up to 10·|v|
             fc
-              .integer({ min: -Math.floor(maxMagnitude * 100), max: Math.floor(maxMagnitude * 100) })
+              .integer({
+                min: -Math.floor(maxMagnitude * 100),
+                max: Math.floor(maxMagnitude * 100),
+              })
               .map((n) => n / 100)
               .filter((x) => x === 0 || Math.abs(x) >= 1e-9), // No tiny values except 0
           );

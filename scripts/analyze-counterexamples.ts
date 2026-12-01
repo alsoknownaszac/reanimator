@@ -30,9 +30,7 @@ for (const file of FIXTURES_TO_CHECK) {
         : 0;
 
     console.log(`Agreement: ${agreement.toFixed(2)}%`);
-    console.log(
-      `Scenarios: ${result.scenario?.cellsAgreed}/${result.scenario?.cellsChecked}\n`,
-    );
+    console.log(`Scenarios: ${result.scenario?.cellsAgreed}/${result.scenario?.cellsChecked}\n`);
 
     if (result.scenario && result.scenario.counterexamples.length > 0) {
       console.log(`First counterexample:\n`);
