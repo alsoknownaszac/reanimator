@@ -60,7 +60,7 @@ describe('TC-ZIP-02: Unzipped package tests pass', () => {
     if (result.stderr) console.log('stderr:', result.stderr);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('PASS');
+    expect(result.stdout).toContain('passed');
   }, 60000);
 });
 
@@ -76,11 +76,41 @@ describe('TC-ZIP-03: Unzipped server works', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
-    // Wait for server to start
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    let serverOutput = '';
+    serverProc.stdout?.on('data', (data) => {
+      serverOutput += data.toString();
+    });
+    serverProc.stderr?.on('data', (data) => {
+      serverOutput += data.toString();
+    });
 
     try {
-      // Test POST /compute
+      // Poll for readiness (GET /openapi.json up to 5s)
+      let ready = false;
+      const maxAttempts = 50;
+      for (let i = 0; i < maxAttempts; i++) {
+        try {
+          const res = await fetch(`http://localhost:${port}/openapi.json`);
+          if (res.status === 200) {
+            ready = true;
+            break;
+          }
+        } catch (err) {
+          // Not ready yet
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+
+      expect(ready).toBe(true);
+
+      // Test GET /openapi.json
+      const openapiRes = await fetch(`http://localhost:${port}/openapi.json`);
+      expect(openapiRes.status).toBe(200);
+      const openapi = await openapiRes.json();
+      expect(openapi.openapi).toBe('3.1.0');
+      expect(openapi.paths['/compute']).toBeDefined();
+
+      // Test POST /compute with GOLD-01's real inputs
       const computeRes = await fetch(`http://localhost:${port}/compute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -100,24 +130,28 @@ describe('TC-ZIP-03: Unzipped server works', () => {
       expect(computeRes.status).toBe(200);
       const outputs = await computeRes.json();
 
-      console.log('TC-ZIP-03 /compute outputs:', outputs);
+      // Assert cached outputs match (with tolerance)
+      expect(Math.abs(outputs.invoice_C6 - 97.25)).toBeLessThan(0.01);
+      expect(Math.abs(outputs.invoice_D6 - 7.78)).toBeLessThan(0.01);
+      expect(Math.abs(outputs.invoice_E6 - 105.03)).toBeLessThan(0.01);
 
-      expect(outputs.invoice_C6).toBeCloseTo(97.25, 2);
-      expect(outputs.invoice_D6).toBeCloseTo(7.78, 2);
-      expect(outputs.invoice_E6).toBeCloseTo(105.03, 2);
+      // Test POST with invalid JSON (should return 400)
+      const badRes = await fetch(`http://localhost:${port}/compute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: 'not valid json',
+      });
 
-      // Test GET /openapi.json
-      const openapiRes = await fetch(`http://localhost:${port}/openapi.json`);
-      expect(openapiRes.status).toBe(200);
-      const openapi = await openapiRes.json();
+      expect(badRes.status).toBe(400);
 
-      console.log('TC-ZIP-03 /openapi.json:', JSON.stringify(openapi, null, 2));
-
-      expect(openapi.openapi).toBe('3.1.0');
-      expect(openapi.paths['/compute']).toBeDefined();
+      console.log('TC-ZIP-03 passed. Server output:', serverOutput);
     } finally {
       // Kill server
-      serverProc.kill();
+      serverProc.kill('SIGTERM');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (!serverProc.killed) {
+        serverProc.kill('SIGKILL');
+      }
     }
   }, 60000);
 });

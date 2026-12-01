@@ -37,6 +37,12 @@ export interface ScenarioResult {
   cellsAgreed: number; // Cell evaluations that matched
   oracleUnavailable: number; // Cell evaluations where oracle returned non-Excel error
   counterexamples: Counterexample[]; // Up to 10
+  agreeingScenarios: AgreeingScenario[]; // Up to 20
+}
+
+export interface AgreeingScenario {
+  inputs: Record<string, unknown>; // Input identifier → value
+  outputs: Record<string, unknown>; // Output identifier → expected value
 }
 
 export interface Counterexample {

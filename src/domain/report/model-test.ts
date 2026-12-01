@@ -17,7 +17,7 @@ export function buildModelTest(opts: ModelTestOptions): string {
 
   // Header
   lines.push("import { describe, it, expect } from 'vitest';");
-  lines.push("import { compute } from './model.js';");
+  lines.push("import { compute } from './model.ts';");
   lines.push('');
 
   // Cached value test
@@ -67,12 +67,42 @@ export function buildModelTest(opts: ModelTestOptions): string {
   lines.push('');
 
   // Scenario tests (first 20 agreeing)
-  if (opts.scenarios.counterexamples.length < opts.scenarios.scenarios) {
-    // We have some agreeing scenarios
-    // For simplicity, we'll generate tests for scenarios that would agree
-    // Since we don't have the actual agreeing scenario inputs stored, we'll note this limitation
-    lines.push('// Scenario tests would go here');
-    lines.push('// (Requires storing agreeing scenario inputs in proof result)');
+  if (opts.scenarios.agreeingScenarios && opts.scenarios.agreeingScenarios.length > 0) {
+    lines.push("describe('Scenario tests', () => {");
+
+    for (let i = 0; i < opts.scenarios.agreeingScenarios.length; i++) {
+      const scenario = opts.scenarios.agreeingScenarios[i]!;
+
+      lines.push(`  it('scenario ${i + 1}', () => {`);
+      lines.push('    const inputs = {');
+
+      for (const [key, value] of Object.entries(scenario.inputs)) {
+        lines.push(`      ${key}: ${JSON.stringify(value)},`);
+      }
+
+      lines.push('    };');
+      lines.push('');
+      lines.push('    const outputs = compute(inputs);');
+      lines.push('');
+
+      // Expected outputs
+      for (const [key, expected] of Object.entries(scenario.outputs)) {
+        if (typeof expected === 'number') {
+          // Use tolerance for numbers
+          const tolerance = Math.max(Math.abs(expected), 1) * 1e-9;
+          lines.push(
+            `    expect(Math.abs((outputs.${key} as number) - ${expected})).toBeLessThan(${tolerance});`,
+          );
+        } else {
+          lines.push(`    expect(outputs.${key}).toEqual(${JSON.stringify(expected)});`);
+        }
+      }
+
+      lines.push('  });');
+      lines.push('');
+    }
+
+    lines.push('});');
   }
 
   return lines.join('\n');

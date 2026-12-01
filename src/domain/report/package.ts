@@ -84,6 +84,7 @@ export async function buildPackage(
     proof,
     findings,
     ir,
+    workbook,
   });
 
   const modelTestTs = buildModelTest({

@@ -9,7 +9,7 @@ export function buildServerTs(ir: CodegenIR): string {
 
   // Header
   lines.push("import { createServer } from 'node:http';");
-  lines.push("import { compute } from './model.js';");
+  lines.push("import { compute } from './model.ts';");
   lines.push('');
 
   // OpenAPI spec builder

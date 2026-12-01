@@ -16,6 +16,12 @@ export interface ScenarioResult {
   cellsAgreed: number; // Cell evaluations that matched
   oracleUnavailable: number; // Cell evaluations where oracle returned non-Excel error (like #ERROR!)
   counterexamples: Counterexample[]; // Up to 10
+  agreeingScenarios: AgreeingScenario[]; // Up to 20
+}
+
+export interface AgreeingScenario {
+  inputs: Record<string, unknown>; // Input identifier → value
+  outputs: Record<string, unknown>; // Output identifier → expected value
 }
 
 export interface Counterexample {
@@ -67,6 +73,7 @@ export function checkScenarios(
   let cellsAgreed = 0;
   let oracleUnavailable = 0;
   const counterexamples: Counterexample[] = [];
+  const agreeingScenarios: AgreeingScenario[] = [];
 
   // Run scenarios
   fc.assert(
@@ -140,6 +147,19 @@ export function checkScenarios(
             disagreement: firstDisagreement,
           });
         }
+
+        // If scenario agreed and we have room, record agreeing scenario
+        if (scenarioAgreed && agreeingScenarios.length < 20) {
+          // Collect only output cell values (not intermediate cells)
+          const outputs: Record<string, unknown> = {};
+          for (const output of ir.outputs) {
+            outputs[output.id] = oracleOutputs[output.id];
+          }
+          agreeingScenarios.push({
+            inputs,
+            outputs,
+          });
+        }
       } catch (err) {
         // Execution error - count all cells as disagreed
         cellsChecked += ir.statements.length;
@@ -166,6 +186,7 @@ export function checkScenarios(
     cellsAgreed,
     oracleUnavailable,
     counterexamples,
+    agreeingScenarios,
   };
 }
 
