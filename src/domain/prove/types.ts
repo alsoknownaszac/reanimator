@@ -20,7 +20,7 @@ export interface ProofResult {
     reanimator: string;
     hyperformula: string;
   };
-  scenario: null; // Filled in by Step 05b-2
+  scenario: ScenarioResult | null; // Null when scenarios: 0
 }
 
 export interface MismatchDetail {
@@ -28,4 +28,21 @@ export interface MismatchDetail {
   formula: string;
   ours: unknown;
   cached: unknown;
+}
+
+export interface ScenarioResult {
+  seed: number;
+  scenarios: number; // Total scenarios run
+  cellsChecked: number; // Total cell evaluations (scenarios × supported formulas)
+  cellsAgreed: number; // Cell evaluations that matched
+  counterexamples: Counterexample[]; // Up to 10
+}
+
+export interface Counterexample {
+  inputs: Record<string, unknown>; // Input identifier → value
+  disagreement: {
+    cell: string; // First disagreeing cell address
+    ours: unknown;
+    oracle: unknown;
+  };
 }

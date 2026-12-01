@@ -61,7 +61,13 @@ describe('TC-CG-EMPTY-01: Empty cell handling', () => {
   it('generates code for SUM with empty cells in range', () => {
     // Create workbook: A1=1, A2 empty, A3 empty, A4=2, A5=SUM(A1:A4)
     // Expected: A5 = 1 + 0 + 0 + 2 = 3
-    const ws = XLSX.utils.aoa_to_sheet([[1], [undefined], [undefined], [2], [{ f: 'SUM(A1:A4)', v: 3 }]]);
+    const ws = XLSX.utils.aoa_to_sheet([
+      [1],
+      [undefined],
+      [undefined],
+      [2],
+      [{ f: 'SUM(A1:A4)', v: 3 }],
+    ]);
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');

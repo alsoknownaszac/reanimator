@@ -4,8 +4,9 @@
 import type { Workbook } from '../workbook/types.js';
 import type { Analysis } from '../graph/types.js';
 import type { CodegenIR } from '../codegen/types.js';
-import type { ProofResult, MismatchDetail } from './types.js';
+import type { ProofResult, MismatchDetail, ScenarioResult } from './types.js';
 import { checkCached } from './cached.js';
+import { checkScenarios } from './scenarios.js';
 
 /**
  * Prove that generated code reproduces the spreadsheet
@@ -13,10 +14,14 @@ import { checkCached } from './cached.js';
  * Runs cached-value check: compares generated code outputs (via computeAll)
  * against Excel's cached values for every supported formula cell.
  *
+ * Optionally runs scenario check: generates random inputs, compares our code
+ * against HyperFormula oracle across many scenarios.
+ *
  * @param workbook Parsed workbook with cached values
  * @param analysis Graph analysis with supported/unsupported formulas
  * @param ir CodegenIR with identifiers
  * @param source Generated TypeScript source code
+ * @param opts Optional: scenarios (default 500, max 2000, 0 to skip), seed (default 20261130)
  * @returns ProofResult with reproducibility metrics and mismatches
  */
 export function prove(
@@ -24,6 +29,7 @@ export function prove(
   analysis: Analysis,
   ir: CodegenIR,
   source: string,
+  opts?: { scenarios?: number; seed?: number },
 ): ProofResult {
   // Run cached-value check
   const cached = checkCached(workbook, ir, source);
@@ -48,6 +54,15 @@ export function prove(
   const hfVersion = '3.5.0'; // HyperFormula version (from package.json)
   const reanimatorVersion = ir.metadata.version;
 
+  // Run scenario check if requested
+  let scenarioResult: ScenarioResult | null = null;
+  const numScenarios = opts?.scenarios ?? 500;
+  const seed = opts?.seed ?? 20261130;
+
+  if (numScenarios > 0) {
+    scenarioResult = checkScenarios(workbook, analysis, ir, source, numScenarios, seed);
+  }
+
   return {
     reproduced: {
       cells: matched,
@@ -66,7 +81,7 @@ export function prove(
       reanimator: reanimatorVersion,
       hyperformula: hfVersion,
     },
-    scenario: null,
+    scenario: scenarioResult,
   };
 }
 

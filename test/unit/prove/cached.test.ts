@@ -29,7 +29,7 @@ describe('TC-PROVE-01: GOLD-01 fully reproduced', () => {
     expect(result.reproduced.cells).toBe(result.reproduced.of);
     expect(result.reproduced.cells).toBe(workbook.formulaCellCount);
     expect(result.breakdown.mismatched).toBe(0);
-  });
+  }, 30000);
 });
 
 describe('TC-PROVE-02: GOLD-05 unsupported handling', () => {
@@ -130,5 +130,5 @@ describe('TC-PROVE-DET: Deterministic proof', () => {
     const json2 = JSON.stringify(result2, Object.keys(result2).sort());
 
     expect(json1).toBe(json2);
-  });
+  }, 30000);
 });

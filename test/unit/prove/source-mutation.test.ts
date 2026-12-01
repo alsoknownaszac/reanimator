@@ -108,7 +108,7 @@ describe('TC-PROVE-04: Source mutation detection', () => {
     console.log(`  Proof mismatches: ${result.breakdown.mismatched}`);
     console.log(`  compute() baseline C6: ${JSON.stringify(baselineC6)}`);
     console.log(`  compute() mutated C6:  ${JSON.stringify(mutatedC6)}`);
-  });
+  }, 30000);
 });
 
 /**

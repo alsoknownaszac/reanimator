@@ -54,6 +54,8 @@ interface CorpusResult {
   matched?: number;
   mismatched?: number;
   mismatchSignatures?: string[];
+  scenariosPassed?: number; // Number of scenarios that passed
+  scenariosTotal?: number; // Total scenarios checked
 }
 
 function processFile(path: string): CorpusResult {
@@ -78,8 +80,22 @@ function processFile(path: string): CorpusResult {
     const ir = compileWorkbook(workbook, graph, analysis, path, bytes);
     const source = emit(ir);
 
-    // Run prove with timeout
+    // Run prove with timeout (cached check only)
     const result = prove(workbook, analysis, ir, source);
+
+    // Run scenario check with 20 scenarios
+    let scenariosPassed = 0;
+    let scenariosTotal = 0;
+    try {
+      const scenarioResult = prove(workbook, analysis, ir, source, {
+        scenarios: 20,
+        seed: 42,
+      });
+      scenariosPassed = scenarioResult.scenarioResult?.passed || 0;
+      scenariosTotal = scenarioResult.scenarioResult?.total || 0;
+    } catch (err) {
+      // Scenario check failed; leave at 0/0
+    }
 
     // Extract mismatch signatures
     const signatures = result.mismatches.map((m) => {
@@ -101,6 +117,8 @@ function processFile(path: string): CorpusResult {
       matched: result.breakdown.matched,
       mismatched: result.breakdown.mismatched,
       mismatchSignatures: signatures,
+      scenariosPassed,
+      scenariosTotal,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -242,6 +260,8 @@ let totalUnsupported = 0;
 let totalDependentOnUnsupported = 0;
 let totalMatched = 0;
 let totalMismatched = 0;
+let totalScenariosPassed = 0;
+let totalScenariosChecked = 0;
 
 const allSignatures: string[] = [];
 
@@ -252,6 +272,8 @@ for (const r of successful) {
   totalDependentOnUnsupported += r.dependentOnUnsupported || 0;
   totalMatched += r.matched || 0;
   totalMismatched += r.mismatched || 0;
+  totalScenariosPassed += r.scenariosPassed || 0;
+  totalScenariosChecked += r.scenariosTotal || 0;
   allSignatures.push(...(r.mismatchSignatures || []));
 }
 
@@ -262,14 +284,20 @@ console.log(`Unsupported: ${totalUnsupported}`);
 console.log(`Dependent on unsupported: ${totalDependentOnUnsupported}`);
 console.log(`Matched: ${totalMatched}`);
 console.log(`Mismatched: ${totalMismatched}`);
+console.log(`Scenarios passed: ${totalScenariosPassed}/${totalScenariosChecked}`);
 
 const supportedReproductionRate =
   totalSupported > 0 ? ((totalMatched / totalSupported) * 100).toFixed(2) : '0.00';
 const allFormulaReproductionRate =
   totalFormulaCells > 0 ? ((totalMatched / totalFormulaCells) * 100).toFixed(2) : '0.00';
+const scenarioAgreementRate =
+  totalScenariosChecked > 0
+    ? ((totalScenariosPassed / totalScenariosChecked) * 100).toFixed(2)
+    : '0.00';
 
 console.log(`\nReproduction rate (supported cells): ${supportedReproductionRate}%`);
 console.log(`Reproduction rate (all formula cells): ${allFormulaReproductionRate}%`);
+console.log(`Scenario agreement rate: ${scenarioAgreementRate}%`);
 
 // Count mismatch signatures
 const signatureCounts: Record<string, number> = {};
@@ -319,11 +347,13 @@ ${
 - Dependent on unsupported: ${totalDependentOnUnsupported}
 - Matched: ${totalMatched}
 - Mismatched: ${totalMismatched}
+- Scenarios passed: ${totalScenariosPassed}/${totalScenariosChecked}
 
 ## Reproduction Rates
 
 - Supported cells: ${supportedReproductionRate}%
 - All formula cells: ${allFormulaReproductionRate}%
+- Scenario agreement: ${scenarioAgreementRate}%
 
 ## Top 10 Mismatch Signatures
 

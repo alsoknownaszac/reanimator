@@ -156,7 +156,12 @@ function detectCycles(cells: Map<string, GraphCell>, edges: Edge[]): Set<string>
     // Stack: [node, neighbors, neighborIndex, inPath]
     type StackFrame = { node: string; neighbors: string[]; index: number; inPath: Set<string> };
     const stack: StackFrame[] = [
-      { node: startNode, neighbors: adj.get(startNode) || [], index: 0, inPath: new Set([startNode]) },
+      {
+        node: startNode,
+        neighbors: adj.get(startNode) || [],
+        index: 0,
+        inPath: new Set([startNode]),
+      },
     ];
 
     while (stack.length > 0) {
@@ -187,7 +192,12 @@ function detectCycles(cells: Map<string, GraphCell>, edges: Edge[]): Set<string>
         // Forward edge - explore neighbor
         const newPath = new Set(frame.inPath);
         newPath.add(neighbor);
-        stack.push({ node: neighbor, neighbors: adj.get(neighbor) || [], index: 0, inPath: newPath });
+        stack.push({
+          node: neighbor,
+          neighbors: adj.get(neighbor) || [],
+          index: 0,
+          inPath: newPath,
+        });
       }
     }
   }

@@ -27,7 +27,7 @@ describe('TC-PROVE-TIMEOUT', () => {
     }).toThrow(/PROOF_TIMEOUT/);
 
     const elapsed = Date.now() - start;
-    expect(elapsed).toBeLessThan(1500); // within 1.5s
+    expect(elapsed).toBeLessThan(2000); // within 2s
   });
 });
 

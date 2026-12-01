@@ -32,7 +32,7 @@ describe('TC-GRAPH-09: Deep chain robustness', () => {
     // Should not throw stack overflow
     const workbook = parseWorkbook(bytes);
     const graph = buildGraph(workbook);
-    
+
     // Verify no circular references detected
     expect(graph.unsupported.size).toBe(0);
 

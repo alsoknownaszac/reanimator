@@ -107,5 +107,5 @@ describe('PROP-PROVE-01: Mutation detection', () => {
     );
 
     console.log('\nPROP-PROVE-01: Tested', mutatableLines.length, 'mutatable lines (50 runs)');
-  });
+  }, 120000);
 });

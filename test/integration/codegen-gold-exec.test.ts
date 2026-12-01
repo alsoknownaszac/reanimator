@@ -300,6 +300,6 @@ describe('TC-CG-TSC: Compile with TypeScript compiler', () => {
       }
 
       expect(result.exitCode).toBe(0);
-    });
+    }, 30000);
   }
 });

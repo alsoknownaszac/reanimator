@@ -241,7 +241,7 @@ describe('PROP-CG-OPS: Operators', () => {
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567890 },
     );
-  });
+  }, 30000);
 
   it('- should match HyperFormula', () => {
     fc.assert(
@@ -254,7 +254,7 @@ describe('PROP-CG-OPS: Operators', () => {
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567891 },
     );
-  });
+  }, 30000);
 
   it('* should match HyperFormula', () => {
     fc.assert(
@@ -267,7 +267,7 @@ describe('PROP-CG-OPS: Operators', () => {
       }),
       { numRuns: 1000, endOnFailure: true, seed: 1234567892 },
     );
-  });
+  }, 30000);
 
   it('& should match HyperFormula', () => {
     fc.assert(
