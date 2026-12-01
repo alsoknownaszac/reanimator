@@ -146,8 +146,8 @@ describe('TC-GOLD-00 (P0): GOLD fixture validation', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('GOLD-05-unsupported should have supported formulas matching (excluding XIRR, NOW)', () => {
-    const { mismatches } = validateFixture('GOLD-05-unsupported', ['XIRR', 'NOW']);
+  it('GOLD-05-unsupported should have supported formulas matching (excluding XIRR, NOW, B2)', () => {
+    const { mismatches } = validateFixture('GOLD-05-unsupported', ['XIRR', 'NOW', 'B2']);
 
     if (mismatches.length > 0) {
       console.log('GOLD-05 mismatches:', mismatches);

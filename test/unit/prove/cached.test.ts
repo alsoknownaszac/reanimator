@@ -47,8 +47,7 @@ describe('TC-PROVE-02: GOLD-05 unsupported handling', () => {
 
     // Verify breakdown counts
     expect(result.breakdown.unsupported).toBeGreaterThan(0);
-    // Note: dependentOnUnsupported may be 0 if unsupported cells are not referenced
-    expect(result.breakdown.dependentOnUnsupported).toBeGreaterThanOrEqual(0);
+    expect(result.breakdown.dependentOnUnsupported).toBeGreaterThan(0);
 
     // unsupported and dependent are in `of` but never in `cells`
     expect(result.reproduced.of).toBe(workbook.formulaCellCount);

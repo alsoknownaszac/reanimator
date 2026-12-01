@@ -31,14 +31,12 @@ export function prove(
   // Calculate breakdown
   const formulaCells = workbook.formulaCellCount;
   const supported = analysis.supportedFormulas.length;
-  const unsupported = analysis.unsupportedFormulas.length;
 
-  // Count dependent-on-unsupported (supported formulas not in statements)
-  // These are formulas that parsed and compiled but depend on unsupported cells
-  const statementAddresses = new Set(ir.statements.map((s) => s.ref));
-  const dependentOnUnsupported = analysis.supportedFormulas.filter(
-    (f) => !statementAddresses.has(f.address),
+  // Separate unsupported into truly unsupported vs dependent-on-unsupported
+  const dependentOnUnsupported = analysis.unsupportedFormulas.filter(
+    (f) => f.reason.code === 'DEPENDS_ON_UNSUPPORTED',
   ).length;
+  const unsupported = analysis.unsupportedFormulas.length - dependentOnUnsupported;
 
   const matched = cached.matched;
   const mismatched = cached.mismatches.length;
