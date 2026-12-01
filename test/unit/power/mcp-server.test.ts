@@ -259,3 +259,49 @@ describe('TC-POWER-04: stdio smoke test', () => {
     await client.close();
   }, 30000);
 });
+
+describe('TC-POWER-05: MCP protocol compliance from non-repo directory', () => {
+  it('server responds with valid JSON-RPC from /tmp, no stdout pollution', async () => {
+    const client = new Client(
+      {
+        name: 'cwd-test-client',
+        version: '1.0.0',
+      },
+      {
+        capabilities: {},
+      },
+    );
+
+    // Start server from /tmp (different cwd)
+    const transport = new StdioClientTransport({
+      command: 'node',
+      args: [join(process.cwd(), 'dist/power/server.js')],
+      env: {
+        ...process.env,
+        // Simulate Kiro passing workspace
+        MCP_WORKSPACE: process.cwd(),
+      },
+      cwd: '/tmp',
+    });
+
+    await client.connect(transport);
+
+    // Server should initialize successfully
+    const tools = await client.listTools();
+    expect(tools.tools).toHaveLength(3);
+
+    // Should be able to access files relative to workspace
+    const result = await client.callTool({
+      name: 'reanimate_analyze',
+      arguments: {
+        path: 'demo/GOLD-01-pricing.xlsx',
+      },
+    });
+
+    expect(result.content).toHaveLength(1);
+    const data = JSON.parse((result.content[0] as { text: string }).text);
+    expect(data.inputs).toHaveLength(9);
+
+    await client.close();
+  }, 30000);
+});

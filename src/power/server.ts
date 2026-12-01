@@ -29,7 +29,24 @@ function detectAll(workbook: any): Finding[] {
 }
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-const WORKSPACE_ROOT = process.cwd();
+
+/**
+ * Get workspace root from environment or cwd
+ * Kiro may pass the workspace via MCP_WORKSPACE or other env vars
+ */
+function getWorkspaceRoot(): string {
+  // Check common environment variables for workspace
+  if (process.env.MCP_WORKSPACE) {
+    return process.env.MCP_WORKSPACE;
+  }
+  if (process.env.KIRO_WORKSPACE) {
+    return process.env.KIRO_WORKSPACE;
+  }
+  // Fall back to cwd (works when server is run from project root)
+  return process.cwd();
+}
+
+const WORKSPACE_ROOT = getWorkspaceRoot();
 
 /**
  * Validate that a path is inside the workspace and safe

@@ -6,6 +6,7 @@ Auditor: Kiro (Claude Sonnet 4.5)
 ## 1. What was checked and how
 
 **Commands run:**
+
 - `npm test test/unit/power/mcp-server.test.ts` — 5 tests (TC-POWER-01..04, TC-POWER-PATH), all passed
 - `npm run build` — TypeScript compilation clean
 - `npm run format:check`, `npm run lint`, `npm run typecheck` — style and type checks passed
@@ -14,28 +15,30 @@ Auditor: Kiro (Claude Sonnet 4.5)
 - `npm run test:property` — 31 property tests passed (101s)
 
 **Files read:**
+
 - Kiro Power documentation (kiro.dev/docs/powers/create/)
 - `src/domain/graph/types.ts`, `src/domain/prove/types.ts`, `src/domain/detect/types.ts` — domain types
 - `docs/build-sequence.md` Step 08 requirements
 
 **Searches:**
+
 - Path safety implementation in `validatePath()` function
 - Error message wording in MCP server responses
 - MCP SDK usage patterns (InMemoryTransport for tests, StdioServerTransport for server, StdioClientTransport for stdio test)
 
 ## 2. Acceptance criteria → test ID → result
 
-| Criterion | Test ID | Result | Evidence |
-|-----------|---------|--------|----------|
-| R8.1: MCP server exposes reanimate_analyze, reanimate_prove, reanimate_generate | TC-POWER-01, TC-POWER-02, TC-POWER-03, TC-POWER-04 | ✓ PASS | All 5 tests passed. TC-POWER-04 lists 3 tools via stdio transport. |
-| R8.1: Server reuses domain + adapters | Code review | ✓ PASS | Server imports from `src/domain/`, `src/adapters/sheetjs/parser`, `src/domain/graph/builder`, etc. No duplication. |
-| R8.2: reanimate_generate writes only inside outDir | TC-POWER-03 | ✓ PASS | Test creates temp dir inside cwd, generates files, verifies they exist. |
-| R8.2: Refuses paths outside workspace | TC-POWER-PATH | ✓ PASS | Test confirms `../outside.xlsx`, `/tmp/outside.xlsx`, and `/tmp/evil` outDir all rejected with "is outside the workspace" error. |
-| R8.3: Packaged as Kiro Power | File check | ✓ PASS | `power-reanimator/plugin.json`, `mcp.json`, `skills/reanimate/SKILL.md`, `dev.kiro/INSTRUCTIONS.md` all present. Hook at `.kiro/hooks/reanimator-on-save.json`. |
-| R8.3: MCP config | File check | ✓ PASS | `mcp.json` follows schema, uses stdio transport with `${REANIMATOR_PATH}/dist/power/server.js`. |
-| R8.3: Steering file (skill) | File check | ✓ PASS | `skills/reanimate/SKILL.md` describes workflow: analyze → confirm I/O → prove → show results with wording rules → generate on request. |
-| R8.3: Hook re-runs reanimate_prove on .xlsx save | File check | ✓ PASS | `.kiro/hooks/reanimator-on-save.json` triggers on `**/*.{xlsx,xls}` file-save, prompts to re-run proof if tracked. |
-| R8.4: Documentation | File check | ✓ PASS | `docs/kiro-power.md` documents install (clone → build → import folder), 2-minute walkthrough with exact prompts, limits. |
+| Criterion                                                                       | Test ID                                            | Result | Evidence                                                                                                                                                        |
+| ------------------------------------------------------------------------------- | -------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R8.1: MCP server exposes reanimate_analyze, reanimate_prove, reanimate_generate | TC-POWER-01, TC-POWER-02, TC-POWER-03, TC-POWER-04 | ✓ PASS | All 5 tests passed. TC-POWER-04 lists 3 tools via stdio transport.                                                                                              |
+| R8.1: Server reuses domain + adapters                                           | Code review                                        | ✓ PASS | Server imports from `src/domain/`, `src/adapters/sheetjs/parser`, `src/domain/graph/builder`, etc. No duplication.                                              |
+| R8.2: reanimate_generate writes only inside outDir                              | TC-POWER-03                                        | ✓ PASS | Test creates temp dir inside cwd, generates files, verifies they exist.                                                                                         |
+| R8.2: Refuses paths outside workspace                                           | TC-POWER-PATH                                      | ✓ PASS | Test confirms `../outside.xlsx`, `/tmp/outside.xlsx`, and `/tmp/evil` outDir all rejected with "is outside the workspace" error.                                |
+| R8.3: Packaged as Kiro Power                                                    | File check                                         | ✓ PASS | `power-reanimator/plugin.json`, `mcp.json`, `skills/reanimate/SKILL.md`, `dev.kiro/INSTRUCTIONS.md` all present. Hook at `.kiro/hooks/reanimator-on-save.json`. |
+| R8.3: MCP config                                                                | File check                                         | ✓ PASS | `mcp.json` follows schema, uses stdio transport with `${REANIMATOR_PATH}/dist/power/server.js`.                                                                 |
+| R8.3: Steering file (skill)                                                     | File check                                         | ✓ PASS | `skills/reanimate/SKILL.md` describes workflow: analyze → confirm I/O → prove → show results with wording rules → generate on request.                          |
+| R8.3: Hook re-runs reanimate_prove on .xlsx save                                | File check                                         | ✓ PASS | `.kiro/hooks/reanimator-on-save.json` triggers on `**/*.{xlsx,xls}` file-save, prompts to re-run proof if tracked.                                              |
+| R8.4: Documentation                                                             | File check                                         | ✓ PASS | `docs/kiro-power.md` documents install (clone → build → import folder), 2-minute walkthrough with exact prompts, limits.                                        |
 
 **First failing runs (test-first evidence):**
 
@@ -95,17 +98,20 @@ No changes to `web/`. Step 08 is backend/tooling only.
 ### Senior backend (correctness, failure paths, idempotency)
 
 **Correctness:**
+
 - Path validation uses `resolve()` and `relative()` to detect escapes. Correct for `..` and absolute paths.
 - Symlink check attempts `resolve(absPath)` and checks if real path escapes. Handles non-existent paths (outDir creation case).
 - File size limit enforced (10 MB) before parsing.
 - Generated files include Reanimator header, enabling outDir safety check (refuses to overwrite non-Reanimator files).
 
 **Failure paths:**
+
 - MCP errors return `{ isError: true, content: [{ text: JSON.stringify({ error: message }) }] }`. Correct per MCP protocol.
 - File not found, parse errors, unsupported constructs all caught and returned as error responses (not thrown exceptions that crash the server).
 - Large files, escapes, overwrite attempts all rejected with clear error messages.
 
 **Idempotency:**
+
 - Same file + same seed → same proof result (ProofResult.scenario.seed is deterministic given input seed).
 - Generated code is deterministic (emit is deterministic per R4.5).
 - MCP tools are stateless (no stored job state; each call is independent).
@@ -113,15 +119,18 @@ No changes to `web/`. Step 08 is backend/tooling only.
 ### Architect (boundaries, dependencies, data model)
 
 **Boundaries:**
+
 - MCP server in `src/power/` imports from `src/domain/` and `src/adapters/`. Clean dependency flow (no reverse dependencies).
 - Power folder `power-reanimator/` is self-contained (plugin.json, mcp.json, skills/, dev.kiro/). Can be imported into any Kiro workspace.
 - Hook in `.kiro/hooks/` (repo-level, not inside power folder, per docs: hooks are workspace config, not portable with the power).
 
 **Dependencies:**
+
 - Added `@modelcontextprotocol/sdk` (62 packages). Correct per requirement.
 - No new runtime dependencies for generated code (R8.1 reuses domain logic, which is dependency-free).
 
 **Data model:**
+
 - MCP tool arguments and responses are JSON. Schema matches Agent Plugins MCP spec.
 - `plugin.json` follows https://agent-plugins.org/schemas/1.0.0/plugin.schema.json exactly (required fields: name, version, description, author, keywords).
 - `mcp.json` follows mcp.schema.json (mcpServers object, stdio type, command/args).
@@ -132,6 +141,7 @@ No changes to `web/`. Step 08 is backend/tooling only.
 "Turn your spreadsheet into owned, documented API code, with proof it matches Excel" — exact headline promise from product.md. ✓
 
 **SKILL.md Step 2 wording:**
+
 - "Reproduced X of Y formula cells against the values Excel saved in your file" — approved. ✓
 - "Flagged N likely error(s)" — approved, never "found a bug". ✓
 - Explicitly lists banned phrases: "100% identical to Excel", "proves your spreadsheet is correct". ✓
@@ -140,11 +150,13 @@ No changes to `web/`. Step 08 is backend/tooling only.
 Repeats approved phrasings, lists banned phrasings. ✓
 
 **Tool descriptions (mcp.json embedded schema):**
+
 - reanimate_analyze: "extract sheets, formula cells, inputs, outputs, unsupported constructs" — factual, no overclaims. ✓
 - reanimate_prove: "prove equivalence" — clarified by summary format. ✓
 - reanimate_generate: "writes model.ts, tests, proof.json..." — accurate list. ✓
 
 **docs/kiro-power.md:**
+
 - Uses "reproduced X of Y against the values Excel saved" in walkthrough. ✓
 - Limits section: "proof shows equivalence for tested scenarios. It does not guarantee the original spreadsheet is correct." — honest, correct. ✓
 
@@ -167,21 +179,26 @@ Repeats approved phrasings, lists banned phrasings. ✓
 ## 7. Verified as correct
 
 **Path safety:**
+
 - Tested `../outside.xlsx` (parent escape), `/tmp/outside.xlsx` (absolute outside), `/tmp/evil` (outDir outside). All rejected with "is outside the workspace".
 - Tested symlink escape logic: code uses `resolve()` to follow symlinks and checks if real path escapes. Correct.
 
 **Wording rules enforcement:**
+
 - TC-POWER-02 validates proof summary. Checked summary string against approved/banned phrases. Summary construction in `src/power/server.ts` lines 254-262 follows rules exactly.
 
 **MCP protocol compliance:**
+
 - TC-POWER-04 (stdio smoke) confirms: server responds to ListTools (returns 3 tools), responds to CallTool (returns JSON result). Correct per MCP spec.
 - Error responses use `isError: true` and JSON error object. Correct per MCP spec.
 
 **Deterministic generation:**
+
 - Proof result includes seed. Same seed → same scenarios → same counterexamples (per R4.5 and R5.5).
 - Generated code (emit) is deterministic (per R4.5, tested in earlier steps).
 
 **Security:**
+
 - File size limit (10 MB) enforced before read.
 - Path validation prevents directory traversal.
 - outDir safety check prevents overwriting non-Reanimator files.
@@ -208,6 +225,7 @@ TC-POWER-03 confirms files are written and model.ts compiles. Did not run `npm i
 All acceptance criteria met. All tests passed (first failing, then passing after implementation). Path safety verified. Wording rules enforced. Power structure follows Kiro docs exactly. Hook and skill created.
 
 **Follow-ups (non-blocking):**
+
 1. (Medium) Fix OpenAPI check flakiness or document that manual review is required when check fails with no actual diff.
 2. (Low) Consider adding explicit tracking file for hook to check (`.reanimator/tracked.json`).
 

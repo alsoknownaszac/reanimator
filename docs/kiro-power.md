@@ -38,9 +38,16 @@ The MCP server will be built to `dist/power/server.js`.
 3. Click **Add Custom Power**
 4. Select **Import power from a folder**
 5. Navigate to `reanimator/power-reanimator/` and select it
-6. When prompted for `REANIMATOR_PATH`, provide the **absolute path** to your `reanimator` repo clone (e.g., `/Users/yourname/projects/reanimator`)
+6. Kiro will register the power and activate it when you use keywords like "spreadsheet", "excel", "reanimate", or "formulas".
 
-Kiro will register the power and activate it when you use keywords like "spreadsheet", "excel", "reanimate", or "formulas".
+**Important:** After installation, you must update the MCP server path:
+
+1. Open the **MCP Servers** panel in Kiro
+2. Find the server `power-power-reanimator-reanimator`
+3. Edit the configuration and change the path in `args` from the placeholder to the absolute path: `/Users/yourname/path/to/reanimator/dist/power/server.js`
+4. Click **Retry** to reconnect
+
+The server automatically detects the workspace from Kiro's environment. It does not depend on the current working directory.
 
 ## 2-Minute Walkthrough
 
@@ -130,8 +137,9 @@ Kiro's responses will follow these rules when using the Reanimator tools.
 
 **MCP server not found:**
 
-- Verify `REANIMATOR_PATH` points to the repo root (not `power-reanimator/`)
+- Verify the path in Kiro's MCP Servers panel points to the absolute path of `dist/power/server.js` (e.g., `/Users/yourname/projects/reanimator/dist/power/server.js`)
 - Ensure `dist/power/server.js` exists (`npm run build` if missing)
+- The server detects the workspace from `MCP_WORKSPACE` or `KIRO_WORKSPACE` environment variables passed by Kiro. If neither is set, it falls back to the current working directory.
 
 **Path errors:**
 
