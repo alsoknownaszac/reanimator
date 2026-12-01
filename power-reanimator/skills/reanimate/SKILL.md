@@ -18,6 +18,8 @@ Use this skill when the user mentions:
 - Verifying spreadsheet calculations
 - Keywords: spreadsheet, excel, xlsx, xls, reanimate, formulas to code
 
+**Important:** When using Reanimator's tools, show the tool's results to the user in full, using the wording rules; do not summarize them away or replace them with a build Report.
+
 ## Workflow
 
 ### Step 1: Analyze the spreadsheet

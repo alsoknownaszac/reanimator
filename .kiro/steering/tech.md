@@ -36,9 +36,11 @@ inclusion: always
 npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:flow && npm run test:property && npm run openapi:check && npm run build
 ```
 
-## Reporting rule (every prompt, no exceptions)
+## Reporting rule (applies to build/development tasks only)
 
-At the end of every task or prompt, finish with a report titled "## Report" containing:
+**When:** This applies ONLY to prompts that ask you to implement, fix, test, commit or audit code, or to build/development tasks. When the user is USING Reanimator's tools (reanimate_analyze / reanimate_prove / reanimate_generate) or asking questions, answer normally and show the tool results in full; never replace tool results with a build Report.
+
+At the end of every build/development task or prompt, finish with a report titled "## Report" containing:
 
 1. **Summary** — 3 to 5 lines: what was asked, what was done, what the outcome is.
 
@@ -50,7 +52,7 @@ At the end of every task or prompt, finish with a report titled "## Report" cont
 
 5. **Credits used** for this prompt, if shown.
 
-Never omit the report, even for a one-line change.
+Never omit the report from a build task, even for a one-line change.
 
 ## Session rules (learned from earlier steps; apply to every task)
 
