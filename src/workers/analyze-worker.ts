@@ -19,30 +19,57 @@ export interface AnalyzeWorkerInput {
 }
 
 export interface AnalyzeWorkerOutput {
-  workbook: Workbook;
-  analysis: Analysis;
+  ok: true;
+  result: {
+    workbook: Workbook;
+    analysis: Analysis;
+  };
+}
+
+export interface AnalyzeWorkerError {
+  ok: false;
+  code: string;
+  message: string;
+  details?: unknown;
 }
 
 export default async function analyzeWorker(
   input: AnalyzeWorkerInput,
-): Promise<AnalyzeWorkerOutput> {
+): Promise<AnalyzeWorkerOutput | AnalyzeWorkerError> {
   const { fileBytes, limits } = input;
 
-  // Parse
-  const workbook = parseWorkbook(Buffer.from(fileBytes));
+  try {
+    // Parse
+    const workbook = parseWorkbook(Buffer.from(fileBytes));
 
-  // Check limits
-  const violation = checkWorkbookLimits(workbook, limits);
-  if (violation) {
-    const error = new Error(violation.message) as Error & { code: string; details: unknown };
-    error.code = 'WORKBOOK_TOO_COMPLEX';
-    error.details = { limit: violation.limit, value: violation.value, max: violation.max };
-    throw error;
+    // Check limits
+    const violation = checkWorkbookLimits(workbook, limits);
+    if (violation) {
+      return {
+        ok: false,
+        code: 'WORKBOOK_TOO_COMPLEX',
+        message: violation.message,
+        details: { limit: violation.limit, value: violation.value, max: violation.max },
+      };
+    }
+
+    // Analyze
+    const graph = buildGraph(workbook);
+    const analysis = analyze(workbook);
+
+    return { ok: true, result: { workbook, analysis } };
+  } catch (err) {
+    if (err instanceof Error) {
+      // Map known domain errors
+      if (err.message.includes('no formula cells')) {
+        return { ok: false, code: 'NO_FORMULAS', message: err.message };
+      }
+      if (err.message.includes('UNSUPPORTED_FILE_TYPE')) {
+        return { ok: false, code: 'UNSUPPORTED_FILE_TYPE', message: err.message };
+      }
+      // Generic parse error
+      return { ok: false, code: 'WORKBOOK_UNREADABLE', message: 'Failed to parse workbook' };
+    }
+    return { ok: false, code: 'INTERNAL', message: 'An internal error occurred' };
   }
-
-  // Analyze
-  const graph = buildGraph(workbook);
-  const analysis = analyze(workbook);
-
-  return { workbook, analysis };
 }

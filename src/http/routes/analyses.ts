@@ -158,7 +158,7 @@ export async function analysesRoutes(
             maxFormulaCells: opts.env.MAX_FORMULA_CELLS,
             maxSheets: opts.env.MAX_SHEETS,
           },
-        })) as AnalyzeWorkerOutput;
+        })) as { workbook: unknown; analysis: unknown };
 
         workbook = workerResult.workbook;
         analysisData = workerResult.analysis;
@@ -171,6 +171,7 @@ export async function analysesRoutes(
               code: string;
               statusCode: number;
               retryAfter?: number;
+              details?: unknown;
             };
             if (workerError.code === 'BUSY') {
               throw err; // Let the error handler deal with it
@@ -181,14 +182,15 @@ export async function analysesRoutes(
             if (workerError.code === 'WORKBOOK_TOO_COMPLEX') {
               throw err; // Let the error handler deal with it
             }
-          }
-
-          // Check error messages for domain errors (custom properties don't cross worker boundary)
-          if (err.message.includes('no formula cells')) {
-            throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
-          }
-          if (err.message.includes('UNSUPPORTED_FILE_TYPE')) {
-            throw new AppError('UNSUPPORTED_FILE_TYPE', 'File type not supported', 415);
+            if (workerError.code === 'NO_FORMULAS') {
+              throw new AppError('NO_FORMULAS', 'This workbook has no formulas to convert.', 422);
+            }
+            if (workerError.code === 'UNSUPPORTED_FILE_TYPE') {
+              throw new AppError('UNSUPPORTED_FILE_TYPE', 'File type not supported', 415);
+            }
+            if (workerError.code === 'WORKBOOK_UNREADABLE') {
+              throw new AppError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);
+            }
           }
         }
         throw new AppError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);

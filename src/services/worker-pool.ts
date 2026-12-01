@@ -70,10 +70,31 @@ export class WorkerPoolService {
     }
 
     try {
-      const result = await this.analyzePool.run(input, {
+      const result = (await this.analyzePool.run(input, {
         signal: AbortSignal.timeout(this.config.analyzeTimeout),
-      });
-      return result;
+      })) as { ok: boolean; code?: string; message?: string; details?: unknown; result?: unknown };
+
+      // Check if worker returned an error
+      if (!result.ok) {
+        const error = new Error(result.message || 'Worker error') as Error & {
+          code: string;
+          statusCode: number;
+          details?: unknown;
+        };
+        error.code = result.code || 'INTERNAL';
+        error.statusCode =
+          result.code === 'NO_FORMULAS' ||
+          result.code === 'WORKBOOK_TOO_COMPLEX' ||
+          result.code === 'WORKBOOK_UNREADABLE'
+            ? 422
+            : 500;
+        if (result.details) {
+          error.details = result.details;
+        }
+        throw error;
+      }
+
+      return result.result;
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
         const error = new Error('Analysis timed out. The workbook may be too complex.') as Error & {
