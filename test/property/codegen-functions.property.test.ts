@@ -638,12 +638,12 @@ describe('PROP-CG-XLOOKUP: XLOOKUP function', () => {
                 ? `NA()`
                 : lookupValue;
 
-          // HyperFormula may not support XLOOKUP - use VLOOKUP as fallback
+          // HyperFormula supports XLOOKUP - use it directly
           // Build combined grid
           const grid = lookupArray.map((row, i) => [...row, ...returnArray[i]]);
 
-          // Try XLOOKUP if available, otherwise use INDEX/MATCH
-          const formula = `=IFERROR(INDEX(${returnArrayRef},MATCH(${lookupStr},${lookupArrayRef},0)),NA())`;
+          // Use XLOOKUP directly
+          const formula = `=XLOOKUP(${lookupStr},${lookupArrayRef},${returnArrayRef})`;
           const expected = evaluateHF(formula, grid);
 
           const actual = toPlain(
