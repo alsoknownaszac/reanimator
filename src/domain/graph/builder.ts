@@ -147,34 +147,48 @@ function detectCycles(cells: Map<string, GraphCell>, edges: Edge[]): Set<string>
   }
 
   const visited = new Set<string>();
-  const recStack = new Set<string>();
   const cycles = new Set<string>();
 
-  function dfs(node: string): boolean {
-    visited.add(node);
-    recStack.add(node);
+  // Iterative DFS with explicit stack
+  for (const startNode of cells.keys()) {
+    if (visited.has(startNode)) continue;
 
-    const neighbors = adj.get(node) || [];
-    for (const neighbor of neighbors) {
-      if (!visited.has(neighbor)) {
-        if (dfs(neighbor)) {
-          cycles.add(node);
-          return true;
-        }
-      } else if (recStack.has(neighbor)) {
-        cycles.add(node);
-        cycles.add(neighbor);
-        return true;
+    // Stack: [node, neighbors, neighborIndex, inPath]
+    type StackFrame = { node: string; neighbors: string[]; index: number; inPath: Set<string> };
+    const stack: StackFrame[] = [
+      { node: startNode, neighbors: adj.get(startNode) || [], index: 0, inPath: new Set([startNode]) },
+    ];
+
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!;
+
+      if (frame.index === 0) {
+        visited.add(frame.node);
       }
-    }
 
-    recStack.delete(node);
-    return false;
-  }
+      if (frame.index >= frame.neighbors.length) {
+        // Done with this node
+        stack.pop();
+        continue;
+      }
 
-  for (const addr of cells.keys()) {
-    if (!visited.has(addr)) {
-      dfs(addr);
+      const neighbor = frame.neighbors[frame.index]!;
+      frame.index++;
+
+      if (frame.inPath.has(neighbor)) {
+        // Back edge - cycle detected
+        cycles.add(frame.node);
+        cycles.add(neighbor);
+        // Mark all nodes in the cycle
+        for (const n of frame.inPath) {
+          cycles.add(n);
+        }
+      } else if (!visited.has(neighbor)) {
+        // Forward edge - explore neighbor
+        const newPath = new Set(frame.inPath);
+        newPath.add(neighbor);
+        stack.push({ node: neighbor, neighbors: adj.get(neighbor) || [], index: 0, inPath: newPath });
+      }
     }
   }
 
