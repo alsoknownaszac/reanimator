@@ -36,4 +36,4 @@
 
 ---
 
-_No file names, cell contents, or people's names are included per privacy requirements._
+*No file names, cell contents, or people's names are included per privacy requirements.*

@@ -44,6 +44,7 @@ interface CorpusResult {
   file: string;
   success: boolean;
   failureReason?: string;
+  failureMessage?: string; // Full error message
   formulaCells?: number;
   supported?: number;
   unsupported?: number;
@@ -60,9 +61,9 @@ function processFile(path: string): CorpusResult {
     const bytes = readFileSync(path);
     const workbook = parseWorkbook(bytes);
 
-    // Check if has formulas
+    // Skip files with no formulas (not a failure, just nothing to prove)
     if (workbook.formulaCellCount === 0) {
-      return { file, success: false, failureReason: 'NO_FORMULAS' };
+      return { file, success: false, failureReason: 'NO_FORMULAS', failureMessage: 'Workbook contains no formula cells' };
     }
 
     const graph = buildGraph(workbook);
@@ -97,15 +98,15 @@ function processFile(path: string): CorpusResult {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes('Zip file is corrupted') || message.includes('End of data reached')) {
-      return { file, success: false, failureReason: 'UNREADABLE' };
+      return { file, success: false, failureReason: 'UNREADABLE', failureMessage: message };
     }
     if (message.includes('Unsupported feature') || message.includes('timed out')) {
-      return { file, success: false, failureReason: 'TIMEOUT' };
+      return { file, success: false, failureReason: 'TIMEOUT', failureMessage: message };
     }
     if (message.includes('Transform failed') || message.includes('tsc')) {
-      return { file, success: false, failureReason: 'TSC_ERROR' };
+      return { file, success: false, failureReason: 'TSC_ERROR', failureMessage: message };
     }
-    return { file, success: false, failureReason: 'CODEGEN_ERROR' };
+    return { file, success: false, failureReason: 'CODEGEN_ERROR', failureMessage: message };
   }
 }
 
@@ -160,6 +161,40 @@ if (failed.length > 0) {
   for (const [reason, count] of Object.entries(failureReasons)) {
     console.log(`  ${reason}: ${count}`);
   }
+}
+
+// Group failures by normalized message
+function normalizeMessage(msg: string): string {
+  // Strip cell addresses (A1, B23, etc.) and numbers
+  return msg
+    .replace(/\b[A-Z]+\d+\b/g, '<CELL>')
+    .replace(/\b\d+\b/g, '<NUM>')
+    .replace(/line <NUM>:\d+/g, 'line <NUM>:<NUM>')
+    .replace(/column <NUM>:\d+/g, 'column <NUM>:<NUM>');
+}
+
+const failuresByNormalizedMessage: Map<string, { count: number; examples: string[] }> = new Map();
+for (const f of failed) {
+  if (!f.failureMessage) continue;
+  const normalized = normalizeMessage(f.failureMessage);
+  const entry = failuresByNormalizedMessage.get(normalized) || { count: 0, examples: [] };
+  entry.count++;
+  if (entry.examples.length < 1) {
+    entry.examples.push(f.failureMessage);
+  }
+  failuresByNormalizedMessage.set(normalized, entry);
+}
+
+console.log('\n=== Failures by Cause (Normalized) ===\n');
+const sortedFailures = Array.from(failuresByNormalizedMessage.entries())
+  .sort(([, a], [, b]) => b.count - a.count)
+  .slice(0, 10); // Top 10
+
+console.log('| Cause | File Count | Example Message |');
+console.log('|-------|------------|-----------------|');
+for (const [normalized, { count, examples }] of sortedFailures) {
+  const exampleShort = examples[0]!.substring(0, 80).replace(/\n/g, ' ');
+  console.log(`| ${normalized.substring(0, 50)} | ${count} | ${exampleShort}... |`);
 }
 
 // Aggregate statistics
