@@ -55,9 +55,7 @@
     },
     "/v1/analyses": {
       "post": {
-        "tags": [
-          "analyses"
-        ],
+        "tags": ["analyses"],
         "description": "Upload and analyze a spreadsheet",
         "responses": {
           "201": {
@@ -168,9 +166,7 @@
     },
     "/v1/analyses/{id}": {
       "get": {
-        "tags": [
-          "analyses"
-        ],
+        "tags": ["analyses"],
         "description": "Get analysis by ID",
         "parameters": [
           {
@@ -227,9 +223,7 @@
     },
     "/v1/analyses/{id}/reanimate": {
       "post": {
-        "tags": [
-          "analyses"
-        ],
+        "tags": ["analyses"],
         "description": "Generate code and run proof",
         "requestBody": {
           "required": true,
@@ -386,9 +380,7 @@
     },
     "/v1/analyses/{id}/download": {
       "get": {
-        "tags": [
-          "analyses"
-        ],
+        "tags": ["analyses"],
         "description": "Download generated package",
         "parameters": [
           {
@@ -417,9 +409,7 @@
     },
     "/v1/analyses/{id}/compute": {
       "post": {
-        "tags": [
-          "analyses"
-        ],
+        "tags": ["analyses"],
         "description": "Try it live - compute outputs from inputs",
         "requestBody": {
           "required": true,
@@ -432,9 +422,7 @@
                     "type": "object"
                   }
                 },
-                "required": [
-                  "inputs"
-                ]
+                "required": ["inputs"]
               }
             }
           }

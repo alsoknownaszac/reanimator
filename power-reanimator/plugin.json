@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reanimator",
+  "version": "1.0.0",
+  "description": "Turn your spreadsheet into owned, documented API code, with proof it matches Excel",
+  "author": {
+    "name": "Reanimator Team"
+  },
+  "keywords": [
+    "spreadsheet",
+    "excel",
+    "xlsx",
+    "xls",
+    "reanimate",
+    "formulas",
+    "code generation",
+    "typescript",
+    "proof",
+    "verification"
+  ],
+  "homepage": "https://github.com/alsoknownaszac/reanimator",
+  "repository": "https://github.com/alsoknownaszac/reanimator",
+  "license": "GPL-3.0"
+}

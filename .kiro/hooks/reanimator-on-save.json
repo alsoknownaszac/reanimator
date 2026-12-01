@@ -1,0 +1,9 @@
+{
+  "version": "1.0",
+  "trigger": "file-save",
+  "filePattern": "**/*.{xlsx,xls}",
+  "action": {
+    "type": "prompt",
+    "prompt": "The spreadsheet {{file}} was saved. If this file is tracked for Reanimator proof monitoring, re-run reanimate_prove on it and report whether the reproduced count changed. If not tracked, do nothing."
+  }
+}

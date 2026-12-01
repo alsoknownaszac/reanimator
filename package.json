@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "bin": {
+    "reanimator-mcp": "dist/power/server.js"
+  },
   "directories": {
     "doc": "docs"
   },
@@ -55,6 +58,7 @@
     "@fastify/swagger": "^9.9.5",
     "@fastify/swagger-ui": "^6.1.5",
     "@fastify/type-provider-zod": "^1.0.3",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "esbuild": "^0.28.2",
     "fast-check": "^4.10.2",
     "fastify": "^5.12.8",

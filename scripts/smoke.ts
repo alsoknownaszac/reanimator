@@ -147,10 +147,7 @@ async function runTests() {
         }
       } else {
         const error = await res.json();
-        fail(
-          'Compute with {}',
-          `HTTP ${res.status}: ${error.error?.message || 'Unknown error'}`,
-        );
+        fail('Compute with {}', `HTTP ${res.status}: ${error.error?.message || 'Unknown error'}`);
       }
     } catch (err) {
       fail('Compute with {}', err instanceof Error ? err.message : String(err));
