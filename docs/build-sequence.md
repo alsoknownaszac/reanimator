@@ -23,7 +23,7 @@ Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner 
 | 07  | Complete API + OpenAPI + deploy (merged with 06)                 | 2       | ✓ done; deployed; live smoke PASS | 2.0    |
 | 08  | Kiro Power: 2 tools (analyze, prove), MCP server + steering      | 2       | ✓                                 | 2.0    |
 | 09  | Frontend: upload / inputs-outputs / results / download           | 3       | ✓ done; deployed; live smoke PASS | 2.5    |
-| 10  | README, demo fixtures, final deploy                              | 1       | ☐                                 |        |
+| 10  | README, demo fixtures, final deploy                              | 1       | ✓ done; deployed; live smoke PASS | 2.0    |
 | —   | Submission materials                                             | (owner) | ☐                                 |        |
 |     | **Total**                                                        | **27**  |                                   |        |
 
