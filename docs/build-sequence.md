@@ -20,7 +20,7 @@ Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner 
 | 04  | Code generator + runtime helpers (design reviewed first)         | 6       | ✓ (partly quarantined) | 6.1    |
 | 05  | Proof engine (cached + scenario) (design reviewed first)         | 5       | ✓                      | 5.2    |
 | 06  | HARDCODED_CONSTANT detector + reports + zip                      | 2       | ✓                      | 3.5    |
-| 07  | Complete API + OpenAPI + deploy (merged with 06)                 | 2       | ☐                      |        |
+| 07  | Complete API + OpenAPI + deploy (merged with 06)                 | 2       | ✓ done; deployed; live smoke PASS | 2.0    |
 | 08  | Kiro Power: 2 tools (analyze, prove), MCP server + steering      | 2       | ☐                      |        |
 | 09  | Frontend: upload / inputs-outputs / results / download           | 3       | ☐                      |        |
 | 10  | README, demo fixtures, final deploy                              | 1       | ☐                      |        |
