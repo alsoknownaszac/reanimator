@@ -1,9 +1,14 @@
 /**
  * Load test script for Reanimator
- * Usage: npm run load -- <baseUrl> --users N
+ * Usage: npm run load -- <baseUrl> --users N --file <path> --scenarios N
+ *
+ * Options:
+ *   --users N       Number of concurrent virtual users (default: 1)
+ *   --file <path>   Path to workbook file (default: demo/GOLD-01-pricing.xlsx)
+ *   --scenarios N   Number of scenarios per reanimate (default: 20)
  *
  * Each virtual user:
- * 1. Generates a unique GOLD-01 variant (different input values)
+ * 1. Generates a unique variant (different input values)
  * 2. Uploads and analyzes it
  * 3. Reanimates it
  * 4. Calls compute 3 times
@@ -25,6 +30,8 @@ interface Stats {
 interface LoadTestConfig {
   baseUrl: string;
   numUsers: number;
+  filePath: string;
+  scenarios: number;
 }
 
 function parseArgs(): LoadTestConfig {
@@ -32,37 +39,50 @@ function parseArgs(): LoadTestConfig {
   const baseUrl = args[0] || 'http://localhost:3000';
   const usersIndex = args.indexOf('--users');
   const numUsers = usersIndex >= 0 ? parseInt(args[usersIndex + 1] ?? '1') : 1;
+  const fileIndex = args.indexOf('--file');
+  const filePath =
+    fileIndex >= 0
+      ? (args[fileIndex + 1] ?? 'demo/GOLD-01-pricing.xlsx')
+      : 'demo/GOLD-01-pricing.xlsx';
+  const scenariosIndex = args.indexOf('--scenarios');
+  const scenarios = scenariosIndex >= 0 ? parseInt(args[scenariosIndex + 1] ?? '20') : 20;
 
-  return { baseUrl, numUsers };
+  return { baseUrl, numUsers, filePath, scenarios };
 }
 
-function generateUniqueGold01(userId: number): Buffer {
-  // Read GOLD-01, modify input cells to make it unique
-  const originalFile = readFileSync('demo/GOLD-01-pricing.xlsx');
+function generateUniqueVariant(filePath: string, userId: number): Buffer {
+  // Read file and modify first numeric input cell to make it unique
+  const originalFile = readFileSync(filePath);
   const wb = XLSX.read(originalFile);
 
-  const priceList = wb.Sheets['PriceList'];
-  if (!priceList) throw new Error('PriceList sheet not found');
+  // Find first sheet with cells and modify a numeric value if possible
+  for (const sheetName of wb.SheetNames) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
 
-  // Modify prices to make it unique
-  const basePrices = [100, 200, 300];
-  for (let i = 0; i < 3; i++) {
-    const row = 2 + i;
-    const cellRef = `B${row}`;
-    if (priceList[cellRef]) {
-      priceList[cellRef].v = basePrices[i]! + userId * 10 + i;
+    // Find first cell with a numeric value (not a formula)
+    for (const addr of Object.keys(ws)) {
+      if (addr[0] === '!') continue;
+      const cell = ws[addr];
+      if (cell && cell.t === 'n' && !cell.f && cell.v !== undefined) {
+        // Modify this cell to make the workbook unique
+        cell.v = (cell.v as number) + userId * 0.001;
+        return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+      }
     }
   }
 
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  // If no numeric cell found, return original
+  return originalFile;
 }
 
 async function uploadAnalyze(
   baseUrl: string,
   fileBytes: Buffer,
-): Promise<{ id: string; latency: number; status: number; inputs: any[] }> {
+  fileName: string,
+): Promise<{ id: string; latency: number; status: number; inputs: any[]; formulaCells?: number }> {
   const start = Date.now();
-  const { id, status, body } = await uploadWorkbook(baseUrl, fileBytes, 'gold-variant.xlsx');
+  const { id, status, body } = await uploadWorkbook(baseUrl, fileBytes, fileName);
   const latency = Date.now() - start;
 
   if (status !== 201) {
@@ -73,18 +93,19 @@ async function uploadAnalyze(
     throw error;
   }
 
-  return { id, latency, status, inputs: body.inputs || [] };
+  return { id, latency, status, inputs: body.inputs || [], formulaCells: body.formulaCells };
 }
 
 async function reanimate(
   baseUrl: string,
   id: string,
+  scenarios: number,
 ): Promise<{ latency: number; status: number }> {
   const start = Date.now();
   const response = await fetch(`${baseUrl}/v1/analyses/${id}/reanimate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scenarios: 20 }),
+    body: JSON.stringify({ scenarios }),
   });
   const latency = Date.now() - start;
 
@@ -169,25 +190,35 @@ async function runUser(
   config: LoadTestConfig,
   userId: number,
   stats: { upload: Stats; reanimate: Stats; compute: Stats },
+  fileInfo: { name: string; bytes: number; formulaCells: number | null },
   isFirstUser: boolean = false,
 ): Promise<void> {
   try {
     // Generate unique variant
-    const fileBytes = generateUniqueGold01(userId);
+    const fileBytes = generateUniqueVariant(config.filePath, userId);
 
     // Upload + analyze
     stats.upload.count++;
     const uploadStart = Date.now();
     try {
-      const { id, latency, inputs } = await uploadAnalyze(config.baseUrl, fileBytes);
+      const { id, latency, inputs, formulaCells } = await uploadAnalyze(
+        config.baseUrl,
+        fileBytes,
+        fileInfo.name,
+      );
       stats.upload.success++;
       stats.upload.latencies.push(latency);
+
+      // Store formula cell count from first successful upload
+      if (isFirstUser && formulaCells !== undefined && fileInfo.formulaCells === null) {
+        fileInfo.formulaCells = formulaCells;
+      }
 
       // Reanimate
       stats.reanimate.count++;
       const reanimateStart = Date.now();
       try {
-        const { latency: reanimateLatency } = await reanimate(config.baseUrl, id);
+        const { latency: reanimateLatency } = await reanimate(config.baseUrl, id, config.scenarios);
         stats.reanimate.success++;
         stats.reanimate.latencies.push(reanimateLatency);
 
@@ -255,9 +286,26 @@ async function runUser(
 async function main() {
   const config = parseArgs();
 
+  // Validate file exists
+  const fs = await import('fs');
+  if (!fs.existsSync(config.filePath)) {
+    console.error(`Error: File not found: ${config.filePath}`);
+    process.exit(1);
+  }
+
+  const fileBytes = fs.readFileSync(config.filePath);
+  const fileName = config.filePath.split('/').pop() || 'workbook.xlsx';
+  const fileInfo = {
+    name: fileName,
+    bytes: fileBytes.length,
+    formulaCells: null as number | null,
+  };
+
   console.log(`\n=== Reanimator Load Test ===`);
   console.log(`Base URL: ${config.baseUrl}`);
+  console.log(`File: ${fileName} (${(fileInfo.bytes / 1024).toFixed(1)} KB)`);
   console.log(`Virtual users: ${config.numUsers}`);
+  console.log(`Scenarios per reanimate: ${config.scenarios}`);
   console.log(`Starting...\n`);
 
   const stats = {
@@ -281,7 +329,7 @@ async function main() {
 
   // Run all users concurrently
   const userPromises = Array.from({ length: config.numUsers }, (_, i) =>
-    runUser(config, i, stats, i === 0),
+    runUser(config, i, stats, fileInfo, i === 0),
   );
   await Promise.all(userPromises);
 
@@ -296,6 +344,13 @@ async function main() {
   console.log(
     `\n=== Results (${config.numUsers} users, ${(wallTime / 1000).toFixed(1)}s wall time) ===\n`,
   );
+
+  console.log(`File: ${fileName}`);
+  console.log(`Size: ${(fileInfo.bytes / 1024).toFixed(1)} KB`);
+  if (fileInfo.formulaCells !== null) {
+    console.log(`Formula cells: ${fileInfo.formulaCells}`);
+  }
+  console.log();
 
   formatStats('Upload + Analyze', stats.upload).forEach((line) => console.log(line));
   console.log();
