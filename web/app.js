@@ -191,7 +191,9 @@ function showAnalysis(analysis) {
   inputsTableBody.innerHTML = '';
   for (const input of analysis.inputs) {
     const row = inputsTableBody.insertRow();
-    row.insertCell().innerHTML = `<code>${input.cell}</code>`;
+    const cellCode = document.createElement('code');
+    cellCode.textContent = input.cell;
+    row.insertCell().appendChild(cellCode);
     row.insertCell().textContent = input.label || '-';
     row.insertCell().textContent = input.value !== undefined ? String(input.value) : '-';
   }
@@ -201,7 +203,11 @@ function showAnalysis(analysis) {
   outputsList.innerHTML = '';
   for (const output of analysis.outputs) {
     const li = document.createElement('li');
-    li.innerHTML = `<code>${output.cell}</code>: ${output.formula}`;
+    const cellCode = document.createElement('code');
+    cellCode.textContent = output.cell;
+    li.appendChild(cellCode);
+    li.appendChild(document.createTextNode(': '));
+    li.appendChild(document.createTextNode(output.formula));
     li.style.padding = '0.5rem 0';
     li.style.borderBottom = `1px solid var(--border)`;
     outputsList.appendChild(li);
@@ -275,7 +281,12 @@ function showResults(result) {
     for (const finding of result.health.findings) {
       const div = document.createElement('div');
       div.className = 'finding';
-      div.innerHTML = `<span class="finding-cell">${finding.cell}</span> (${finding.rule}): ${finding.message}`;
+      const cellSpan = document.createElement('span');
+      cellSpan.className = 'finding-cell';
+      cellSpan.textContent = finding.cell;
+      div.appendChild(cellSpan);
+      div.appendChild(document.createTextNode(` (${finding.rule}): `));
+      div.appendChild(document.createTextNode(finding.message));
       container.appendChild(div);
     }
   } else {
@@ -289,7 +300,9 @@ function showResults(result) {
     tbody.innerHTML = '';
     for (const item of result.notReproduced) {
       const row = tbody.insertRow();
-      row.insertCell().innerHTML = `<code>${item.cell}</code>`;
+      const cellCode = document.createElement('code');
+      cellCode.textContent = item.cell;
+      row.insertCell().appendChild(cellCode);
       row.insertCell().textContent = item.reason;
     }
   } else {

@@ -160,7 +160,9 @@
             "description": "Default Response"
           }
         },
-        "tags": ["analyses"]
+        "tags": [
+          "analyses"
+        ]
       }
     },
     "/v1/analyses/{id}": {
@@ -217,7 +219,9 @@
             "description": "Default Response"
           }
         },
-        "tags": ["analyses"]
+        "tags": [
+          "analyses"
+        ]
       }
     },
     "/v1/analyses/{id}/compute": {
@@ -242,7 +246,9 @@
                     "type": "object"
                   }
                 },
-                "required": ["inputs"],
+                "required": [
+                  "inputs"
+                ],
                 "type": "object"
               }
             }
@@ -267,7 +273,9 @@
             "description": "Default Response"
           }
         },
-        "tags": ["analyses"]
+        "tags": [
+          "analyses"
+        ]
       }
     },
     "/v1/analyses/{id}/download": {
@@ -296,7 +304,9 @@
             "description": "Default Response"
           }
         },
-        "tags": ["analyses"]
+        "tags": [
+          "analyses"
+        ]
       }
     },
     "/v1/analyses/{id}/reanimate": {
@@ -453,7 +463,9 @@
             "description": "Default Response"
           }
         },
-        "tags": ["analyses"]
+        "tags": [
+          "analyses"
+        ]
       }
     }
   },
