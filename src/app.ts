@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import { type Env } from './config/env.js';
 import { errorHandler } from './http/plugins/error-handler.js';
 import { requestId } from './http/plugins/request-id.js';
+import { validateRequestBody } from './http/middleware/validate-request-body.js';
 import { healthRoutes } from './http/routes/health.js';
 import { analysesRoutes } from './http/routes/analyses.js';
 import { reanimateRoutes } from './http/routes/reanimate.js';
@@ -48,7 +49,7 @@ export async function configureApp(env: Env) {
       : {
           level: env.LOG_LEVEL,
         },
-    bodyLimit: 11 * 1024 * 1024, // just above 10 MB to allow multipart overhead
+    bodyLimit: 11 * 1024 * 1024, // just above 10 MB to allow multipart overhead (files)
     genReqId: () => crypto.randomUUID(),
     trustProxy: env.TRUST_PROXY_HOPS > 0,
   });
@@ -113,6 +114,9 @@ export async function configureApp(env: Env) {
 
   // Error handling
   fastify.setErrorHandler(errorHandler);
+
+  // Global request body validation (prototype pollution defense)
+  fastify.addHook('preHandler', validateRequestBody);
 
   // Routes
   fastify.register(healthRoutes);

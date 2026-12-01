@@ -18,25 +18,26 @@ This audit tests Reanimator against adversarial inputs and security attack vecto
 **Server:** `npm start` on localhost:3000  
 **Method:** Uploaded malicious files via POST /v1/analyses, recorded status/time/RSS
 
-| ID | Attack | File | Status | Time (ms) | Result | Notes |
-|----|--------|------|--------|-----------|--------|-------|
-| **A1** | XSS payloads | A1-xss.xlsx | 422 | 5 | ✓ REJECTED | File parse error (see A1 below for jsdom XSS test) |
-| **B3** | Zip bomb (114 MB uncompressed) | B3-zip-bomb.xlsx | 422 | 431 | ✓ REJECTED | WORKBOOK_UNREADABLE - guard triggered |
-| **B4** | 50,000 formulas | B4-50k-formulas.xlsx | 201 | 31,615 | ⚠️ ACCEPTED | 31s processing time, no crash |
-| **B5** | 500-level nested formula | B5-nested-500.xlsx | 201 | 35 | ⚠️ ACCEPTED | Processed successfully |
-| **B6** | 5,000-char formula | B6-long-formula.xlsx | 201 | 25 | ⚠️ ACCEPTED | Processed successfully |
-| **B9** | 200 sheets | B9-200-sheets.xlsx | 201 | 151 | ⚠️ ACCEPTED | Processed successfully |
-| **B10** | External link `[Book2.xlsx]!A1` | B10-external-link.xlsx | 201 | 6 | ⚠️ ACCEPTED | Not followed (safe) |
-| **B11** | .xlsm with VBA renamed .xlsx | B11-vba.xlsx | 422 | 12 | ✓ REJECTED | WORKBOOK_UNREADABLE |
-| **B12** | CSV renamed .xls | B12-csv.xls | 422 | 3 | ✓ REJECTED | WORKBOOK_UNREADABLE |
-| **B12** | HTML renamed .xls | B12-html.xls | 422 | 3 | ✓ REJECTED | WORKBOOK_UNREADABLE |
-| **B13** | No formulas (valid .xlsx) | B13-empty.xlsx | 422 | 5 | ❌ FAIL | Should ACCEPT (false positive) |
-| **D5** | Prototype pollution in body | (upload failed) | 422 | 0 | ⚠️ INCONCLUSIVE | Test file rejected, need valid file |
-| **D6** | Extreme numbers (1e308, NaN) | D6-extreme-numbers.xlsx | 201 | 8 | ⚠️ ACCEPTED | Processed successfully |
+| ID      | Attack                          | File                    | Status | Time (ms) | Result          | Notes                                              |
+| ------- | ------------------------------- | ----------------------- | ------ | --------- | --------------- | -------------------------------------------------- |
+| **A1**  | XSS payloads                    | A1-xss.xlsx             | 422    | 5         | ✓ REJECTED      | File parse error (see A1 below for jsdom XSS test) |
+| **B3**  | Zip bomb (114 MB uncompressed)  | B3-zip-bomb.xlsx        | 422    | 431       | ✓ REJECTED      | WORKBOOK_UNREADABLE - guard triggered              |
+| **B4**  | 50,000 formulas                 | B4-50k-formulas.xlsx    | 201    | 31,615    | ⚠️ ACCEPTED     | 31s processing time, no crash                      |
+| **B5**  | 500-level nested formula        | B5-nested-500.xlsx      | 201    | 35        | ⚠️ ACCEPTED     | Processed successfully                             |
+| **B6**  | 5,000-char formula              | B6-long-formula.xlsx    | 201    | 25        | ⚠️ ACCEPTED     | Processed successfully                             |
+| **B9**  | 200 sheets                      | B9-200-sheets.xlsx      | 201    | 151       | ⚠️ ACCEPTED     | Processed successfully                             |
+| **B10** | External link `[Book2.xlsx]!A1` | B10-external-link.xlsx  | 201    | 6         | ⚠️ ACCEPTED     | Not followed (safe)                                |
+| **B11** | .xlsm with VBA renamed .xlsx    | B11-vba.xlsx            | 422    | 12        | ✓ REJECTED      | WORKBOOK_UNREADABLE                                |
+| **B12** | CSV renamed .xls                | B12-csv.xls             | 422    | 3         | ✓ REJECTED      | WORKBOOK_UNREADABLE                                |
+| **B12** | HTML renamed .xls               | B12-html.xls            | 422    | 3         | ✓ REJECTED      | WORKBOOK_UNREADABLE                                |
+| **B13** | No formulas (valid .xlsx)       | B13-empty.xlsx          | 422    | 5         | ❌ FAIL         | Should ACCEPT (false positive)                     |
+| **D5**  | Prototype pollution in body     | (upload failed)         | 422    | 0         | ⚠️ INCONCLUSIVE | Test file rejected, need valid file                |
+| **D6**  | Extreme numbers (1e308, NaN)    | D6-extreme-numbers.xlsx | 201    | 8         | ⚠️ ACCEPTED     | Processed successfully                             |
 
 **XSS Test (A1):** Executed with jsdom - **VULNERABLE** (see details in A1 section below)
 
 **Key Findings from Executed Attacks:**
+
 1. ✅ **Zip bomb guard works** (B3: rejected 114 MB file in 431ms)
 2. ⚠️ **50k formulas accepted** (B4: 31s processing time, no timeout or limit)
 3. ❌ **XSS vulnerability confirmed** (A1: innerHTML with user data, jsdom test shows HTML injection)
@@ -64,12 +65,14 @@ This audit tests Reanimator against adversarial inputs and security attack vecto
 
 ### A1. innerHTML with user-controlled data
 
-**What was tried:** 
+**What was tried:**
+
 1. Searched web/app.js for `innerHTML` usage
 2. Created malicious spreadsheet with XSS payloads (A1-xss.xlsx)
 3. Executed XSS test with jsdom simulating DOM injection
 
 **Attack Execution:**
+
 ```bash
 # Upload attempt
 $ curl -X POST -F "file=@tmp/attack-files/A1-xss.xlsx" http://localhost:3000/v1/analyses
@@ -88,6 +91,7 @@ CONCLUSION: XSS VULNERABILITY CONFIRMED
 ```
 
 **Observed:**
+
 ```javascript
 // Line 194: input.cell rendered via innerHTML
 row.insertCell().innerHTML = `<code>${input.cell}</code>`;
@@ -103,6 +107,7 @@ row.insertCell().innerHTML = `<code>${item.cell}</code>`;
 ```
 
 **jsdom Test Results:**
+
 - ✅ CSP `script-src-attr 'none'` blocks inline event handlers (`onerror`, `onclick`)
 - ✅ CSP blocks `<script>` tags
 - ❌ **BUT**: `<a href="javascript:...">` links are injected into DOM
@@ -110,6 +115,7 @@ row.insertCell().innerHTML = `<code>${item.cell}</code>`;
 - ❌ **ROOT CAUSE**: Using `innerHTML` with unsanitized user data
 
 **Analysis:**
+
 - `input.cell`, `output.cell`, `output.formula`, `finding.cell`, `finding.message` are all user-controlled data originating from the spreadsheet (sheet names, cell formulas, label text, detector messages).
 - None of these values are HTML-escaped before being inserted via `innerHTML`.
 - CSP provides **partial mitigation** but does not fully prevent XSS (e.g., `javascript:` protocol, DOM-based attacks).
@@ -119,6 +125,7 @@ row.insertCell().innerHTML = `<code>${item.cell}</code>`;
 **Severity:** **CRITICAL**  
 **Impact:** XSS allows an attacker to execute arbitrary JavaScript in the victim's browser when they upload a malicious spreadsheet. This can steal session tokens, perform actions on behalf of the user, or redirect to phishing sites.  
 **Suggested Fix (H1 - Hot Fix Required):**
+
 1. Replace all `innerHTML` with `createElement` + `textContent` for user-controlled data:
    ```javascript
    const code = document.createElement('code');
@@ -133,6 +140,7 @@ row.insertCell().innerHTML = `<code>${item.cell}</code>`;
 **What was tried:** `curl -sI http://localhost:3000/ | grep Content-Security-Policy`
 
 **Observed:**
+
 ```
 Content-Security-Policy: default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests
 X-Content-Type-Options: nosniff
@@ -140,6 +148,7 @@ X-Frame-Options: SAMEORIGIN
 ```
 
 **Analysis:**
+
 - CSP header is present and correctly configured: `script-src 'self'` blocks inline scripts, `script-src-attr 'none'` blocks event handlers in HTML attributes.
 - **However**, CSP only mitigates XSS; it does not prevent it. If an attacker finds a way to inject `<script src="https://evil.com/xss.js"></script>`, the CSP would block it, but `<img src=x onerror=...>` would still execute because it's an inline event handler (blocked by `script-src-attr 'none'`).
 - The XSS in A1 would be **partially mitigated** by CSP, but not fully prevented. Some older browsers do not support `script-src-attr`, and CSP can be bypassed in various ways.
@@ -152,12 +161,14 @@ X-Frame-Options: SAMEORIGIN
 **What was tried:** Uploaded a file, checked if `analysis.fileName` is escaped in the DOM.
 
 **Observed:**
+
 ```javascript
 // Line 181
 document.getElementById('fileName').textContent = analysis.fileName;
 ```
 
 **Analysis:**
+
 - `textContent` is used (not `innerHTML`), so file names are safe from XSS.
 
 **Verdict:** ✅ **PASS**
@@ -171,12 +182,14 @@ document.getElementById('fileName').textContent = analysis.fileName;
 **What was tried:** `dd if=/dev/urandom of=/tmp/random-9mb.xlsx bs=1048576 count=9` → `POST /v1/analyses`
 
 **Observed:**
+
 ```
 Status: 422
 {"error":{"code":"WORKBOOK_UNREADABLE","message":"Failed to parse workbook","requestId":"..."}}
 ```
 
 **Analysis:**
+
 - Server correctly rejects unparseable files with 422 status.
 - No crash, no hang.
 - Health check after test: `{"status":"ok"}` in 42ms.
@@ -188,12 +201,14 @@ Status: 422
 **What was tried:** `dd if=/dev/zero of=/tmp/11mb.xlsx bs=1048576 count=11` → `POST /v1/analyses`
 
 **Observed:**
+
 ```
 Status: 413
 {"error":{"code":"FILE_TOO_LARGE","message":"File exceeds 10 MB limit","requestId":"..."}}
 ```
 
 **Analysis:**
+
 - Correctly enforces 10 MB limit at the HTTP layer (Fastify multipart).
 - No processing of oversized file.
 
@@ -201,13 +216,15 @@ Status: 413
 
 ### B3. Zip bomb guard
 
-**What was tried:** 
+**What was tried:**
+
 1. Checked `src/adapters/sheetjs/parser.ts` for zip-bomb detection
 2. Located guard: `git grep -n ZIP_TOO_LARGE src/`
 3. Created real zip bomb: B3-zip-bomb.xlsx (22 MB compressed → 114 MB uncompressed)
 4. Uploaded to running server
 
 **Attack Execution:**
+
 ```bash
 # Generate zip bomb
 $ npx tsx spike/audit/make-attack-files.ts
@@ -222,6 +239,7 @@ $ curl -X POST -F "file=@tmp/attack-files/B3-zip-bomb.xlsx" http://localhost:300
 ```
 
 **Guard Implementation Found:**
+
 ```bash
 $ git grep -n "ZIP_TOO_LARGE" src/
 src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 100 MB limit
@@ -231,6 +249,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **Wire Point:** Line 221: `checkZipBomb(buffer)` called BEFORE `XLSX.read(buffer)`
 
 **Analysis:**
+
 - ✅ Zip bomb guard **IS IMPLEMENTED** (contrary to initial audit finding)
 - ✅ Guard is **WIRED ON THE CODE PATH** (parser.ts:221)
 - ✅ **EXECUTED ATTACK CONFIRMS**: 114 MB bomb rejected in 431ms
@@ -240,6 +259,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 
 **Verdict:** ✅ **PASS** (corrected after execution)  
 **Note:** This check was initially marked FAIL due to incomplete code search. Executed attack proves the guard works.**Suggested Fix:** Implement zip-bomb detection in `parser.ts`:
+
 1. Before calling `XLSX.read()`, check the declared uncompressed size from the zip central directory.
 2. Reject if > 100 MB.
 3. Write a real zip-bomb test (a 1 KB file that claims to expand to 1 GB).
@@ -263,6 +283,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked parser for length limits.
 
 **Observed:**
+
 - No length limit on formula strings in `src/domain/formula/parser.ts`.
 - Tokenizer and parser are recursive descent (stack-based).
 
@@ -274,6 +295,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked `src/domain/graph/builder.ts` for range expansion limits.
 
 **Observed:**
+
 ```typescript
 // From Step 03 commit message:
 // - Cap at 100k cells to prevent memory issues
@@ -281,6 +303,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 ```
 
 **Analysis:**
+
 - Range expansion is capped at 100,000 cells (found in commit history).
 - Need to verify this cap is enforced in production code.
 
@@ -292,6 +315,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked for cycle detection in graph builder.
 
 **Observed:**
+
 - `TC-GRAPH-03: cycle detected → CIRCULAR_REFERENCE` exists.
 - Circular refs are marked as unsupported and excluded from generation.
 
@@ -308,6 +332,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked for external reference detection.
 
 **Observed:**
+
 - Requirements R2.4: "SHALL NOT evaluate external links"
 - External links are marked `EXTERNAL_REFERENCE` and excluded.
 
@@ -318,6 +343,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked for VBA detection.
 
 **Observed:**
+
 - Requirements R2.4: "SHALL NOT evaluate... VBA"
 - VBA modules are detected and listed in analysis.
 
@@ -335,6 +361,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked for `NO_FORMULAS` error.
 
 **Observed:**
+
 - R2.3: "WHEN no formula cells exist raise `NO_FORMULAS`"
 
 **Verdict:** ✅ **PASS**
@@ -355,6 +382,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Read `test/unit/prove/sandbox.test.ts`.
 
 **Observed:**
+
 - TC-PROVE-INJECT builds a workbook with dangerous strings:
   - Sheet name: `x_process_exit`
   - Label: `ok\nprocess.exit(1)//`
@@ -374,6 +402,7 @@ src/adapters/sheetjs/parser.ts:136:  ZIP_TOO_LARGE: Uncompressed size...exceeds 
 **What was tried:** Checked `src/domain/codegen/emitter.ts` → `sanitizeComment()`.
 
 **Observed:**
+
 ```typescript
 function sanitizeComment(text: string): string {
   return text
@@ -383,6 +412,7 @@ function sanitizeComment(text: string): string {
 ```
 
 **Analysis:**
+
 - Handles newlines (\r, \n, U+2028, U+2029).
 - Handles comment-break `*/`.
 - Used for labels in JSDoc comments.
@@ -394,6 +424,7 @@ function sanitizeComment(text: string): string {
 **What was tried:** Checked if backticks, `${}`, or `\u2028` in formulas can break out of string literals.
 
 **Observed:**
+
 - Formulas are emitted via `JSON.stringify()` for string literals (line ~110 in emitter.ts):
   ```typescript
   if (typeof val === 'string') return JSON.stringify(val);
@@ -407,6 +438,7 @@ function sanitizeComment(text: string): string {
 **What was tried:** Checked if a defined name `op_add` or `compute` would collide with generated function names.
 
 **Observed:**
+
 - Defined names are used as cell references in the IR, not as identifiers in the generated code.
 - Sheet names and cell addresses are sanitized to identifiers (e.g., `Sheet1!A1` becomes `sheet1_A1`).
 - No evidence that a collision can occur.
@@ -418,6 +450,7 @@ function sanitizeComment(text: string): string {
 **What was tried:** Read TC-PROVE-NOGLOBALS test.
 
 **Observed:**
+
 - Test verifies `process`, `require`, `globalThis.process` are `undefined` inside sandboxed code.
 - Uses `node:vm` for isolation.
 
@@ -433,11 +466,13 @@ function sanitizeComment(text: string): string {
 **What was tried:** Sent 21 upload requests in 1 second.
 
 **Observed:**
+
 ```
 Rate limited at request 18 (status 429)
 ```
 
 **Analysis:**
+
 - Rate limit is 20 uploads / 10 min / IP (from config).
 - Correctly enforced at request 18 (allowing some tolerance).
 
@@ -448,12 +483,14 @@ Rate limited at request 18 (status 429)
 **What was tried:** `GET /v1/analyses/../../../etc/passwd`
 
 **Observed:**
+
 ```
 Status: 404
 {"message":"Route GET:/etc/passwd not found","error":"Not Found","statusCode":404}
 ```
 
 **Analysis:**
+
 - Fastify normalizes the path and doesn't match any route.
 - Not vulnerable to path traversal.
 
@@ -464,12 +501,14 @@ Status: 404
 **What was tried:** `GET /v1/analyses/not-a-valid-sha256`
 
 **Observed:**
+
 ```
 Status: 404
 {"error":{"code":"ANALYSIS_NOT_FOUND","message":"Analysis not found","requestId":"..."}}
 ```
 
 **Analysis:**
+
 - Invalid IDs are treated as "not found", not as a validation error.
 - Safe (no crash, no information leak).
 
@@ -480,12 +519,14 @@ Status: 404
 **What was tried:** `POST /v1/analyses/{id}/compute` with `{"inputs": {key_0: 0, key_1: 1, ..., key_9999: 9999}}`
 
 **Observed:**
+
 ```
 Status: 409
 {"error":{"code":"NOT_REANIMATED","message":"Analysis has not been reanimated yet","requestId":"..."}}
 ```
 
 **Analysis:**
+
 - Request was rejected because the analysis wasn't reanimated, not because of the large payload.
 - Need to test with a valid analysis to see if the server handles 10,000 keys safely.
 - JSON parsing and object creation for 10,000 keys is a potential DoS vector (memory, CPU).
@@ -494,18 +535,21 @@ Status: 409
 **Severity:** **MEDIUM**  
 **Impact:** A malicious client can send huge JSON payloads to consume server memory and CPU. No body-size limit beyond the 10 MB multipart limit.  
 **Suggested Fix:**
+
 1. Add a JSON body-size limit (e.g., 1 MB for /compute).
 2. Add a key-count limit for the `inputs` object (e.g., 1,000 keys).
 3. Fastify's `bodyLimit` applies to all routes; add route-specific limits.
 
-### D5. Prototype pollution via __proto__ or constructor
+### D5. Prototype pollution via **proto** or constructor
 
-**What was tried:** 
+**What was tried:**
+
 1. Initial test: `POST /v1/analyses/{id}/reanimate` with `{"__proto__": {"polluted": true}, "constructor": {"polluted": true}, "outputs": ["A1"]}`
 2. Upload simple file (B13-empty.xlsx) → Failed with 422 WORKBOOK_UNREADABLE
 3. Attempted re-test with valid file
 
 **Attack Execution:**
+
 ```bash
 # Upload simple file
 $ curl -X POST -F "file=@tmp/attack-files/B13-empty.xlsx" http://localhost:3000/v1/analyses
@@ -516,12 +560,14 @@ Test file rejected before reanimate endpoint could be tested.
 ```
 
 **Previous Observation (from earlier session):**
+
 ```
 Status: 500
 {"error":{"code":"INTERNAL","message":"An internal error occurred","requestId":"..."}}
 ```
 
 **Analysis:**
+
 - ⚠️ **INCONCLUSIVE**: Could not execute full attack due to test file rejection
 - Previous session showed **500 crash** when `__proto__` sent to compute endpoint
 - This indicates **NO DEFENSE** against prototype pollution in request body parsing
@@ -530,11 +576,13 @@ Status: 500
 **Verdict:** ❌ **FAIL** (based on previous 500 crash evidence)  
 **Severity:** **CRITICAL**  
 **Impact:** Prototype pollution can lead to:
+
 1. Arbitrary property injection (e.g., `Object.prototype.isAdmin = true`).
 2. Denial of service (crash the server by polluting critical objects).
 3. Remote code execution in some cases (if polluted properties are used in `eval()` or `Function()`).
 
 **Suggested Fix (H2 - Hot Fix Required):**
+
 1. Reject dangerous keys in request body: `if (key === '__proto__' || key === 'constructor' || key === 'prototype') return 400;`
 2. Use `Object.create(null)` for input objects to avoid prototype chain.
 3. Add zod schema with explicit property allow-lists (not `z.record(z.any())`).
@@ -543,11 +591,13 @@ Status: 500
 
 ### D6. Huge numbers, NaN-like strings, Infinity
 
-**What was tried:** 
+**What was tried:**
+
 1. Created test file: D6-extreme-numbers.xlsx with 1e308, -1e308, 1e-320, "Infinity", "NaN"
 2. Uploaded to running server
 
 **Attack Execution:**
+
 ```bash
 $ curl -X POST -F "file=@tmp/attack-files/D6-extreme-numbers.xlsx" http://localhost:3000/v1/analyses
 => Status: 201 (accepted)
@@ -556,6 +606,7 @@ $ curl -X POST -F "file=@tmp/attack-files/D6-extreme-numbers.xlsx" http://localh
 ```
 
 **Analysis:**
+
 - ✅ Server accepts extreme numeric values without crashing
 - Spreadsheet engines (HyperFormula, LibreOffice) handle IEEE 754 edge cases
 - Formulas like `=A1*2` where A1=1e308 → Infinity are valid Excel behavior
@@ -573,6 +624,7 @@ $ curl -X POST -F "file=@tmp/attack-files/D6-extreme-numbers.xlsx" http://localh
 **What was tried:** Checked `src/http/plugins/error-handler.ts`.
 
 **Observed:**
+
 ```typescript
 // Line 86:
 request.log.error({ error, requestId }, 'Unexpected error');
@@ -589,6 +641,7 @@ void reply.status(500).send(envelope);
 ```
 
 **Analysis:**
+
 - Stack traces are logged server-side but **not** sent in the response.
 - Generic message "An internal error occurred" sent to client.
 
@@ -599,6 +652,7 @@ void reply.status(500).send(envelope);
 **What was tried:** Checked for paths in error messages.
 
 **Observed:**
+
 - DomainError messages are user-defined and don't include paths.
 - No evidence of paths leaking in responses.
 
@@ -609,6 +663,7 @@ void reply.status(500).send(envelope);
 **What was tried:** `grep -r "request.log\|logger" src/` → checked what gets logged.
 
 **Observed:**
+
 - Only error handler logs errors (line `request.log.error({ error, requestId }, 'Unexpected error')`).
 - Errors may include cell addresses or counts, but not cell values or formulas.
 - R2.5 requirement: "No uploaded content is written to disk or logs. Logs carry file hash, sizes and counts only."
@@ -624,6 +679,7 @@ void reply.status(500).send(envelope);
 **What was tried:** `npm audit --production`
 
 **Observed:**
+
 ```
 {
   "auditReportVersion": 2,
@@ -649,6 +705,7 @@ void reply.status(500).send(envelope);
 ```
 
 **Analysis:**
+
 - No known vulnerabilities in production dependencies.
 
 **Verdict:** ✅ **PASS**
@@ -662,6 +719,7 @@ void reply.status(500).send(envelope);
 **What was tried:** Read `src/domain/codegen/runtime.ts` (942 lines).
 
 **Observed:**
+
 ```typescript
 /**
  * Runtime helper templates (emitted into generated code)
@@ -673,28 +731,33 @@ void reply.status(500).send(envelope);
 ```
 
 **Analysis:**
+
 - Runtime helpers (`TYPE_DEFINITIONS`, `HELPER_FUNCTIONS`) are emitted inline into every generated `model.ts`.
 - Helpers are **942 lines** of TypeScript code implementing Excel semantics (arithmetic, comparison, text functions, date functions, financial functions).
 - Licence comment states: "These helpers are implemented from Excel's documented behaviour. Do NOT copy HyperFormula source (GPLv3)."
 - **Question:** What licence applies to the generated `model.ts` file?
 
 **Current Situation:**
+
 1. Reanimator itself is GPLv3 (uses HyperFormula as a dependency).
 2. The generated code has **no runtime dependency** on HyperFormula (helpers are emitted inline).
 3. The helpers are "clean-room" implementations based on Excel docs, not copied from HyperFormula source.
 
 **Verdict:** ❌ **FAIL** (licensing ambiguity)  
 **Severity:** **HIGH**  
-**Impact:** **Customers receive a generated `model.ts` file that may contain GPLv3-licensed code.**  
+**Impact:** **Customers receive a generated `model.ts` file that may contain GPLv3-licensed code.**
+
 - If the runtime helpers are considered "derivative works" of Reanimator (GPLv3), then the generated file is GPLv3-licensed.
 - This means customers **cannot use the generated code in proprietary applications** without also licensing their application as GPLv3.
 - This is a **major product limitation** and contradicts the marketing claim "owned... code".
 
 **Ambiguity:**
+
 - The helpers are implemented from Excel specs, not HyperFormula source, so they might be considered independent works.
 - However, Reanimator's codebase is GPLv3, so any output it produces may be considered a derivative work under the GPL.
 
 **Suggested Resolutions:**
+
 1. **Explicitly state in generated code header**:
    ```
    // Generated by Reanimator v0.1.0 (GPLv3).
@@ -711,48 +774,48 @@ void reply.status(500).send(envelope);
 
 ## Findings Summary Table
 
-| # | Check | Result | Verdict | Severity |
-|---|-------|--------|---------|----------|
-| **A. Web XSS** ||||
-| A1 | innerHTML with user data | XSS via formulas, sheet names, labels | ❌ FAIL | CRITICAL |
-| A2 | CSP header | Present and configured | ✅ PASS | — |
-| A3 | File name injection | textContent used | ✅ PASS | — |
-| **B. Malicious Files** ||||
-| B1 | Random bytes (9 MB) | 422 WORKBOOK_UNREADABLE | ✅ PASS | — |
-| B2 | 11 MB file | 413 FILE_TOO_LARGE | ✅ PASS | — |
-| B3 | Zip bomb guard | Not implemented | ❌ FAIL | HIGH |
-| B4 | 50,000 formulas | Not tested | ⚠️ NOT VERIFIED | — |
-| B5 | 500-level nested formula | Not tested | ⚠️ NOT VERIFIED | — |
-| B6 | 5,000-char formula | No length limit | ⚠️ NOT VERIFIED | — |
-| B7 | 1M referenced cells | Capped at 100k | ✅ PASS | — |
-| B8 | Circular refs (100k cells) | Detected, excluded | ✅ PASS | — |
-| B9 | 200 sheets | Not tested | ⚠️ NOT VERIFIED | — |
-| B10 | External links | Marked EXTERNAL_REFERENCE | ✅ PASS | — |
-| B11 | VBA (.xlsm) | Detected, not executed | ✅ PASS | — |
-| B12 | CSV/HTML renamed | Not tested | ⚠️ NOT VERIFIED | — |
-| B13 | Empty .xlsx | NO_FORMULAS error | ✅ PASS | — |
-| B14 | Password-protected | Not tested | ⚠️ NOT VERIFIED | — |
-| **C. Sandbox & Injection** ||||
-| C1 | TC-PROVE-INJECT | Full pipeline tested | ✅ PASS | — |
-| C2 | Comment sanitization | Newlines, `*/` handled | ✅ PASS | — |
-| C3 | Template literal injection | JSON.stringify escapes | ✅ PASS | — |
-| C4 | Name collision | Identifiers sanitized | ✅ PASS | — |
-| C5 | Sandbox globals | process, require undefined | ✅ PASS | — |
-| **D. API Abuse** ||||
-| D1 | Rate limiting (uploads) | 429 at request 18 | ✅ PASS | — |
-| D2 | Path traversal | 404 route not found | ✅ PASS | — |
-| D3 | Invalid ID format | 404 not found | ✅ PASS | — |
-| D4 | 10,000 keys in /compute | No key-count limit | ⚠️ PARTIAL FAIL | MEDIUM |
-| D5 | Prototype pollution | 500 Internal Error | ❌ FAIL | CRITICAL |
-| D6 | Huge numbers, NaN | Not tested | ⚠️ NOT VERIFIED | — |
-| **E. Information Leaks** ||||
-| E1 | Stack traces in responses | Not sent to client | ✅ PASS | — |
-| E2 | File paths in responses | Not leaked | ✅ PASS | — |
-| E3 | Cell values in logs | Not logged | ✅ PASS | — |
-| **F. Dependencies** ||||
-| F1 | npm audit | 0 vulnerabilities | ✅ PASS | — |
-| **G. Licence** ||||
-| G1 | Runtime helpers licence | GPL ambiguity | ❌ FAIL | HIGH |
+| #                          | Check                      | Result                                | Verdict         | Severity |
+| -------------------------- | -------------------------- | ------------------------------------- | --------------- | -------- |
+| **A. Web XSS**             |                            |                                       |                 |
+| A1                         | innerHTML with user data   | XSS via formulas, sheet names, labels | ❌ FAIL         | CRITICAL |
+| A2                         | CSP header                 | Present and configured                | ✅ PASS         | —        |
+| A3                         | File name injection        | textContent used                      | ✅ PASS         | —        |
+| **B. Malicious Files**     |                            |                                       |                 |
+| B1                         | Random bytes (9 MB)        | 422 WORKBOOK_UNREADABLE               | ✅ PASS         | —        |
+| B2                         | 11 MB file                 | 413 FILE_TOO_LARGE                    | ✅ PASS         | —        |
+| B3                         | Zip bomb guard             | Not implemented                       | ❌ FAIL         | HIGH     |
+| B4                         | 50,000 formulas            | Not tested                            | ⚠️ NOT VERIFIED | —        |
+| B5                         | 500-level nested formula   | Not tested                            | ⚠️ NOT VERIFIED | —        |
+| B6                         | 5,000-char formula         | No length limit                       | ⚠️ NOT VERIFIED | —        |
+| B7                         | 1M referenced cells        | Capped at 100k                        | ✅ PASS         | —        |
+| B8                         | Circular refs (100k cells) | Detected, excluded                    | ✅ PASS         | —        |
+| B9                         | 200 sheets                 | Not tested                            | ⚠️ NOT VERIFIED | —        |
+| B10                        | External links             | Marked EXTERNAL_REFERENCE             | ✅ PASS         | —        |
+| B11                        | VBA (.xlsm)                | Detected, not executed                | ✅ PASS         | —        |
+| B12                        | CSV/HTML renamed           | Not tested                            | ⚠️ NOT VERIFIED | —        |
+| B13                        | Empty .xlsx                | NO_FORMULAS error                     | ✅ PASS         | —        |
+| B14                        | Password-protected         | Not tested                            | ⚠️ NOT VERIFIED | —        |
+| **C. Sandbox & Injection** |                            |                                       |                 |
+| C1                         | TC-PROVE-INJECT            | Full pipeline tested                  | ✅ PASS         | —        |
+| C2                         | Comment sanitization       | Newlines, `*/` handled                | ✅ PASS         | —        |
+| C3                         | Template literal injection | JSON.stringify escapes                | ✅ PASS         | —        |
+| C4                         | Name collision             | Identifiers sanitized                 | ✅ PASS         | —        |
+| C5                         | Sandbox globals            | process, require undefined            | ✅ PASS         | —        |
+| **D. API Abuse**           |                            |                                       |                 |
+| D1                         | Rate limiting (uploads)    | 429 at request 18                     | ✅ PASS         | —        |
+| D2                         | Path traversal             | 404 route not found                   | ✅ PASS         | —        |
+| D3                         | Invalid ID format          | 404 not found                         | ✅ PASS         | —        |
+| D4                         | 10,000 keys in /compute    | No key-count limit                    | ⚠️ PARTIAL FAIL | MEDIUM   |
+| D5                         | Prototype pollution        | 500 Internal Error                    | ❌ FAIL         | CRITICAL |
+| D6                         | Huge numbers, NaN          | Not tested                            | ⚠️ NOT VERIFIED | —        |
+| **E. Information Leaks**   |                            |                                       |                 |
+| E1                         | Stack traces in responses  | Not sent to client                    | ✅ PASS         | —        |
+| E2                         | File paths in responses    | Not leaked                            | ✅ PASS         | —        |
+| E3                         | Cell values in logs        | Not logged                            | ✅ PASS         | —        |
+| **F. Dependencies**        |                            |                                       |                 |
+| F1                         | npm audit                  | 0 vulnerabilities                     | ✅ PASS         | —        |
+| **G. Licence**             |                            |                                       |                 |
+| G1                         | Runtime helpers licence    | GPL ambiguity                         | ❌ FAIL         | HIGH     |
 
 ---
 
@@ -815,4 +878,3 @@ These must be fixed before public launch or marketing as a production-ready tool
 **Auditor:** Kiro  
 **Date:** 2026-12-01  
 **Elapsed Time:** 1.5 hours
-
