@@ -10,27 +10,7 @@ import type {
   FunctionUsage,
   UnsupportedCell,
 } from '../../adapters/store/types.js';
-
-const SUPPORTED_FUNCTIONS = new Set([
-  'SUM',
-  'IF',
-  'ROUND',
-  'AVERAGE',
-  'SUMIF',
-  'COUNTIF',
-  'ABS',
-  'MIN',
-  'MAX',
-  'AND',
-  'PMT',
-  'PV',
-  'LEFT',
-  'RIGHT',
-  'LEN',
-  'FIND',
-  'VLOOKUP',
-  'EDATE',
-]);
+import { SUPPORTED_FUNCTIONS_SET } from '../supported-functions.js';
 
 export function buildAnalysis(
   id: string,
@@ -75,7 +55,7 @@ export function buildAnalysis(
     .map(([name, cells]) => ({
       name,
       cells,
-      supported: SUPPORTED_FUNCTIONS.has(name),
+      supported: SUPPORTED_FUNCTIONS_SET.has(name),
     }))
     .sort((a, b) => b.cells - a.cells);
 

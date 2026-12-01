@@ -5,27 +5,7 @@ import type { Workbook } from '../workbook/types.js';
 import type { Graph, GraphCell, Edge, UnsupportedReason } from './types.js';
 import type { ASTNode } from '../formula/ast.js';
 import { parse } from '../formula/parser.js';
-
-const SUPPORTED_FUNCTIONS = new Set([
-  'SUM',
-  'IF',
-  'ROUND',
-  'AVERAGE',
-  'SUMIF',
-  'COUNTIF',
-  'ABS',
-  'MIN',
-  'MAX',
-  'AND',
-  'PMT',
-  'PV',
-  'LEFT',
-  'RIGHT',
-  'LEN',
-  'FIND',
-  'VLOOKUP',
-  'EDATE',
-]);
+import { SUPPORTED_FUNCTIONS_SET } from '../supported-functions.js';
 
 function extractDependencies(ast: ASTNode, sheetContext: string): string[] {
   const deps: string[] = [];
@@ -113,7 +93,7 @@ function checkSupported(ast: ASTNode): UnsupportedReason | null {
     if (unsupported) return;
 
     if (node.kind === 'function') {
-      if (!SUPPORTED_FUNCTIONS.has(node.name)) {
+      if (!SUPPORTED_FUNCTIONS_SET.has(node.name)) {
         unsupported = {
           code: 'UNSUPPORTED_FUNCTION',
           message: `Function ${node.name} is not supported`,

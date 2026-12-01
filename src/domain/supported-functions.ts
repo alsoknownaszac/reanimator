@@ -1,0 +1,31 @@
+/**
+ * List of supported Excel functions (single source of truth)
+ *
+ * This list is used by:
+ * - Graph builder to detect unsupported functions
+ * - Analysis builder to mark function usage
+ * - Power SKILL.md documentation (enforced by test)
+ */
+
+export const SUPPORTED_FUNCTIONS = [
+  'ABS',
+  'AND',
+  'AVERAGE',
+  'COUNTIF',
+  'EDATE',
+  'FIND',
+  'IF',
+  'LEFT',
+  'LEN',
+  'MAX',
+  'MIN',
+  'PMT',
+  'PV',
+  'RIGHT',
+  'ROUND',
+  'SUM',
+  'SUMIF',
+  'VLOOKUP',
+] as const;
+
+export const SUPPORTED_FUNCTIONS_SET = new Set<string>(SUPPORTED_FUNCTIONS);

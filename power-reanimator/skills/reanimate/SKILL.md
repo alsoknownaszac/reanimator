@@ -104,7 +104,7 @@ After generation, suggest:
 ## Limitations
 
 - Maximum file size: 10 MB
-- Supported functions: Common Excel functions (SUM, IF, ROUND, AVERAGE, SUMIF, ABS, MIN, MAX, AND, PMT, PV, LEFT, RIGHT, LEN, FIND, VLOOKUP, EDATE)
+- Supported functions: Common Excel functions (SUM, IF, ROUND, AVERAGE, SUMIF, COUNTIF, ABS, MIN, MAX, AND, PMT, PV, LEFT, RIGHT, LEN, FIND, VLOOKUP, EDATE)
 - VBA macros are detected but not converted
 - Array formulas, LAMBDA, external links, and volatile functions are not supported
 - The proof shows equivalence for the tested scenarios; it does not guarantee correctness of the original spreadsheet
