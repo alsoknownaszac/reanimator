@@ -258,6 +258,84 @@ function buildGold05(): Buffer {
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
+/**
+ * GOLD-06: Modern Functions
+ * Tests: IFERROR, SUMIFS, COUNTIFS, AVERAGEIFS, INDEX, MATCH, XLOOKUP
+ * Realistic sales commission workbook using all 7 modern functions
+ */
+function buildGold06(): Buffer {
+  const sales = XLSX.utils.aoa_to_sheet([
+    ['Region', 'Product', 'Sales', 'Target', 'Quota %', 'Commission', 'Status'],
+    ['North', 'Widget', 15000, 10000, null, null, null],
+    ['South', 'Widget', 8000, 10000, null, null, null],
+    ['East', 'Gadget', 22000, 20000, null, null, null],
+    ['West', 'Gadget', 18000, 20000, null, null, null],
+    ['North', 'Doohickey', 12000, 15000, null, null, null],
+    ['', '', '', '', '', '', ''],
+    ['Summary', '', '', '', '', '', ''],
+    ['Total Widget Sales', null, '', '', '', '', ''],
+    ['Avg Widget Sales', null, '', '', '', '', ''],
+    ['Count >= Target', null, '', '', '', '', ''],
+    ['Avg Sales if >= Target', null, '', '', '', '', ''],
+    ['', '', '', '', '', '', ''],
+    ['Lookup Tests', '', '', '', '', '', ''],
+    ['Find "Gadget" position', null, '', '', '', '', ''],
+    ['Get East region sales', null, '', '', '', '', ''],
+    ['Lookup North Widget commission', null, '', '', '', '', ''],
+  ]);
+
+  // E2: =IFERROR(C2/D2, 0) - Quota percentage with error handling
+  sales['E2'] = { f: '_xlfn.IFERROR(C2/D2,0)', v: 1.5, t: 'n' };
+  sales['E3'] = { f: '_xlfn.IFERROR(C3/D3,0)', v: 0.8, t: 'n' };
+  sales['E4'] = { f: '_xlfn.IFERROR(C4/D4,0)', v: 1.1, t: 'n' };
+  sales['E5'] = { f: '_xlfn.IFERROR(C5/D5,0)', v: 0.9, t: 'n' };
+  sales['E6'] = { f: '_xlfn.IFERROR(C6/D6,0)', v: 0.8, t: 'n' };
+
+  // F2: =IF(E2>=1, C2*0.1, 0) - Commission if quota met
+  sales['F2'] = { f: 'IF(E2>=1,C2*0.1,0)', v: 1500, t: 'n' };
+  sales['F3'] = { f: 'IF(E3>=1,C3*0.1,0)', v: 0, t: 'n' };
+  sales['F4'] = { f: 'IF(E4>=1,C4*0.1,0)', v: 2200, t: 'n' };
+  sales['F5'] = { f: 'IF(E5>=1,C5*0.1,0)', v: 0, t: 'n' };
+  sales['F6'] = { f: 'IF(E6>=1,C6*0.1,0)', v: 0, t: 'n' };
+
+  // G2: ="Met" if >= target, "Missed" otherwise
+  sales['G2'] = { f: 'IF(C2>=D2,"Met","Missed")', v: 'Met', t: 's' };
+  sales['G3'] = { f: 'IF(C3>=D3,"Met","Missed")', v: 'Missed', t: 's' };
+  sales['G4'] = { f: 'IF(C4>=D4,"Met","Missed")', v: 'Met', t: 's' };
+  sales['G5'] = { f: 'IF(C5>=D5,"Met","Missed")', v: 'Missed', t: 's' };
+  sales['G6'] = { f: 'IF(C6>=D6,"Met","Missed")', v: 'Missed', t: 's' };
+
+  // B9: =SUMIFS($C$2:$C$6,$B$2:$B$6,"Widget") - Total Widget sales
+  sales['B9'] = { f: '_xlfn.SUMIFS($C$2:$C$6,$B$2:$B$6,"Widget")', v: 23000, t: 'n' };
+
+  // B10: =AVERAGEIFS($C$2:$C$6,$B$2:$B$6,"Widget") - Avg Widget sales
+  sales['B10'] = { f: '_xlfn.AVERAGEIFS($C$2:$C$6,$B$2:$B$6,"Widget")', v: 11500, t: 'n' };
+
+  // B11: =COUNTIFS($C$2:$C$6,">=10000",$B$2:$B$6,"<>") - Count rows where sales >= 10000 and product not blank
+  sales['B11'] = { f: '_xlfn.COUNTIFS($C$2:$C$6,">=10000",$B$2:$B$6,"<>")', v: 4, t: 'n' };
+
+  // B12: =AVERAGEIFS($C$2:$C$6,$C$2:$C$6,">=10000") - Avg sales where >= 10000
+  sales['B12'] = { f: '_xlfn.AVERAGEIFS($C$2:$C$6,$C$2:$C$6,">=10000")', v: 16750, t: 'n' };
+
+  // B15: =MATCH("Gadget",$B$2:$B$6,0) - Find position of "Gadget"
+  sales['B15'] = { f: '_xlfn.MATCH("Gadget",$B$2:$B$6,0)', v: 3, t: 'n' };
+
+  // B16: =INDEX($C$2:$C$6,MATCH("East",$A$2:$A$6,0)) - Get East region sales
+  sales['B16'] = { f: '_xlfn.INDEX($C$2:$C$6,_xlfn.MATCH("East",$A$2:$A$6,0))', v: 22000, t: 'n' };
+
+  // B17: =XLOOKUP("North"&"Widget",$A$2:$A$6&$B$2:$B$6,$F$2:$F$6,"Not found")
+  // Simplified: Use INDEX/MATCH since XLOOKUP with concatenation is complex
+  // For property tests, we'll use a simpler XLOOKUP: find Widget in B2:B6, return C2:C6
+  sales['B17'] = { f: '_xlfn.XLOOKUP("Widget",$B$2:$B$6,$F$2:$F$6,0)', v: 1500, t: 'n' };
+
+  sales['!ref'] = 'A1:G17';
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sales, 'Sales');
+
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+}
+
 // Build all GOLD fixtures
 console.log('Building GOLD fixtures...');
 
@@ -267,6 +345,7 @@ const fixtures = [
   { name: 'GOLD-03-payroll', builder: buildGold03 },
   { name: 'GOLD-04-errors', builder: buildGold04 },
   { name: 'GOLD-05-unsupported', builder: buildGold05 },
+  { name: 'GOLD-06-modern', builder: buildGold06 },
 ];
 
 for (const fixture of fixtures) {

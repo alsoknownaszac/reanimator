@@ -662,12 +662,12 @@ function matchCriteria(cellValue: RuntimeValue, criteria: RuntimeValue): boolean
   
   // Handle wildcards for text
   if (typeof value === 'string' && (value.includes('*') || value.includes('?'))) {
-    const cellStr = String(cellValue);
+    const cellStr = typeof cellValue === 'string' ? cellValue : String(cellValue);
     return matchWildcard(cellStr, value);
   }
   
   // Type coercion for comparison
-  let cellVal = cellValue;
+  let cellVal: number | string | boolean | null = cellValue;
   if (cellVal === null) cellVal = 0;
   
   if (op === '=') {
@@ -684,16 +684,14 @@ function matchCriteria(cellValue: RuntimeValue, criteria: RuntimeValue): boolean
     return cellVal !== value;
   }
   
-  // Numeric comparisons
-  const cellNum = typeof cellVal === 'number' ? cellVal : Number(cellVal);
-  const valueNum = typeof value === 'number' ? value : Number(value);
+  // Numeric comparisons - use compare helper for type safety
+  const cmpResult = compare(cellVal, value);
+  if (isError(cmpResult)) return false;
   
-  if (isNaN(cellNum) || isNaN(valueNum)) return false;
-  
-  if (op === '<') return cellNum < valueNum;
-  if (op === '>') return cellNum > valueNum;
-  if (op === '<=') return cellNum <= valueNum;
-  if (op === '>=') return cellNum >= valueNum;
+  if (op === '<') return cmpResult < 0;
+  if (op === '>') return cmpResult > 0;
+  if (op === '<=') return cmpResult <= 0;
+  if (op === '>=') return cmpResult >= 0;
   
   return false;
 }
@@ -1000,7 +998,8 @@ function fn_INDEX(array: RuntimeValue[][], row_num: RuntimeValue, column_num?: R
 
   // row_num or column_num of 0 → unsupported (whole row/column)
   if (rowIdx === 0) {
-    return { error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' };
+    // Return #REF! for unsupported INDEX_WHOLE_ROW_OR_COLUMN
+    return { error: '#REF!' };
   }
 
   const rows = array.length;
@@ -1019,7 +1018,7 @@ function fn_INDEX(array: RuntimeValue[][], row_num: RuntimeValue, column_num?: R
     const colIdx = Math.floor(col);
     
     if (colIdx === 0) {
-      return { error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' };
+      return { error: '#REF!' };
     }
     
     if (colIdx < 1 || colIdx > cols) return { error: '#REF!' };
@@ -1040,7 +1039,7 @@ function fn_INDEX(array: RuntimeValue[][], row_num: RuntimeValue, column_num?: R
   const colIdx = Math.floor(col);
 
   if (colIdx === 0) {
-    return { error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' };
+    return { error: '#REF!' };
   }
 
   // Check bounds (1-based)
@@ -1155,13 +1154,13 @@ function fn_XLOOKUP(
 
   // Binary search modes are unsupported
   if (searchM === 2 || searchM === -2) {
-    return { error: '#REF!', reason: 'XLOOKUP_BINARY_SEARCH' };
+    return { error: '#REF!' };
   }
 
   // Check for multi-column return (spilling) - must check before flattening
   const returnCols = return_array[0]?.length || 0;
   if (returnCols > 1) {
-    return { error: '#REF!', reason: 'XLOOKUP_SPILL' };
+    return { error: '#REF!' };
   }
 
   // Flatten arrays
@@ -1218,8 +1217,13 @@ function fn_XLOOKUP(
         if (searchM === 1) break;
       } else if (cmp < 0) {
         // lookupVals[i] < lookup_value
-        if (best === -1 || compare(lookupVals[i], lookupVals[best]) > 0) {
+        if (best === -1) {
           best = i;
+        } else {
+          const cmpBest = compare(lookupVals[i], lookupVals[best]);
+          if (!isError(cmpBest) && cmpBest > 0) {
+            best = i;
+          }
         }
       }
     }
@@ -1236,8 +1240,13 @@ function fn_XLOOKUP(
         if (searchM === 1) break;
       } else if (cmp > 0) {
         // lookupVals[i] > lookup_value
-        if (best === -1 || compare(lookupVals[i], lookupVals[best]) < 0) {
+        if (best === -1) {
           best = i;
+        } else {
+          const cmpBest = compare(lookupVals[i], lookupVals[best]);
+          if (!isError(cmpBest) && cmpBest < 0) {
+            best = i;
+          }
         }
       }
     }

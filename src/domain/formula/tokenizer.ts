@@ -166,7 +166,13 @@ export function tokenize(formula: string): Token[] {
       } else if (ident.toUpperCase() === 'TRUE' || ident.toUpperCase() === 'FALSE') {
         tokens.push({ type: 'BOOLEAN', value: ident.toUpperCase(), pos: start });
       } else {
-        tokens.push({ type: 'IDENT', value: ident.toUpperCase(), pos: start });
+        // Strip _xlfn. and _xlws. prefixes (Excel's newer function markers)
+        let funcName = ident.toUpperCase();
+        funcName = funcName.replace(/^_XLFN\._XLWS\./, ''); // Strip _xlfn._xlws.
+        funcName = funcName.replace(/^_XLFN\./, ''); // Strip _xlfn.
+        funcName = funcName.replace(/^_XLWS\./, ''); // Strip _xlws.
+
+        tokens.push({ type: 'IDENT', value: funcName, pos: start });
       }
       continue;
     }

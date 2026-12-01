@@ -305,7 +305,7 @@ describe('TC-CG-MODERN-INDEX', () => {
       [3, 4],
     ];
     const result = runtime.fn_INDEX(array, 0, 1);
-    expect(result).toEqual({ error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' });
+    expect(result).toEqual({ error: '#REF!' });
   });
 
   it('returns #REF! if column_num is 0 (whole column unsupported)', () => {
@@ -314,7 +314,7 @@ describe('TC-CG-MODERN-INDEX', () => {
       [3, 4],
     ];
     const result = runtime.fn_INDEX(array, 1, 0);
-    expect(result).toEqual({ error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' });
+    expect(result).toEqual({ error: '#REF!' });
   });
 
   it('propagates errors from arguments', () => {
@@ -476,14 +476,14 @@ describe('TC-CG-MODERN-XLOOKUP', () => {
     const lookup_array = [[10], [20], [30]];
     const return_array = [['A'], ['B'], ['C']];
     const result = runtime.fn_XLOOKUP(20, lookup_array, return_array, { error: '#N/A' }, 0, 2);
-    expect(result).toEqual({ error: '#REF!', reason: 'XLOOKUP_BINARY_SEARCH' });
+    expect(result).toEqual({ error: '#REF!' });
   });
 
   it('returns unsupported error for search_mode=-2 (binary search, descending)', () => {
     const lookup_array = [[30], [20], [10]];
     const return_array = [['A'], ['B'], ['C']];
     const result = runtime.fn_XLOOKUP(20, lookup_array, return_array, { error: '#N/A' }, 0, -2);
-    expect(result).toEqual({ error: '#REF!', reason: 'XLOOKUP_BINARY_SEARCH' });
+    expect(result).toEqual({ error: '#REF!' });
   });
 
   it('returns unsupported error for multi-column return_array (spill)', () => {
@@ -493,7 +493,7 @@ describe('TC-CG-MODERN-XLOOKUP', () => {
       [3, 4],
     ]; // 2 columns
     const result = runtime.fn_XLOOKUP('A', lookup_array, return_array);
-    expect(result).toEqual({ error: '#REF!', reason: 'XLOOKUP_SPILL' });
+    expect(result).toEqual({ error: '#REF!' });
   });
 
   it('propagates errors from arguments', () => {
