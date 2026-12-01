@@ -3,8 +3,9 @@
  * Tests that docs/openapi.json matches the current Fastify schemas
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
 
 // Set test environment BEFORE any imports that call loadEnv()
 process.env.NODE_ENV = 'test';
@@ -61,9 +62,16 @@ describe('TC-OPENAPI-01: OpenAPI drift detection', () => {
     const sorted = sortObjectKeys(cleaned);
     const currentSpec = JSON.stringify(sorted, null, 2) + '\n';
 
+    // Write to temp file in repo (so .prettierrc applies) and format with Prettier
+    const tempPath = '.openapi-test-temp.json';
+    writeFileSync(tempPath, currentSpec);
+    execSync(`npx prettier --write ${tempPath}`, { stdio: 'ignore' });
+    const formattedCurrentSpec = readFileSync(tempPath, 'utf-8');
+    execSync(`rm ${tempPath}`, { stdio: 'ignore' });
+
     const committedSpec = readFileSync('docs/openapi.json', 'utf-8');
 
-    const currentHash = createHash('sha256').update(currentSpec).digest('hex');
+    const currentHash = createHash('sha256').update(formattedCurrentSpec).digest('hex');
     const committedHash = createHash('sha256').update(committedSpec).digest('hex');
 
     expect(currentHash).toBe(committedHash);

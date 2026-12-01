@@ -24,7 +24,8 @@
     "test:property": "vitest run -c vitest.property.config.ts",
     "smoke": "tsx scripts/smoke.ts",
     "build": "tsc -p tsconfig.json",
-    "load": "tsx scripts/load-test.ts"
+    "load": "tsx scripts/load-test.ts",
+    "prepare": "simple-git-hooks"
   },
   "repository": {
     "type": "git",
@@ -38,6 +39,9 @@
     "url": "https://github.com/alsoknownaszac/reanimator/issues"
   },
   "homepage": "https://github.com/alsoknownaszac/reanimator#readme",
+  "simple-git-hooks": {
+    "pre-push": "npm run typecheck && npm test"
+  },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
@@ -47,6 +51,7 @@
     "oxlint": "^1.94.0",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.10.1",
+    "simple-git-hooks": "^2.14.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

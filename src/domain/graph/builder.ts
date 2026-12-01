@@ -100,6 +100,61 @@ function checkSupported(ast: ASTNode): UnsupportedReason | null {
         };
         return;
       }
+
+      // Special checks for XLOOKUP
+      if (node.name === 'XLOOKUP') {
+        // XLOOKUP(lookup_value, lookup_array, return_array, [if_not_found], [match_mode], [search_mode])
+        // Args: 0=lookup_value, 1=lookup_array, 2=return_array, 3=if_not_found, 4=match_mode, 5=search_mode
+
+        // Check return_array (arg 2) for spill
+        if (node.args.length >= 3) {
+          const returnArray = node.args[2];
+          if (returnArray && returnArray.kind === 'range') {
+            // Check if range is wider than 1 column or taller than 1 row
+            const startCol = columnToNumber(returnArray.start.col);
+            const endCol = columnToNumber(returnArray.end.col);
+            const startRow = returnArray.start.row;
+            const endRow = returnArray.end.row;
+
+            const width = endCol - startCol + 1;
+            const height = endRow - startRow + 1;
+
+            if (width > 1 || height > 1) {
+              unsupported = {
+                code: 'UNSUPPORTED_XLOOKUP_SPILL',
+                message:
+                  'XLOOKUP with multi-column or multi-row return_array (spilling) is not supported',
+              };
+              return;
+            }
+          }
+        }
+
+        // Check search_mode (arg 5) - must be a literal 1, -1, or omitted
+        if (node.args.length >= 6) {
+          const searchMode = node.args[5];
+          if (searchMode) {
+            if (searchMode.kind === 'number') {
+              const val = searchMode.value;
+              if (val === 2 || val === -2) {
+                unsupported = {
+                  code: 'UNSUPPORTED_XLOOKUP_BINARY_SEARCH',
+                  message: 'XLOOKUP with binary search (search_mode 2 or -2) is not supported',
+                };
+                return;
+              }
+            } else {
+              // Non-literal search_mode (cell reference or expression)
+              unsupported = {
+                code: 'UNSUPPORTED_XLOOKUP_NON_LITERAL_SEARCH_MODE',
+                message: 'XLOOKUP with non-literal search_mode is not supported',
+              };
+              return;
+            }
+          }
+        }
+      }
+
       for (const arg of node.args) {
         walk(arg);
       }

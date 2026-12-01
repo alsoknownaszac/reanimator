@@ -138,10 +138,10 @@ export function tokenize(formula: string): Token[] {
     }
 
     // Cell reference or identifier
-    if (/[A-Za-z$]/.test(ch)) {
+    if (/[A-Za-z$_]/.test(ch)) {
       let ident = '';
       // Read identifier or sheet name
-      while (pos < formula.length && /[A-Za-z0-9$_]/.test(peek())) {
+      while (pos < formula.length && /[A-Za-z0-9$_.]/.test(peek())) {
         ident += peek();
         advance();
       }
