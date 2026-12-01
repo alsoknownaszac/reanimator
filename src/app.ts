@@ -7,10 +7,22 @@ import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import swaggerUI from '@fastify/swagger-ui';
+import multipart from '@fastify/multipart';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { join, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { type Env } from './config/env.js';
 import { errorHandler } from './http/plugins/error-handler.js';
 import { requestId } from './http/plugins/request-id.js';
 import { healthRoutes } from './http/routes/health.js';
+import { analysesRoutes } from './http/routes/analyses.js';
+import { reanimateRoutes } from './http/routes/reanimate.js';
+import { downloadRoutes } from './http/routes/download.js';
+import { computeRoutes } from './http/routes/compute.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 export function configureApp(env: Env) {
   const fastify = Fastify({
@@ -37,6 +49,18 @@ export function configureApp(env: Env) {
     origin: env.CORS_ORIGINS,
   });
 
+  // Rate limiting
+  fastify.register(rateLimit, {
+    global: false,
+  });
+
+  // Multipart for file uploads
+  fastify.register(multipart, {
+    limits: {
+      fileSize: 10 * 1024 * 1024, // 10 MB
+    },
+  });
+
   // Swagger
   fastify.register(swagger, {
     openapi: {
@@ -53,11 +77,21 @@ export function configureApp(env: Env) {
     routePrefix: '/docs',
   });
 
+  // Static files (web/)
+  fastify.register(fastifyStatic, {
+    root: join(__dirname, '../web'),
+    prefix: '/',
+  });
+
   // Error handling
   fastify.setErrorHandler(errorHandler);
 
   // Routes
   fastify.register(healthRoutes);
+  fastify.register(analysesRoutes, { prefix: '/v1' });
+  fastify.register(reanimateRoutes, { prefix: '/v1' });
+  fastify.register(downloadRoutes, { prefix: '/v1' });
+  fastify.register(computeRoutes, { prefix: '/v1' });
 
   return fastify;
 }

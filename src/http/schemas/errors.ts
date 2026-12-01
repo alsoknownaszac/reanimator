@@ -12,7 +12,10 @@ export type ErrorCode =
   | 'ANALYSIS_NOT_FOUND'
   | 'INVALID_CELL_REF'
   | 'NOTHING_TO_GENERATE'
-  | 'NOT_REANIMATED';
+  | 'NOT_REANIMATED'
+  | 'INVALID_INPUT'
+  | 'PROOF_TIMEOUT'
+  | 'COMPUTATION_ERROR';
 
 export interface ErrorEnvelope {
   error: {
@@ -49,4 +52,14 @@ export const ERROR_CODE_TO_STATUS: Record<ErrorCode, number> = {
   INVALID_CELL_REF: 400,
   NOTHING_TO_GENERATE: 422,
   NOT_REANIMATED: 409,
+  INVALID_INPUT: 400,
+  PROOF_TIMEOUT: 504,
+  COMPUTATION_ERROR: 500,
 };
+
+// Convenience wrapper
+export class AppError extends DomainError {
+  constructor(code: ErrorCode, message: string, statusCode?: number, details?: unknown) {
+    super(code, message, statusCode ?? ERROR_CODE_TO_STATUS[code], details);
+  }
+}
