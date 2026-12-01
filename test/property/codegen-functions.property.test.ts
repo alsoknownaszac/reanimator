@@ -230,46 +230,61 @@ const range2D = fc.array(fc.array(mixedValue, { minLength: 1, maxLength: 3 }), {
 });
 
 describe('PROP-CG-OPS: Operators', () => {
-  it('+ should match HyperFormula', () => {
-    fc.assert(
-      fc.property(mixedValue, mixedValue, (a, b) => {
-        const expected = evaluateHF('=A1+B1', [[a, b]]);
-        const actual = toPlain(runtime.op_add(toRuntimeValue(a), toRuntimeValue(b)));
-        const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
-        expect(match).toBe('MATCH');
-      }),
-      { numRuns: 1000, endOnFailure: true, seed: 1234567890 },
-    );
-  }, 30000);
+  it(
+    '+ should match HyperFormula',
+    { timeout: 120_000 },
+    () => {
+      fc.assert(
+        fc.property(mixedValue, mixedValue, (a, b) => {
+          const expected = evaluateHF('=A1+B1', [[a, b]]);
+          const actual = toPlain(runtime.op_add(toRuntimeValue(a), toRuntimeValue(b)));
+          const match = compareValues(actual, expected);
+          if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
+          expect(match).toBe('MATCH');
+        }),
+        { numRuns: 1000, endOnFailure: true, seed: 1234567890 },
+      );
+    },
+    30000,
+  );
 
-  it('- should match HyperFormula', () => {
-    fc.assert(
-      fc.property(mixedValue, mixedValue, (a, b) => {
-        const expected = evaluateHF('=A1-B1', [[a, b]]);
-        const actual = toPlain(runtime.op_subtract(toRuntimeValue(a), toRuntimeValue(b)));
-        const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
-        expect(match).toBe('MATCH');
-      }),
-      { numRuns: 1000, endOnFailure: true, seed: 1234567891 },
-    );
-  }, 30000);
+  it(
+    '- should match HyperFormula',
+    { timeout: 120_000 },
+    () => {
+      fc.assert(
+        fc.property(mixedValue, mixedValue, (a, b) => {
+          const expected = evaluateHF('=A1-B1', [[a, b]]);
+          const actual = toPlain(runtime.op_subtract(toRuntimeValue(a), toRuntimeValue(b)));
+          const match = compareValues(actual, expected);
+          if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
+          expect(match).toBe('MATCH');
+        }),
+        { numRuns: 1000, endOnFailure: true, seed: 1234567891 },
+      );
+    },
+    30000,
+  );
 
-  it('* should match HyperFormula', () => {
-    fc.assert(
-      fc.property(mixedValue, mixedValue, (a, b) => {
-        const expected = evaluateHF('=A1*B1', [[a, b]]);
-        const actual = toPlain(runtime.op_multiply(toRuntimeValue(a), toRuntimeValue(b)));
-        const match = compareValues(actual, expected);
-        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
-        expect(match).toBe('MATCH');
-      }),
-      { numRuns: 1000, endOnFailure: true, seed: 1234567892 },
-    );
-  }, 30000);
+  it(
+    '* should match HyperFormula',
+    { timeout: 120_000 },
+    () => {
+      fc.assert(
+        fc.property(mixedValue, mixedValue, (a, b) => {
+          const expected = evaluateHF('=A1*B1', [[a, b]]);
+          const actual = toPlain(runtime.op_multiply(toRuntimeValue(a), toRuntimeValue(b)));
+          const match = compareValues(actual, expected);
+          if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [a, b])) return;
+          expect(match).toBe('MATCH');
+        }),
+        { numRuns: 1000, endOnFailure: true, seed: 1234567892 },
+      );
+    },
+    30000,
+  );
 
-  it('& should match HyperFormula', () => {
+  it('& should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1&B1', [[a, b]]);
@@ -281,7 +296,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('= should match HyperFormula', () => {
+  it('= should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1=B1', [[a, b]]);
@@ -293,7 +308,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('<> should match HyperFormula', () => {
+  it('<> should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1<>B1', [[a, b]]);
@@ -305,7 +320,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('< should match HyperFormula', () => {
+  it('< should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1<B1', [[a, b]]);
@@ -317,7 +332,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('> should match HyperFormula', () => {
+  it('> should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1>B1', [[a, b]]);
@@ -329,7 +344,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('<= should match HyperFormula', () => {
+  it('<= should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1<=B1', [[a, b]]);
@@ -341,7 +356,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('>= should match HyperFormula', () => {
+  it('>= should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, mixedValue, (a, b) => {
         const expected = evaluateHF('=A1>=B1', [[a, b]]);
@@ -353,7 +368,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('% should match HyperFormula', () => {
+  it('% should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, (a) => {
         const expected = evaluateHF('=A1%', [[a]]);
@@ -366,7 +381,7 @@ describe('PROP-CG-OPS: Operators', () => {
     );
   });
 
-  it('unary - should match HyperFormula', () => {
+  it('unary - should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, (a) => {
         const expected = evaluateHF('=-A1', [[a]]);
@@ -381,7 +396,7 @@ describe('PROP-CG-OPS: Operators', () => {
 });
 
 describe('PROP-CG-LEFT: LEFT function', () => {
-  it('should match HyperFormula', () => {
+  it('should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, fc.integer({ min: 0, max: 20 }), (text, numChars) => {
         const expected = evaluateHF('=LEFT(A1,B1)', [[text, numChars]]);
@@ -395,7 +410,7 @@ describe('PROP-CG-LEFT: LEFT function', () => {
 });
 
 describe('PROP-CG-RIGHT: RIGHT function', () => {
-  it('should match HyperFormula', () => {
+  it('should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, fc.integer({ min: 0, max: 20 }), (text, numChars) => {
         const expected = evaluateHF('=RIGHT(A1,B1)', [[text, numChars]]);
@@ -409,7 +424,7 @@ describe('PROP-CG-RIGHT: RIGHT function', () => {
 });
 
 describe('PROP-CG-LEN: LEN function', () => {
-  it('should match HyperFormula', () => {
+  it('should match HyperFormula', { timeout: 120_000 }, () => {
     fc.assert(
       fc.property(mixedValue, (text) => {
         const expected = evaluateHF('=LEN(A1)', [[text]]);

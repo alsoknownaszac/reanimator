@@ -78,4 +78,8 @@ export interface ReanimationResult {
   };
   notReproduced: UnsupportedCell[];
   zipBytes: Uint8Array;
+  // For compute endpoint
+  generatedSource: string;
+  inputsWithValues: Array<{ id: string; value: unknown }>;
+  outputIds: string[];
 }

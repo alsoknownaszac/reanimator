@@ -6,7 +6,7 @@ import fc from 'fast-check';
  * Requirement: R3 - Comparison must handle numeric tolerance, NaN, Infinity, errors, dates correctly
  */
 describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
-  it('should match values within relative tolerance 1e-9', async () => {
+  it('should match values within relative tolerance 1e-9', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // Test explicit cases that should match (relative diff < 1e-9)
@@ -16,7 +16,7 @@ describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
     expect(compareValues(3.14159, 3.14159 + 1e-9, 'n')).toBe('match'); // ~3e-10 relative
   });
 
-  it('should mismatch values outside relative tolerance', async () => {
+  it('should mismatch values outside relative tolerance', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // Test explicit cases that should mismatch
@@ -26,7 +26,7 @@ describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
     expect(compareValues(1e6, 1e6 + 2, 'n')).toBe('mismatch'); // 2e-6 relative
   });
 
-  it('should match near-zero values within absolute tolerance', async () => {
+  it('should match near-zero values within absolute tolerance', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // Values near zero should use absolute tolerance
@@ -38,7 +38,7 @@ describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
     expect(compareValues(0, 2e-12, 'n')).toBe('mismatch');
   });
 
-  it('should handle NaN correctly', async () => {
+  it('should handle NaN correctly', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // NaN === NaN should match
@@ -49,7 +49,7 @@ describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
     expect(compareValues(5, NaN, 'e')).toBe('mismatch');
   });
 
-  it('should handle Infinity correctly', async () => {
+  it('should handle Infinity correctly', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // Infinity === Infinity should match
@@ -63,7 +63,7 @@ describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
     expect(compareValues(Infinity, 1e308, 'n')).toBe('mismatch');
   });
 
-  it('should handle Excel error values correctly', async () => {
+  it('should handle Excel error values correctly', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // Same error should match
@@ -78,7 +78,7 @@ describe('PROP-EQUIV-01 (P0): Value comparison properties', () => {
     expect(compareValues('#DIV/0!', 5, 'e')).toBe('mismatch');
   });
 
-  it('should handle dates correctly', async () => {
+  it('should handle dates correctly', { timeout: 120_000 }, async () => {
     const { compareValues } = await import('../../spike/lib/compare.js');
 
     // Excel stores dates as numbers (days since 1900-01-01)

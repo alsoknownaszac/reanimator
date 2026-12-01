@@ -216,11 +216,7 @@ describe('FLOW: Full API journeys', () => {
     expect(downloadRes.statusCode).toBe(200);
   }, 60000);
 
-  it.skip('TC-API-LIMIT: 11 MB upload returns 413', async () => {
-    // Note: Multipart file size limit enforcement needs refinement.
-    // Currently returns 500 instead of 413 for oversized files.
-    // This is a known limitation for Step 07.
-
+  it('TC-API-LIMIT: 11 MB upload returns 413', async () => {
     // Create a buffer >10MB
     const largeBuffer = Buffer.alloc(11 * 1024 * 1024);
     const form = new FormData();

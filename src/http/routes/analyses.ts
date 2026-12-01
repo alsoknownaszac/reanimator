@@ -119,6 +119,11 @@ export async function analysesRoutes(app: FastifyInstance, opts: { env: Env }) {
         throw new AppError('FILE_MISSING', 'No file provided', 400);
       }
 
+      // Check if file was truncated due to size limit
+      if (data.file.truncated) {
+        throw new AppError('FILE_TOO_LARGE', 'File exceeds 10 MB limit', 413);
+      }
+
       // Check file size
       const buffer = await data.toBuffer();
       if (buffer.length > 10 * 1024 * 1024) {

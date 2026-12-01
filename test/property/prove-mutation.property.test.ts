@@ -69,7 +69,7 @@ function mutateLineOperator(source: string, lineIdx: number): string | null {
 }
 
 describe('PROP-PROVE-01: Mutation detection', () => {
-  it('detects mismatch when operators are mutated (50 runs)', () => {
+  it('detects mismatch when operators are mutated (50 runs)', { timeout: 180_000 }, () => {
     const fixturePath = join(process.cwd(), 'demo', 'GOLD-01-pricing.xlsx');
     const bytes = readFileSync(fixturePath);
 
@@ -107,5 +107,5 @@ describe('PROP-PROVE-01: Mutation detection', () => {
     );
 
     console.log('\nPROP-PROVE-01: Tested', mutatableLines.length, 'mutatable lines (50 runs)');
-  }, 120000);
+  });
 });

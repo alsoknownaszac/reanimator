@@ -150,6 +150,29 @@ export async function reanimateRoutes(app: FastifyInstance) {
       const opts = seed !== undefined ? { scenarios, seed } : { scenarios };
       const packageResult = await buildPackage(entry.fileBytes, fileName, opts);
 
+      // Extract generated source, inputs with values, and output IDs from IR
+      const workbook = parseWorkbook(entry.fileBytes);
+      const graph = buildGraph(workbook);
+      const analysisData = analyze(workbook);
+      const ir = compileWorkbook(workbook, graph, analysisData, fileName, entry.fileBytes);
+      const generatedSource = emit(ir);
+
+      // Build inputs with their workbook values
+      const inputsWithValues = ir.inputs.map((input) => {
+        const parts = input.ref.split('!');
+        const sheetName = parts[0] ?? '';
+        const cellRef = parts[1] ?? '';
+        const sheet = workbook.sheets.get(sheetName);
+        const cell = sheet?.cells.get(cellRef);
+        return {
+          id: input.id,
+          value: cell?.value ?? null,
+        };
+      });
+
+      // Extract output IDs
+      const outputIds = ir.outputs.map((output) => output.id);
+
       // Count lines of code in model.ts
       const modelTs = packageResult.zip;
       // We need to unzip to count lines - for now, estimate
@@ -190,13 +213,22 @@ export async function reanimateRoutes(app: FastifyInstance) {
         health: packageResult.health,
         notReproduced: entry.analysis.unsupported,
         zipBytes: packageResult.zip,
+        generatedSource,
+        inputsWithValues,
+        outputIds,
       };
 
       // Store result
       store.setResult(id, result);
 
-      // Return without zipBytes
-      const { zipBytes, ...response } = result;
+      // Return without zipBytes, generatedSource, inputsWithValues, outputIds
+      const {
+        zipBytes,
+        generatedSource: _source,
+        inputsWithValues: _inputs,
+        outputIds: _outputs,
+        ...response
+      } = result;
       return reply.send(response);
     },
   );

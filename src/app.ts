@@ -48,7 +48,7 @@ export async function configureApp(env: Env) {
       : {
           level: env.LOG_LEVEL,
         },
-    bodyLimit: 10 * 1024 * 1024, // 10 MB
+    bodyLimit: 11 * 1024 * 1024, // just above 10 MB to allow multipart overhead
     genReqId: () => crypto.randomUUID(),
     trustProxy: env.TRUST_PROXY_HOPS > 0,
   });
@@ -78,6 +78,7 @@ export async function configureApp(env: Env) {
   fastify.register(multipart, {
     limits: {
       fileSize: 10 * 1024 * 1024, // 10 MB
+      files: 1,
     },
   });
 

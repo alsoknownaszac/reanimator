@@ -291,38 +291,37 @@ describe('TC-API: API Routes', () => {
     }, 40000);
 
     it('computes outputs from inputs', async () => {
-      // First, get the analysis to retrieve input/output IDs
-      const analysisRes = await app.inject({
-        method: 'GET',
-        url: `/v1/analyses/${analysisId}`,
-      });
-
-      const analysis = analysisRes.json();
-
-      // Build inputs using the actual IR IDs from the analysis
-      const inputs: Record<string, unknown> = {};
-      for (const input of analysis.inputs) {
-        if (input.id) {
-          // Use default values or specific test values
-          inputs[input.id] = input.value;
-        }
-      }
-
-      const response = await app.inject({
+      // Test with no overrides - should return cached values
+      const response1 = await app.inject({
         method: 'POST',
         url: `/v1/analyses/${analysisId}/compute`,
         headers: { 'content-type': 'application/json' },
-        payload: JSON.stringify({ inputs }),
+        payload: JSON.stringify({ inputs: {} }),
       });
 
-      expect(response.statusCode).toBe(200);
-      const result = response.json();
-      expect(result.outputs).toBeDefined();
-      expect(typeof result.outputs).toBe('object');
+      expect(response1.statusCode).toBe(200);
+      const result1 = response1.json();
+      expect(result1.outputs).toBeDefined();
 
-      // Note: Output keys depend on IR compilation which happens during reanimation.
-      // The compute endpoint currently rebuilds IR, which may not preserve output IDs
-      // from the original analysis. This is a known limitation for Step 07.
+      // For GOLD-01, cached values should be:
+      // invoice_C6: 97.25, invoice_D6: 7.78, invoice_E6: 105.03
+      expect(result1.outputs.invoice_C6).toBeCloseTo(97.25, 2);
+      expect(result1.outputs.invoice_D6).toBeCloseTo(7.78, 2);
+      expect(result1.outputs.invoice_E6).toBeCloseTo(105.03, 2);
+
+      // Test with override - change invoice_B2 (quantity) to 10
+      const response2 = await app.inject({
+        method: 'POST',
+        url: `/v1/analyses/${analysisId}/compute`,
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({ inputs: { invoice_B2: 10 } }),
+      });
+
+      expect(response2.statusCode).toBe(200);
+      const result2 = response2.json();
+
+      // With quantity = 10, invoice_C6 should be greater than 97.25
+      expect(result2.outputs.invoice_C6).toBeGreaterThan(97.25);
     }, 10000);
 
     it('returns 400 INVALID_INPUT for unknown input key', async () => {

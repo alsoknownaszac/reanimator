@@ -47,6 +47,25 @@ export function errorHandler(
     return;
   }
 
+  // File size limit errors (Fastify multipart)
+  if ('code' in error) {
+    const fastifyError = error as FastifyError;
+    if (
+      fastifyError.code === 'FST_REQ_FILE_TOO_LARGE' ||
+      fastifyError.code === 'FST_ERR_CTP_BODY_TOO_LARGE'
+    ) {
+      const envelope: ErrorEnvelope = {
+        error: {
+          code: 'FILE_TOO_LARGE',
+          message: 'File exceeds 10 MB limit',
+          requestId,
+        },
+      };
+      void reply.status(413).send(envelope);
+      return;
+    }
+  }
+
   // Fastify validation errors
   if ('validation' in error && error.validation) {
     const envelope: ErrorEnvelope = {

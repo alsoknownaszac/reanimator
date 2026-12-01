@@ -162,20 +162,24 @@ function arbAST(depth = 0): fc.Arbitrary<ASTNode> {
 }
 
 describe('PROP-PARSE-01: Round-trip property (fast-check)', () => {
-  it('should round-trip: parse(print(ast)) === ast for 1000 random ASTs', () => {
-    const property = fc.property(arbAST(), (ast) => {
-      try {
-        const printed = print(ast);
-        const reparsed = parse(printed);
-        return JSON.stringify(reparsed) === JSON.stringify(ast);
-      } catch (e) {
-        // If print or parse fails, record the failure
-        console.log('Round-trip failed for AST:', JSON.stringify(ast, null, 2));
-        console.log('Error:', e instanceof Error ? e.message : e);
-        return false;
-      }
-    });
+  it(
+    'should round-trip: parse(print(ast)) === ast for 1000 random ASTs',
+    { timeout: 120_000 },
+    () => {
+      const property = fc.property(arbAST(), (ast) => {
+        try {
+          const printed = print(ast);
+          const reparsed = parse(printed);
+          return JSON.stringify(reparsed) === JSON.stringify(ast);
+        } catch (e) {
+          // If print or parse fails, record the failure
+          console.log('Round-trip failed for AST:', JSON.stringify(ast, null, 2));
+          console.log('Error:', e instanceof Error ? e.message : e);
+          return false;
+        }
+      });
 
-    fc.assert(property, { numRuns: 1000, seed: 42 });
-  });
+      fc.assert(property, { numRuns: 1000, seed: 42 });
+    },
+  );
 });

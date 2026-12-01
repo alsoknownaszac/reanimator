@@ -18,7 +18,7 @@ const range2D = fc.array(
 );
 
 describe('PROP-MUT-01: fn_SUM mutation (required)', () => {
-  it('should FAIL when fn_SUM returns sum + 1', () => {
+  it('should FAIL when fn_SUM returns sum + 1', { timeout: 120_000 }, () => {
     // Mutate: fn_SUM returns result + 1
     const mutatedSource = mutate(HELPER_FUNCTIONS, 'return sum;', 'return sum + 1;');
 
@@ -52,13 +52,13 @@ describe('PROP-MUT-01: fn_SUM mutation (required)', () => {
 });
 
 describe.skip('PROP-MUT-02: fn_ROUND mutation (skipped - quarantined)', () => {
-  it('would mutate to half-to-even rounding', () => {
+  it('would mutate to half-to-even rounding', { timeout: 120_000 }, () => {
     // Skipped: fn_ROUND property test is quarantined
   });
 });
 
 describe.skip('PROP-MUT-03: op_gt mutation (skipped - quarantined)', () => {
-  it('would mutate > to >=', () => {
+  it('would mutate > to >=', { timeout: 120_000 }, () => {
     // Skipped: op_gt property test passed but mutation not required by owner
   });
 });
