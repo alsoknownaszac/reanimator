@@ -3,6 +3,7 @@
  * Usage: npm run smoke -- <baseUrl>
  */
 import { readFileSync } from 'fs';
+import { uploadWorkbook } from './lib/upload.js';
 
 const baseUrl = process.argv[2] || 'http://localhost:3000';
 
@@ -43,20 +44,13 @@ async function runTests() {
   let analysisId: string | null = null;
   try {
     const fileBytes = readFileSync('demo/GOLD-01-pricing.xlsx');
-    const form = new FormData();
-    form.append('file', new Blob([fileBytes]), 'GOLD-01-pricing.xlsx');
+    const { id, status } = await uploadWorkbook(baseUrl, fileBytes, 'GOLD-01-pricing.xlsx');
 
-    const res = await fetch(`${baseUrl}/v1/analyses`, {
-      method: 'POST',
-      body: form,
-    });
-
-    if (res.ok) {
-      const analysis = await res.json();
-      analysisId = analysis.id;
+    if (status === 201) {
+      analysisId = id;
       pass(`Upload GOLD-01 (ID: ${analysisId.substring(0, 12)}...)`);
     } else {
-      fail('Upload GOLD-01', `HTTP ${res.status}`);
+      fail('Upload GOLD-01', `HTTP ${status}`);
       return; // Can't continue without upload
     }
   } catch (err) {

@@ -421,3 +421,244 @@ describe('PROP-CG-LEN: LEN function', () => {
     );
   });
 });
+
+// ============================================================================
+// Modern Functions (7): IFERROR, SUMIFS, COUNTIFS, AVERAGEIFS, INDEX, MATCH, XLOOKUP
+// ============================================================================
+
+describe('PROP-CG-IFERROR: IFERROR function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(mixedValue, mixedValue, (value, valueIfError) => {
+        const expected = evaluateHF('=IFERROR(A1,B1)', [[value, valueIfError]]);
+        const actual = toPlain(
+          runtime.fn_IFERROR(toRuntimeValue(value), toRuntimeValue(valueIfError)),
+        );
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000001 },
+    );
+  });
+});
+
+describe('PROP-CG-SUMIFS: SUMIFS function', () => {
+  it('should match HyperFormula with single criteria', () => {
+    fc.assert(
+      fc.property(range2D, range2D, mixedValue, (sumRange, criteriaRange, criteria) => {
+        // Ensure ranges have same shape
+        const rows = Math.min(sumRange.length, criteriaRange.length);
+        const cols = Math.min(sumRange[0]?.length || 0, criteriaRange[0]?.length || 0);
+        const sr = sumRange.slice(0, rows).map((r) => r.slice(0, cols));
+        const cr = criteriaRange.slice(0, rows).map((r) => r.slice(0, cols));
+
+        // Build formula: SUMIFS(A1:Cn, D1:Gn, criteria)
+        const sumRangeRef = `A1:${String.fromCharCode(64 + cols)}${rows}`;
+        const criteriaRangeRef = `${String.fromCharCode(64 + cols + 1)}1:${String.fromCharCode(64 + cols * 2)}${rows}`;
+
+        // Set up grid
+        const grid = sr.map((row, r) => [...row, ...cr[r]]);
+
+        // Criteria formatting
+        const criteriaStr =
+          typeof criteria === 'string'
+            ? `"${criteria.replace(/"/g, '""')}"`
+            : typeof criteria === 'object' && criteria && 'value' in criteria
+              ? `NA()`
+              : criteria;
+
+        const formula = `=SUMIFS(${sumRangeRef},${criteriaRangeRef},${criteriaStr})`;
+        const expected = evaluateHF(formula, grid);
+
+        const actual = toPlain(
+          runtime.fn_SUMIFS(toRuntimeValue(sr), toRuntimeValue(cr), toRuntimeValue(criteria)),
+        );
+
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000002 },
+    );
+  });
+});
+
+describe('PROP-CG-COUNTIFS: COUNTIFS function', () => {
+  it('should match HyperFormula with single criteria', () => {
+    fc.assert(
+      fc.property(range2D, mixedValue, (criteriaRange, criteria) => {
+        const rows = criteriaRange.length;
+        const cols = criteriaRange[0]?.length || 0;
+
+        const criteriaRangeRef = `A1:${String.fromCharCode(64 + cols)}${rows}`;
+        const criteriaStr =
+          typeof criteria === 'string'
+            ? `"${criteria.replace(/"/g, '""')}"`
+            : typeof criteria === 'object' && criteria && 'value' in criteria
+              ? `NA()`
+              : criteria;
+
+        const formula = `=COUNTIFS(${criteriaRangeRef},${criteriaStr})`;
+        const expected = evaluateHF(formula, criteriaRange);
+
+        const actual = toPlain(
+          runtime.fn_COUNTIFS(toRuntimeValue(criteriaRange), toRuntimeValue(criteria)),
+        );
+
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000003 },
+    );
+  });
+});
+
+describe('PROP-CG-AVERAGEIFS: AVERAGEIFS function', () => {
+  it('should match HyperFormula with single criteria', () => {
+    fc.assert(
+      fc.property(range2D, range2D, mixedValue, (avgRange, criteriaRange, criteria) => {
+        // Ensure ranges have same shape
+        const rows = Math.min(avgRange.length, criteriaRange.length);
+        const cols = Math.min(avgRange[0]?.length || 0, criteriaRange[0]?.length || 0);
+        const ar = avgRange.slice(0, rows).map((r) => r.slice(0, cols));
+        const cr = criteriaRange.slice(0, rows).map((r) => r.slice(0, cols));
+
+        const avgRangeRef = `A1:${String.fromCharCode(64 + cols)}${rows}`;
+        const criteriaRangeRef = `${String.fromCharCode(64 + cols + 1)}1:${String.fromCharCode(64 + cols * 2)}${rows}`;
+
+        const grid = ar.map((row, r) => [...row, ...cr[r]]);
+
+        const criteriaStr =
+          typeof criteria === 'string'
+            ? `"${criteria.replace(/"/g, '""')}"`
+            : typeof criteria === 'object' && criteria && 'value' in criteria
+              ? `NA()`
+              : criteria;
+
+        const formula = `=AVERAGEIFS(${avgRangeRef},${criteriaRangeRef},${criteriaStr})`;
+        const expected = evaluateHF(formula, grid);
+
+        const actual = toPlain(
+          runtime.fn_AVERAGEIFS(toRuntimeValue(ar), toRuntimeValue(cr), toRuntimeValue(criteria)),
+        );
+
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000004 },
+    );
+  });
+});
+
+describe('PROP-CG-INDEX: INDEX function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(
+        range2D,
+        fc.integer({ min: 1, max: 10 }),
+        fc.integer({ min: 1, max: 10 }),
+        (array, rowNum, colNum) => {
+          const rows = array.length;
+          const cols = array[0]?.length || 0;
+
+          const arrayRef = `A1:${String.fromCharCode(64 + cols)}${rows}`;
+          const formula = `=INDEX(${arrayRef},${rowNum},${colNum})`;
+          const expected = evaluateHF(formula, array);
+
+          const actual = toPlain(
+            runtime.fn_INDEX(toRuntimeValue(array), toRuntimeValue(rowNum), toRuntimeValue(colNum)),
+          );
+
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000005 },
+    );
+  });
+});
+
+describe('PROP-CG-MATCH: MATCH function', () => {
+  it('should match HyperFormula with exact match', () => {
+    fc.assert(
+      fc.property(
+        fc.array(mixedValue, { minLength: 1, maxLength: 10 }),
+        mixedValue,
+        (array, lookupValue) => {
+          // Convert to column array
+          const lookupArray = array.map((v) => [v]);
+          const rows = lookupArray.length;
+
+          const arrayRef = `A1:A${rows}`;
+          const lookupStr =
+            typeof lookupValue === 'string'
+              ? `"${lookupValue.replace(/"/g, '""')}"`
+              : typeof lookupValue === 'object' && lookupValue && 'value' in lookupValue
+                ? `NA()`
+                : lookupValue;
+
+          const formula = `=MATCH(${lookupStr},${arrayRef},0)`;
+          const expected = evaluateHF(formula, lookupArray);
+
+          const actual = toPlain(
+            runtime.fn_MATCH(toRuntimeValue(lookupValue), toRuntimeValue(lookupArray), 0),
+          );
+
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000006 },
+    );
+  });
+});
+
+describe('PROP-CG-XLOOKUP: XLOOKUP function', () => {
+  it('should match HyperFormula with exact match', () => {
+    fc.assert(
+      fc.property(
+        fc.array(mixedValue, { minLength: 1, maxLength: 10 }),
+        fc.array(mixedValue, { minLength: 1, maxLength: 10 }),
+        mixedValue,
+        (lookupArr, returnArr, lookupValue) => {
+          // Ensure same length
+          const len = Math.min(lookupArr.length, returnArr.length);
+          const la = lookupArr.slice(0, len);
+          const ra = returnArr.slice(0, len);
+
+          // Convert to column arrays
+          const lookupArray = la.map((v) => [v]);
+          const returnArray = ra.map((v) => [v]);
+
+          const lookupArrayRef = `A1:A${len}`;
+          const returnArrayRef = `B1:B${len}`;
+          const lookupStr =
+            typeof lookupValue === 'string'
+              ? `"${lookupValue.replace(/"/g, '""')}"`
+              : typeof lookupValue === 'object' && lookupValue && 'value' in lookupValue
+                ? `NA()`
+                : lookupValue;
+
+          // HyperFormula may not support XLOOKUP - use VLOOKUP as fallback
+          // Build combined grid
+          const grid = lookupArray.map((row, i) => [...row, ...returnArray[i]]);
+
+          // Try XLOOKUP if available, otherwise use INDEX/MATCH
+          const formula = `=IFERROR(INDEX(${returnArrayRef},MATCH(${lookupStr},${lookupArrayRef},0)),NA())`;
+          const expected = evaluateHF(formula, grid);
+
+          const actual = toPlain(
+            runtime.fn_XLOOKUP(
+              toRuntimeValue(lookupValue),
+              toRuntimeValue(lookupArray),
+              toRuntimeValue(returnArray),
+            ),
+          );
+
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, endOnFailure: true, seed: 3000000007 },
+    );
+  });
+});

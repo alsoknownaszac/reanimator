@@ -12,6 +12,7 @@
  */
 import * as XLSX from 'xlsx';
 import { readFileSync } from 'fs';
+import { uploadWorkbook } from './lib/upload.js';
 
 interface Stats {
   count: number;
@@ -59,25 +60,20 @@ function generateUniqueGold01(userId: number): Buffer {
 async function uploadAnalyze(
   baseUrl: string,
   fileBytes: Buffer,
-): Promise<{ id: string; latency: number; status: number }> {
-  const FormData = (await import('form-data')).default;
-  const form = new FormData();
-  form.append('file', fileBytes, 'gold-variant.xlsx');
-
+): Promise<{ id: string; latency: number; status: number; inputs: any[] }> {
   const start = Date.now();
-  const response = await fetch(`${baseUrl}/v1/analyses`, {
-    method: 'POST',
-    headers: form.getHeaders() as Record<string, string>,
-    body: form as any,
-  });
+  const { id, status, body } = await uploadWorkbook(baseUrl, fileBytes, 'gold-variant.xlsx');
   const latency = Date.now() - start;
 
-  if (response.ok) {
-    const data = await response.json();
-    return { id: data.id, latency, status: response.status };
-  } else {
-    throw new Error(`Upload failed: ${response.status} ${await response.text()}`);
+  if (status !== 201) {
+    const error: any = new Error(`Upload failed: ${status} ${JSON.stringify(body)}`);
+    error.status = status;
+    error.code = body?.error?.code;
+    error.body = body;
+    throw error;
   }
+
+  return { id, latency, status, inputs: body.inputs || [] };
 }
 
 async function reanimate(
@@ -173,6 +169,7 @@ async function runUser(
   config: LoadTestConfig,
   userId: number,
   stats: { upload: Stats; reanimate: Stats; compute: Stats },
+  isFirstUser: boolean = false,
 ): Promise<void> {
   try {
     // Generate unique variant
@@ -180,54 +177,78 @@ async function runUser(
 
     // Upload + analyze
     stats.upload.count++;
+    const uploadStart = Date.now();
     try {
-      const { id, latency } = await uploadAnalyze(config.baseUrl, fileBytes);
+      const { id, latency, inputs } = await uploadAnalyze(config.baseUrl, fileBytes);
       stats.upload.success++;
       stats.upload.latencies.push(latency);
 
       // Reanimate
       stats.reanimate.count++;
+      const reanimateStart = Date.now();
       try {
         const { latency: reanimateLatency } = await reanimate(config.baseUrl, id);
         stats.reanimate.success++;
         stats.reanimate.latencies.push(reanimateLatency);
 
+        // Build inputs object from analysis
+        const computeInputs: Record<string, unknown> = {};
+        for (const input of inputs) {
+          if (input.id) {
+            computeInputs[input.id] = input.value;
+          }
+        }
+
         // Compute 3 times
-        const dummyInputs = {
-          input_0: 150,
-          input_1: 0.08,
-          input_2: 250,
-          input_3: 0.08,
-          input_4: 350,
-          input_5: 0.08,
-        };
         for (let i = 0; i < 3; i++) {
           stats.compute.count++;
+          const computeStart = Date.now();
           try {
-            const { latency: computeLatency } = await compute(config.baseUrl, id, dummyInputs);
+            const { latency: computeLatency } = await compute(config.baseUrl, id, computeInputs);
             stats.compute.success++;
             stats.compute.latencies.push(computeLatency);
           } catch (err: any) {
+            const latency = Date.now() - computeStart;
+            stats.compute.latencies.push(latency);
             const code = err.code || err.message || 'UNKNOWN';
             stats.compute.errors.set(code, (stats.compute.errors.get(code) || 0) + 1);
+            if (isFirstUser) {
+              throw err;
+            }
           }
         }
       } catch (err: any) {
+        const latency = Date.now() - reanimateStart;
+        stats.reanimate.latencies.push(latency);
         const code = err.code || err.message || 'UNKNOWN';
         if (err.status === 503 && code === 'BUSY') {
           stats.reanimate.busy++;
         }
         stats.reanimate.errors.set(code, (stats.reanimate.errors.get(code) || 0) + 1);
+        if (isFirstUser) {
+          throw err;
+        }
       }
     } catch (err: any) {
-      const code = err.code || err.message || 'UNKNOWN';
+      const latency = Date.now() - uploadStart;
+      stats.upload.latencies.push(latency);
+      const code = err.code || err.body?.error?.code || err.message || 'UNKNOWN';
       if (err.status === 503 && code === 'BUSY') {
         stats.upload.busy++;
       }
       stats.upload.errors.set(code, (stats.upload.errors.get(code) || 0) + 1);
+      if (isFirstUser) {
+        console.error('\n❌ FIRST USER UPLOAD FAILED:');
+        console.error(`Status: ${err.status || 'unknown'}`);
+        console.error(`Response:`, err.body || err.message);
+        process.exit(1);
+      }
     }
   } catch (err) {
     console.error(`User ${userId} failed:`, err);
+    if (isFirstUser) {
+      process.exit(1);
+    }
   }
 }
 
@@ -259,7 +280,10 @@ async function main() {
   const wallStart = Date.now();
 
   // Run all users concurrently
-  await Promise.all(Array.from({ length: config.numUsers }, (_, i) => runUser(config, i, stats)));
+  const userPromises = Array.from({ length: config.numUsers }, (_, i) =>
+    runUser(config, i, stats, i === 0),
+  );
+  await Promise.all(userPromises);
 
   const wallTime = Date.now() - wallStart;
   clearInterval(healthInterval);

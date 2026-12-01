@@ -147,8 +147,8 @@ export async function analysesRoutes(
       }
 
       // Parse workbook using worker pool
-      let workbook;
-      let analysisData;
+      let workbook: any;
+      let analysisData: any;
       try {
         const workerResult = (await opts.workerPool.analyze({
           fileBytes: new Uint8Array(buffer),

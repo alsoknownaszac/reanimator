@@ -803,6 +803,468 @@ function fn_VLOOKUP(lookup_value: RuntimeValue, table: RuntimeValue[][], col_ind
 }
 
 // ============================================================================
+// Functions: Modern Set (IFERROR, SUMIFS, COUNTIFS, AVERAGEIFS, INDEX, MATCH, XLOOKUP)
+// ============================================================================
+
+function fn_IFERROR(value: RuntimeValue, value_if_error: RuntimeValue): RuntimeValue {
+  // If value is any error, return value_if_error; otherwise value
+  if (isError(value)) return value_if_error;
+  return value;
+}
+
+function fn_SUMIFS(sum_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): RuntimeValue {
+  // Validate that criteria come in pairs (criteria_range, criteria)
+  if (criteria_pairs.length % 2 !== 0) {
+    return { error: '#VALUE!' };
+  }
+
+  const flatSum = flattenRange(sum_range);
+  const sumRows = sum_range.length;
+  const sumCols = sum_range[0]?.length || 0;
+
+  // Build list of criteria ranges and criteria
+  const criteriaList: Array<{ range: RuntimeValue[][]; criteria: RuntimeValue }> = [];
+  for (let i = 0; i < criteria_pairs.length; i += 2) {
+    const range = criteria_pairs[i] as RuntimeValue[][];
+    const criteria = criteria_pairs[i + 1] as RuntimeValue;
+    
+    if (!Array.isArray(range)) {
+      return { error: '#VALUE!' };
+    }
+
+    // Check shape matches sum_range
+    if (range.length !== sumRows || range[0]?.length !== sumCols) {
+      return { error: '#VALUE!' };
+    }
+
+    criteriaList.push({ range, criteria });
+  }
+
+  let sum = 0;
+
+  // Check each cell in sum_range
+  for (let r = 0; r < sumRows; r++) {
+    for (let c = 0; c < sumCols; c++) {
+      const sumVal = sum_range[r][c];
+      if (isError(sumVal)) return sumVal;
+
+      // Check if this cell matches ALL criteria (AND)
+      let allMatch = true;
+      for (const { range, criteria } of criteriaList) {
+        const cellVal = range[r][c];
+        if (isError(cellVal)) return cellVal;
+        
+        if (!matchCriteria(cellVal, criteria)) {
+          allMatch = false;
+          break;
+        }
+      }
+
+      if (allMatch && typeof sumVal === 'number') {
+        sum += sumVal;
+      }
+    }
+  }
+
+  return sum;
+}
+
+function fn_COUNTIFS(...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): RuntimeValue {
+  // Validate that criteria come in pairs
+  if (criteria_pairs.length % 2 !== 0) {
+    return { error: '#VALUE!' };
+  }
+
+  if (criteria_pairs.length === 0) {
+    return { error: '#VALUE!' };
+  }
+
+  // Get first range to determine shape
+  const firstRange = criteria_pairs[0] as RuntimeValue[][];
+  const rows = firstRange.length;
+  const cols = firstRange[0]?.length || 0;
+
+  // Build list of criteria ranges and criteria
+  const criteriaList: Array<{ range: RuntimeValue[][]; criteria: RuntimeValue }> = [];
+  for (let i = 0; i < criteria_pairs.length; i += 2) {
+    const range = criteria_pairs[i] as RuntimeValue[][];
+    const criteria = criteria_pairs[i + 1] as RuntimeValue;
+    
+    if (!Array.isArray(range)) {
+      return { error: '#VALUE!' };
+    }
+
+    // Check shape matches first range
+    if (range.length !== rows || range[0]?.length !== cols) {
+      return { error: '#VALUE!' };
+    }
+
+    criteriaList.push({ range, criteria });
+  }
+
+  let count = 0;
+
+  // Check each cell position
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      // Check if this position matches ALL criteria (AND)
+      let allMatch = true;
+      for (const { range, criteria } of criteriaList) {
+        const cellVal = range[r][c];
+        if (isError(cellVal)) return cellVal;
+        
+        if (!matchCriteria(cellVal, criteria)) {
+          allMatch = false;
+          break;
+        }
+      }
+
+      if (allMatch) {
+        count++;
+      }
+    }
+  }
+
+  return count;
+}
+
+function fn_AVERAGEIFS(average_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): RuntimeValue {
+  // Validate that criteria come in pairs
+  if (criteria_pairs.length % 2 !== 0) {
+    return { error: '#VALUE!' };
+  }
+
+  const avgRows = average_range.length;
+  const avgCols = average_range[0]?.length || 0;
+
+  // Build list of criteria ranges and criteria
+  const criteriaList: Array<{ range: RuntimeValue[][]; criteria: RuntimeValue }> = [];
+  for (let i = 0; i < criteria_pairs.length; i += 2) {
+    const range = criteria_pairs[i] as RuntimeValue[][];
+    const criteria = criteria_pairs[i + 1] as RuntimeValue;
+    
+    if (!Array.isArray(range)) {
+      return { error: '#VALUE!' };
+    }
+
+    // Check shape matches average_range
+    if (range.length !== avgRows || range[0]?.length !== avgCols) {
+      return { error: '#VALUE!' };
+    }
+
+    criteriaList.push({ range, criteria });
+  }
+
+  let sum = 0;
+  let count = 0;
+
+  // Check each cell in average_range
+  for (let r = 0; r < avgRows; r++) {
+    for (let c = 0; c < avgCols; c++) {
+      const avgVal = average_range[r][c];
+      if (isError(avgVal)) return avgVal;
+
+      // Check if this cell matches ALL criteria (AND)
+      let allMatch = true;
+      for (const { range, criteria } of criteriaList) {
+        const cellVal = range[r][c];
+        if (isError(cellVal)) return cellVal;
+        
+        if (!matchCriteria(cellVal, criteria)) {
+          allMatch = false;
+          break;
+        }
+      }
+
+      if (allMatch && typeof avgVal === 'number') {
+        sum += avgVal;
+        count++;
+      }
+    }
+  }
+
+  // AVERAGEIFS with no matching numbers → #DIV/0!
+  if (count === 0) return { error: '#DIV/0!' };
+
+  return sum / count;
+}
+
+function fn_INDEX(array: RuntimeValue[][], row_num: RuntimeValue, column_num?: RuntimeValue): RuntimeValue {
+  if (isError(row_num)) return row_num;
+  if (column_num !== undefined && isError(column_num)) return column_num;
+
+  const row = toNumber(row_num);
+  if (isError(row)) return row;
+
+  const rowIdx = Math.floor(row);
+
+  // row_num or column_num of 0 → unsupported (whole row/column)
+  if (rowIdx === 0) {
+    return { error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' };
+  }
+
+  const rows = array.length;
+  const cols = array[0]?.length || 0;
+
+  // Single column array - row only
+  if (cols === 1 && column_num === undefined) {
+    if (rowIdx < 1 || rowIdx > rows) return { error: '#REF!' };
+    return array[rowIdx - 1][0];
+  }
+
+  // Single row array - column only (but need to provide row_num=1)
+  if (rows === 1 && column_num !== undefined) {
+    const col = toNumber(column_num);
+    if (isError(col)) return col;
+    const colIdx = Math.floor(col);
+    
+    if (colIdx === 0) {
+      return { error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' };
+    }
+    
+    if (colIdx < 1 || colIdx > cols) return { error: '#REF!' };
+    return array[0][colIdx - 1];
+  }
+
+  // 2-D array - need both row and column
+  if (column_num === undefined) {
+    // For 2-D array, column is required
+    if (cols > 1) return { error: '#REF!' };
+    // Single column
+    if (rowIdx < 1 || rowIdx > rows) return { error: '#REF!' };
+    return array[rowIdx - 1][0];
+  }
+
+  const col = toNumber(column_num);
+  if (isError(col)) return col;
+  const colIdx = Math.floor(col);
+
+  if (colIdx === 0) {
+    return { error: '#REF!', reason: 'INDEX_WHOLE_ROW_OR_COLUMN' };
+  }
+
+  // Check bounds (1-based)
+  if (rowIdx < 1 || rowIdx > rows) return { error: '#REF!' };
+  if (colIdx < 1 || colIdx > cols) return { error: '#REF!' };
+
+  return array[rowIdx - 1][colIdx - 1];
+}
+
+function fn_MATCH(lookup_value: RuntimeValue, lookup_array: RuntimeValue[][], match_type: RuntimeValue = 1): RuntimeValue {
+  if (isError(lookup_value)) return lookup_value;
+  if (isError(match_type)) return match_type;
+
+  const matchTypeNum = toNumber(match_type);
+  if (isError(matchTypeNum)) return matchTypeNum;
+  const matchType = Math.floor(matchTypeNum);
+
+  // lookup_array must be 1-D (single row or single column)
+  const rows = lookup_array.length;
+  const cols = lookup_array[0]?.length || 0;
+
+  if (rows > 1 && cols > 1) {
+    return { error: '#N/A' }; // Multi-dimensional array
+  }
+
+  // Flatten to 1-D
+  const values = flattenRange(lookup_array);
+
+  // Check for errors in array
+  for (const val of values) {
+    if (isError(val)) return val;
+  }
+
+  if (matchType === 0) {
+    // Exact match (case-insensitive, wildcards allowed)
+    for (let i = 0; i < values.length; i++) {
+      const val = values[i];
+      
+      // Try wildcard match for strings
+      if (typeof lookup_value === 'string' && typeof val === 'string') {
+        if (matchWildcard(val, lookup_value)) {
+          return i + 1; // 1-based
+        }
+      } else {
+        // Case-insensitive equality
+        if (typeof lookup_value === 'string' && typeof val === 'string') {
+          if (lookup_value.toLowerCase() === val.toLowerCase()) {
+            return i + 1;
+          }
+        } else if (val === lookup_value) {
+          return i + 1;
+        }
+      }
+    }
+    return { error: '#N/A' };
+  } else if (matchType === 1) {
+    // Largest value <= lookup (assumes ascending order)
+    let lastMatch = -1;
+    for (let i = 0; i < values.length; i++) {
+      const cmp = compare(values[i], lookup_value);
+      if (isError(cmp)) continue;
+      
+      if (cmp <= 0) {
+        lastMatch = i;
+      } else {
+        break; // Assumes sorted
+      }
+    }
+    
+    if (lastMatch === -1) return { error: '#N/A' };
+    return lastMatch + 1; // 1-based
+  } else if (matchType === -1) {
+    // Smallest value >= lookup (assumes descending order)
+    let lastMatch = -1;
+    for (let i = 0; i < values.length; i++) {
+      const cmp = compare(values[i], lookup_value);
+      if (isError(cmp)) continue;
+      
+      if (cmp >= 0) {
+        lastMatch = i;
+      } else {
+        break; // Assumes sorted
+      }
+    }
+    
+    if (lastMatch === -1) return { error: '#N/A' };
+    return lastMatch + 1; // 1-based
+  }
+
+  return { error: '#N/A' };
+}
+
+function fn_XLOOKUP(
+  lookup_value: RuntimeValue,
+  lookup_array: RuntimeValue[][],
+  return_array: RuntimeValue[][],
+  if_not_found?: RuntimeValue,
+  match_mode: RuntimeValue = 0,
+  search_mode: RuntimeValue = 1,
+): RuntimeValue {
+  if (isError(lookup_value)) return lookup_value;
+  if (isError(match_mode)) return match_mode;
+  if (isError(search_mode)) return search_mode;
+
+  const matchModeNum = toNumber(match_mode);
+  if (isError(matchModeNum)) return matchModeNum;
+  const matchM = Math.floor(matchModeNum);
+
+  const searchModeNum = toNumber(search_mode);
+  if (isError(searchModeNum)) return searchModeNum;
+  const searchM = Math.floor(searchModeNum);
+
+  // Binary search modes are unsupported
+  if (searchM === 2 || searchM === -2) {
+    return { error: '#REF!', reason: 'XLOOKUP_BINARY_SEARCH' };
+  }
+
+  // Check for multi-column return (spilling) - must check before flattening
+  const returnCols = return_array[0]?.length || 0;
+  if (returnCols > 1) {
+    return { error: '#REF!', reason: 'XLOOKUP_SPILL' };
+  }
+
+  // Flatten arrays
+  const lookupVals = flattenRange(lookup_array);
+  const returnVals = flattenRange(return_array);
+
+  // Check lengths match
+  if (lookupVals.length !== returnVals.length) {
+    return { error: '#VALUE!' };
+  }
+
+  // Check for errors in arrays
+  for (const val of lookupVals) {
+    if (isError(val)) return val;
+  }
+  for (const val of returnVals) {
+    if (isError(val)) return val;
+  }
+
+  // Determine search order
+  const indices = searchM === -1 
+    ? Array.from({ length: lookupVals.length }, (_, i) => lookupVals.length - 1 - i)
+    : Array.from({ length: lookupVals.length }, (_, i) => i);
+
+  // Search for match
+  let matchIndex = -1;
+
+  if (matchM === 0) {
+    // Exact match
+    for (const i of indices) {
+      const val = lookupVals[i];
+      
+      if (typeof lookup_value === 'string' && typeof val === 'string') {
+        if (lookup_value.toLowerCase() === val.toLowerCase()) {
+          matchIndex = i;
+          break;
+        }
+      } else if (val === lookup_value) {
+        matchIndex = i;
+        break;
+      }
+    }
+  } else if (matchM === -1) {
+    // Exact or next smaller
+    let best = -1;
+    for (let i = 0; i < lookupVals.length; i++) {
+      const cmp = compare(lookupVals[i], lookup_value);
+      if (isError(cmp)) continue;
+      
+      if (cmp === 0) {
+        // Exact match - use search direction to pick first or last
+        matchIndex = searchM === -1 ? i : i;
+        // For search_mode=1, keep searching for first exact
+        if (searchM === 1) break;
+      } else if (cmp < 0) {
+        // lookupVals[i] < lookup_value
+        if (best === -1 || compare(lookupVals[i], lookupVals[best]) > 0) {
+          best = i;
+        }
+      }
+    }
+    if (matchIndex === -1 && best !== -1) matchIndex = best;
+  } else if (matchM === 1) {
+    // Exact or next larger
+    let best = -1;
+    for (let i = 0; i < lookupVals.length; i++) {
+      const cmp = compare(lookupVals[i], lookup_value);
+      if (isError(cmp)) continue;
+      
+      if (cmp === 0) {
+        matchIndex = i;
+        if (searchM === 1) break;
+      } else if (cmp > 0) {
+        // lookupVals[i] > lookup_value
+        if (best === -1 || compare(lookupVals[i], lookupVals[best]) < 0) {
+          best = i;
+        }
+      }
+    }
+    if (matchIndex === -1 && best !== -1) matchIndex = best;
+  } else if (matchM === 2) {
+    // Wildcard match
+    if (typeof lookup_value !== 'string') {
+      return if_not_found !== undefined ? if_not_found : { error: '#N/A' };
+    }
+    
+    for (const i of indices) {
+      const val = lookupVals[i];
+      if (typeof val === 'string' && matchWildcard(val, lookup_value)) {
+        matchIndex = i;
+        break;
+      }
+    }
+  }
+
+  if (matchIndex === -1) {
+    return if_not_found !== undefined ? if_not_found : { error: '#N/A' };
+  }
+
+  return returnVals[matchIndex];
+}
+
+// ============================================================================
 // Functions: Group D (PMT, PV, EDATE)
 // ============================================================================
 

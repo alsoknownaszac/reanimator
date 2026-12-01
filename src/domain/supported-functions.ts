@@ -11,12 +11,17 @@ export const SUPPORTED_FUNCTIONS = [
   'ABS',
   'AND',
   'AVERAGE',
+  'AVERAGEIFS',
   'COUNTIF',
+  'COUNTIFS',
   'EDATE',
   'FIND',
   'IF',
+  'IFERROR',
+  'INDEX',
   'LEFT',
   'LEN',
+  'MATCH',
   'MAX',
   'MIN',
   'PMT',
@@ -25,7 +30,9 @@ export const SUPPORTED_FUNCTIONS = [
   'ROUND',
   'SUM',
   'SUMIF',
+  'SUMIFS',
   'VLOOKUP',
+  'XLOOKUP',
 ] as const;
 
 export const SUPPORTED_FUNCTIONS_SET = new Set<string>(SUPPORTED_FUNCTIONS);
