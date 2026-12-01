@@ -2,6 +2,7 @@
  * POST /v1/analyses/:id/compute - Try it live
  */
 import type { FastifyInstance } from 'fastify';
+import type { Env } from '../../config/env.js';
 import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
 import { buildGraph } from '../../domain/graph/builder.js';
 import { analyze } from '../../domain/graph/analyze.js';
@@ -15,10 +16,16 @@ interface ComputeBody {
   inputs: Record<string, number | string | boolean | null>;
 }
 
-export async function computeRoutes(app: FastifyInstance) {
+export async function computeRoutes(app: FastifyInstance, opts: { env: Env }) {
   app.post(
     '/analyses/:id/compute',
     {
+      config: {
+        rateLimit: {
+          max: opts.env.RATE_LIMIT_COMPUTE,
+          timeWindow: '1 minute',
+        },
+      },
       schema: {
         description: 'Try it live - compute outputs from inputs',
         tags: ['analyses'],

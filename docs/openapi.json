@@ -52,6 +52,421 @@
           }
         }
       }
+    },
+    "/v1/analyses": {
+      "post": {
+        "tags": [
+          "analyses"
+        ],
+        "description": "Upload and analyze a spreadsheet",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "cells": {
+                            "type": "number"
+                          },
+                          "formulaCells": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "formulaCells": {
+                      "type": "number"
+                    },
+                    "functions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "cells": {
+                            "type": "number"
+                          },
+                          "supported": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "inputs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cell": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "outputs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cell": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "unsupported": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cell": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analyses/{id}": {
+      "get": {
+        "tags": [
+          "analyses"
+        ],
+        "description": "Get analysis by ID",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "sheets": {
+                      "type": "array"
+                    },
+                    "formulaCells": {
+                      "type": "number"
+                    },
+                    "functions": {
+                      "type": "array"
+                    },
+                    "inputs": {
+                      "type": "array"
+                    },
+                    "outputs": {
+                      "type": "array"
+                    },
+                    "unsupported": {
+                      "type": "array"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analyses/{id}/reanimate": {
+      "post": {
+        "tags": [
+          "analyses"
+        ],
+        "description": "Generate code and run proof",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scenarios": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 500
+                  },
+                  "seed": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "generated": {
+                      "type": "object",
+                      "properties": {
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "linesOfCode": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "proof": {
+                      "type": "object",
+                      "properties": {
+                        "reproduced": {
+                          "type": "object",
+                          "properties": {
+                            "cells": {
+                              "type": "number"
+                            },
+                            "of": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "breakdown": {
+                          "type": "object",
+                          "properties": {
+                            "formulaCells": {
+                              "type": "number"
+                            },
+                            "supported": {
+                              "type": "number"
+                            },
+                            "unsupported": {
+                              "type": "number"
+                            },
+                            "dependentOnUnsupported": {
+                              "type": "number"
+                            },
+                            "matched": {
+                              "type": "number"
+                            },
+                            "mismatched": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "scenario": {
+                          "type": "object",
+                          "properties": {
+                            "scenarios": {
+                              "type": "number"
+                            },
+                            "seed": {
+                              "type": "number"
+                            },
+                            "cellsChecked": {
+                              "type": "number"
+                            },
+                            "cellsAgreed": {
+                              "type": "number"
+                            },
+                            "oracleUnavailable": {
+                              "type": "number"
+                            },
+                            "counterexamplesCount": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "health": {
+                      "type": "object",
+                      "properties": {
+                        "findings": {
+                          "type": "array"
+                        }
+                      }
+                    },
+                    "notReproduced": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cell": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analyses/{id}/download": {
+      "get": {
+        "tags": [
+          "analyses"
+        ],
+        "description": "Download generated package",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analyses/{id}/compute": {
+      "post": {
+        "tags": [
+          "analyses"
+        ],
+        "description": "Try it live - compute outputs from inputs",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inputs": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "inputs"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outputs": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "servers": [

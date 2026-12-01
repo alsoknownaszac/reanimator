@@ -57,7 +57,40 @@ export async function reanimateRoutes(app: FastifyInstance) {
                   linesOfCode: { type: 'number' },
                 },
               },
-              proof: { type: 'object' },
+              proof: {
+                type: 'object',
+                properties: {
+                  reproduced: {
+                    type: 'object',
+                    properties: {
+                      cells: { type: 'number' },
+                      of: { type: 'number' },
+                    },
+                  },
+                  breakdown: {
+                    type: 'object',
+                    properties: {
+                      formulaCells: { type: 'number' },
+                      supported: { type: 'number' },
+                      unsupported: { type: 'number' },
+                      dependentOnUnsupported: { type: 'number' },
+                      matched: { type: 'number' },
+                      mismatched: { type: 'number' },
+                    },
+                  },
+                  scenario: {
+                    type: 'object',
+                    properties: {
+                      scenarios: { type: 'number' },
+                      seed: { type: 'number' },
+                      cellsChecked: { type: 'number' },
+                      cellsAgreed: { type: 'number' },
+                      oracleUnavailable: { type: 'number' },
+                      counterexamplesCount: { type: 'number' },
+                    },
+                  },
+                },
+              },
               health: {
                 type: 'object',
                 properties: {
@@ -134,6 +167,7 @@ export async function reanimateRoutes(app: FastifyInstance) {
           seed: packageResult.proof.scenario.seed,
           cellsChecked: packageResult.proof.scenario.cellsChecked,
           cellsAgreed: packageResult.proof.scenario.cellsAgreed,
+          oracleUnavailable: packageResult.proof.scenario.oracleUnavailable,
           counterexamplesCount: packageResult.proof.scenario.counterexamples.length,
         };
       }

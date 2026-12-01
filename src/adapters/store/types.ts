@@ -5,9 +5,11 @@ import type { ProofResult } from '../../domain/prove/types.js';
 import type { Finding } from '../../domain/detect/types.js';
 
 export interface CellRef {
+  id?: string; // IR input/output identifier
   cell: string;
   label?: string;
   type?: 'number' | 'string' | 'boolean' | 'date' | 'text';
+  value?: unknown; // For inputs only
 }
 
 export interface SheetInfo {
@@ -62,6 +64,7 @@ export interface ProofSummary {
     seed: number;
     cellsChecked: number;
     cellsAgreed: number;
+    oracleUnavailable: number;
     counterexamplesCount: number;
   };
 }

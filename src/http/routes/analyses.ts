@@ -4,18 +4,26 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'crypto';
+import type { Env } from '../../config/env.js';
 import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
 import { buildGraph } from '../../domain/graph/builder.js';
 import { analyze } from '../../domain/graph/analyze.js';
+import { compileWorkbook } from '../../domain/codegen/compiler.js';
 import { buildAnalysis } from '../../domain/analysis/builder.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
 
-export async function analysesRoutes(app: FastifyInstance) {
+export async function analysesRoutes(app: FastifyInstance, opts: { env: Env }) {
   // POST /analyses
   app.post(
     '/analyses',
     {
+      config: {
+        rateLimit: {
+          max: opts.env.RATE_LIMIT_UPLOADS,
+          timeWindow: '10 minutes',
+        },
+      },
       schema: {
         description: 'Upload and analyze a spreadsheet',
         tags: ['analyses'],
@@ -86,8 +94,26 @@ export async function analysesRoutes(app: FastifyInstance) {
       },
     },
     async (request, reply) => {
+      // Check content-type first
+      const contentType = request.headers['content-type'];
+      if (!contentType || !contentType.includes('multipart/form-data')) {
+        throw new AppError('FILE_MISSING', 'No file provided', 400);
+      }
+
       // Get file from multipart
-      const data = await request.file();
+      let data;
+      try {
+        data = await request.file();
+      } catch (err) {
+        // Map multipart errors
+        if (err instanceof Error) {
+          if (err.message.includes('FST_REQ_FILE_TOO_LARGE')) {
+            throw new AppError('FILE_TOO_LARGE', 'File exceeds 10 MB limit', 413);
+          }
+        }
+        // Other errors - probably invalid multipart
+        throw new AppError('FILE_MISSING', 'No file provided', 400);
+      }
 
       if (!data) {
         throw new AppError('FILE_MISSING', 'No file provided', 400);
@@ -130,8 +156,11 @@ export async function analysesRoutes(app: FastifyInstance) {
       const graph = buildGraph(workbook);
       const analysisData = analyze(workbook);
 
+      // Compile to get IR with input/output IDs
+      const ir = compileWorkbook(workbook, graph, analysisData, data.filename, buffer);
+
       // Build Analysis response
-      const analysis = buildAnalysis(id, data.filename, workbook, graph, analysisData);
+      const analysis = buildAnalysis(id, data.filename, workbook, graph, analysisData, ir);
 
       // Store
       store.set(id, buffer, analysis);
