@@ -511,6 +511,21 @@ function extractLabel(workbook: Workbook, address: string): string | undefined {
 
   // Combine: if both exist, combine them; otherwise use whichever is available
   if (rowLabel && colHeader) {
+    // Sanitize both for comparison
+    const sanitizedRow = sanitizeLabel(rowLabel);
+    const sanitizedCol = sanitizeLabel(colHeader);
+
+    // Avoid redundancy: if the column header is already part of the row label, skip it
+    // e.g., "Grand Total" + "Total" → "grand_total" (not "grand_total_total")
+    if (sanitizedRow.endsWith(`_${sanitizedCol}`) || sanitizedRow === sanitizedCol) {
+      return rowLabel;
+    }
+    // Also check if row label ends with the column header word
+    // e.g., "Total Sales" + "Sales" → "total_sales" (not "total_sales_sales")
+    if (sanitizedCol.length > 2 && sanitizedRow.includes(sanitizedCol)) {
+      return rowLabel;
+    }
+
     return `${rowLabel}_${colHeader}`;
   } else if (rowLabel) {
     return rowLabel;

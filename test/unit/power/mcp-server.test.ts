@@ -229,9 +229,10 @@ describe('TC-POWER-04: stdio smoke test', () => {
       },
     );
 
+    // Use tsx to run from source (dist may not exist in CI before build step)
     const transport = new StdioClientTransport({
-      command: 'node',
-      args: ['dist/power/server.js'],
+      command: 'npx',
+      args: ['tsx', 'src/power/server.ts'],
     });
 
     await client.connect(transport);
@@ -272,10 +273,10 @@ describe('TC-POWER-05: MCP protocol compliance from non-repo directory', () => {
       },
     );
 
-    // Start server from /tmp (different cwd)
+    // Start server from /tmp (different cwd) - use tsx to run from source
     const transport = new StdioClientTransport({
-      command: 'node',
-      args: [join(process.cwd(), 'dist/power/server.js')],
+      command: 'npx',
+      args: ['tsx', join(process.cwd(), 'src/power/server.ts')],
       env: {
         ...process.env,
         // Simulate Kiro passing workspace

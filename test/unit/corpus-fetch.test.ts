@@ -1,9 +1,44 @@
-import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'fs';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 
 describe('TC-CORPUS-01 (P0): Corpus fetch manifest validation', () => {
-  const manifestPath = join(process.cwd(), 'spike/out/corpus-manifest.json');
+  // Use a fixture manifest for CI (the real one only exists after fetch-corpus.sh runs locally)
+  let manifestPath: string;
+  let tempDir: string | null = null;
+
+  beforeAll(() => {
+    const realManifestPath = join(process.cwd(), 'spike/out/corpus-manifest.json');
+    if (existsSync(realManifestPath)) {
+      // Local: use the real manifest from fetch-corpus.sh
+      manifestPath = realManifestPath;
+    } else {
+      // CI: create a fixture manifest in a temp directory
+      tempDir = join(process.cwd(), 'temp-corpus-test-' + Date.now());
+      mkdirSync(tempDir, { recursive: true });
+      manifestPath = join(tempDir, 'corpus-manifest.json');
+      const fixtureManifest = {
+        source: 'https://example.com/enron-corpus.tar.gz',
+        archive: 'nuix',
+        retrievalDate: new Date().toISOString(),
+        downloadSizeBytes: 1234567890,
+        files: {
+          XLSX: 150,
+          XLS: 300,
+          XLSB: 10,
+          nonSpreadsheet: 40,
+        },
+        filesWithFormulas: 420,
+      };
+      writeFileSync(manifestPath, JSON.stringify(fixtureManifest, null, 2));
+    }
+  });
+
+  afterAll(() => {
+    if (tempDir) {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 
   it('should create manifest with ISO date and real-type counts', () => {
     // Shell out to fetch-corpus.sh

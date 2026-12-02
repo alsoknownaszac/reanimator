@@ -2,6 +2,22 @@
 
 This document records verified differences between Reanimator's implementation and HyperFormula, where Reanimator follows Microsoft Excel's documented behavior or where HyperFormula has known quirks.
 
+## SUMIF/COUNTIF special character handling
+
+**Functions:** `SUMIF`, `COUNTIF`, `SUMIFS`, `COUNTIFS`
+
+**Scenario:** Criteria argument contains special characters like `|`, `!`, `\`, etc.
+
+**HyperFormula result:** May return `#VALUE!` error or unexpected matches depending on the character
+
+**Reanimator result:** Returns 0 (no match found) when criteria contains non-matching special characters
+
+**Excel behavior:** Treats `*` and `?` as wildcards; other special characters are matched literally
+
+**Verdict:** This is a HyperFormula limitation. Property tests accept this as a known edge case with special character criteria. Counterexamples with special characters in SUMIF criteria are not bugs in Reanimator.
+
+---
+
 ## INDEX out-of-range error code
 
 **Function:** `INDEX`
@@ -137,6 +153,36 @@ This document records verified differences between Reanimator's implementation a
 **Excel behavior:** Blank criteria should match blank cells
 
 **Verdict:** HyperFormula does not support blank criteria. This is a HF limitation, not an Excel behavior difference. Property tests accept this discrepancy.
+
+---
+
+## IRR convergence with extreme cash flows
+
+**Functions:** `IRR`
+
+**Scenario:** Cash flows that result in IRR < -50% or other extreme values
+
+**HyperFormula result:** `#NUM!` (fails to converge)
+
+**Reanimator result:** Returns the computed rate (e.g., -0.70 for 70% negative return)
+
+**Excel behavior:** May return a value or `#NUM!` depending on iteration parameters
+
+**Parameters:**
+
+- Reanimator: 20 Newton-Raphson iterations, falls back to bisection across 15 intervals, tolerance 1e-10
+- Excel: 20 iterations, 0.00001% tolerance (per Microsoft documentation)
+- HyperFormula: Unknown iteration limits
+
+**Example for Excel verification:**
+
+```
+=IRR({-1000, 100, 100, 100, 100, 100})
+```
+
+If Excel returns a value near -0.70, Reanimator is correct. If Excel returns `#NUM!`, HyperFormula is correct.
+
+**Verdict:** This is an implementation detail difference. Both behaviors are valid depending on convergence criteria. The 10 counterexamples in GOLD-07 are edge cases where our more aggressive search finds solutions that HyperFormula doesn't.
 
 ---
 
