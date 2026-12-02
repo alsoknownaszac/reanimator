@@ -859,6 +859,11 @@ function fn_SUMIFS(sum_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue
     const range = criteria_pairs[i] as RuntimeValue[][];
     const criteria = criteria_pairs[i + 1] as RuntimeValue;
     
+    // Error criteria propagates immediately
+    if (isError(criteria)) {
+      return criteria;
+    }
+    
     if (!Array.isArray(range)) {
       return { error: '#VALUE!' };
     }
@@ -929,6 +934,11 @@ function fn_COUNTIFS(...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): Ru
     const range = criteria_pairs[i] as RuntimeValue[][];
     const criteria = criteria_pairs[i + 1] as RuntimeValue;
     
+    // Error criteria propagates immediately
+    if (isError(criteria)) {
+      return criteria;
+    }
+    
     if (!Array.isArray(range)) {
       return { error: '#VALUE!' };
     }
@@ -987,6 +997,11 @@ function fn_AVERAGEIFS(average_range: RuntimeValue[][], ...criteria_pairs: (Runt
   for (let i = 0; i < criteria_pairs.length; i += 2) {
     const range = criteria_pairs[i] as RuntimeValue[][];
     const criteria = criteria_pairs[i + 1] as RuntimeValue;
+    
+    // Error criteria propagates immediately
+    if (isError(criteria)) {
+      return criteria;
+    }
     
     if (!Array.isArray(range)) {
       return { error: '#VALUE!' };
@@ -1126,7 +1141,22 @@ function fn_MATCH(lookup_value: RuntimeValue, lookup_array: RuntimeValue[][], ma
   // Flatten to 1-D
   const values = flattenRange(lookup_array);
 
-  // Excel skips errors in lookup_array during search
+  // Check if ALL values are errors - if so, return first error
+  // Otherwise, skip errors during search and return #N/A if not found
+  let firstError: RuntimeValue | null = null;
+  let hasNonError = false;
+  for (const val of values) {
+    if (isError(val)) {
+      if (firstError === null) firstError = val;
+    } else {
+      hasNonError = true;
+    }
+  }
+  
+  // If all values are errors, return the first error
+  if (!hasNonError && firstError !== null) {
+    return firstError;
+  }
 
   if (matchType === 0) {
     // Exact match (case-insensitive, wildcards allowed)
@@ -1230,8 +1260,22 @@ function fn_XLOOKUP(
     return { error: '#VALUE!' };
   }
 
-  // Excel skips errors in lookup_array and return_array during search.
-  // Errors are only returned if the matching position contains an error.
+  // Check if ALL values in lookup array are errors - if so, return first error
+  // Otherwise, skip errors during search and return #N/A if not found
+  let firstError: RuntimeValue | null = null;
+  let hasNonError = false;
+  for (const val of lookupVals) {
+    if (isError(val)) {
+      if (firstError === null) firstError = val;
+    } else {
+      hasNonError = true;
+    }
+  }
+  
+  // If all values are errors, return the first error
+  if (!hasNonError && firstError !== null) {
+    return firstError;
+  }
 
   // Determine search order
   const indices = searchM === -1 

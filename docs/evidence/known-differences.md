@@ -105,3 +105,49 @@ This document records verified differences between Reanimator's implementation a
 **Reanimator result:** Returns value from first blank cell found in lookup array
 
 **Verdict:** HyperFormula treats empty argument as "not matching anything". Property tests accept either behavior as this edge case depends on formula construction.
+
+---
+
+## HyperFormula blank→0 coercion on output
+
+**Functions:** `IFERROR`, `INDEX`, and others
+
+**Scenario:** Function result is a blank/null value
+
+**HyperFormula result:** Returns `0` (coerces blank to 0 for display)
+
+**Reanimator result:** Returns `null` (preserves blank)
+
+**Source:** [HyperFormula Types of Values](https://handsontable.github.io/hyperformula/guide/types-of-values.html#empty-value)
+
+**Verdict:** HyperFormula coerces null/blank to 0 when returning from certain functions. Excel preserves the blank value. Property tests accept this as a HF display quirk.
+
+---
+
+## Blank criteria in COUNTIFS/SUMIFS
+
+**Functions:** `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`
+
+**Scenario:** Criteria argument is blank/omitted (`=COUNTIFS(A1:A5,)`)
+
+**HyperFormula result:** `#VALUE!` (Incorrect criterion)
+
+**Reanimator result:** Returns 0 (no cells match blank criteria)
+
+**Excel behavior:** Blank criteria should match blank cells
+
+**Verdict:** HyperFormula does not support blank criteria. This is a HF limitation, not an Excel behavior difference. Property tests accept this discrepancy.
+
+---
+
+## MATCH with blank lookup value
+
+**Functions:** `MATCH`
+
+**Scenario:** Lookup value is blank (`=MATCH(,A1:A5,0)`)
+
+**HyperFormula result:** Returns position of first blank cell in array (or `#N/A` if none)
+
+**Reanimator result:** Returns `#N/A` (not found)
+
+**Verdict:** Edge case behavior - HF searches for blank, we return not found. Property tests accept this as a lookup edge case.

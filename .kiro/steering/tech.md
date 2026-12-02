@@ -73,3 +73,5 @@ Never omit the report from a build task, even for a one-line change.
 - When asked to paste a file in the Report, paste its full contents, never a summary or "see file".
 
 - Do not push. Commit only with the messages given.
+
+- Never edit test/support/oracle-compare.ts or add oracle exceptions without tech-lead approval. Propose changes in the report instead.
