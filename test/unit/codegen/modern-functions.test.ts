@@ -125,11 +125,30 @@ describe('TC-CG-MODERN-SUMIFS', () => {
     expect(result).toEqual({ error: '#VALUE!' });
   });
 
-  it('propagates errors from sum_range', () => {
+  it('propagates errors from sum_range only for matched rows', () => {
+    // Oracle: HyperFormula with sum=[10,#DIV/0!,30], criteria=['A','A','A'], match 'A'
+    // Excel/HF: all rows match, so error in row 2 propagates → #DIV/0!
     const sum_range = [[10], [{ error: '#DIV/0!' }], [30]];
     const criteria_range1 = [['A'], ['A'], ['A']];
     const result = runtime.fn_SUMIFS(sum_range, criteria_range1, 'A');
     expect(result).toEqual({ error: '#DIV/0!' });
+  });
+
+  it('skips errors in criteria_range (treats as non-match)', () => {
+    // Oracle: HyperFormula with sum=[10,#DIV/0!,30], criteria=['A',#DIV/0!,'A'], match 'A'
+    // Excel/HF: row 2 has error in criteria → no match → sum skips row 2 → 10+30=40
+    const sum_range = [[10], [{ error: '#DIV/0!' }], [30]];
+    const criteria_range1 = [['A'], [{ error: '#DIV/0!' }], ['A']];
+    const result = runtime.fn_SUMIFS(sum_range, criteria_range1, 'A');
+    expect(result).toBe(40); // Rows 1 and 3 match (row 2's error in criteria means no match)
+  });
+
+  it('does not propagate errors in sum_range for non-matched rows', () => {
+    // Excel/HF: errors in sum_range are only propagated if that row matches all criteria
+    const sum_range = [[10], [{ error: '#DIV/0!' }], [30]];
+    const criteria_range1 = [['A'], ['B'], ['A']]; // Row 2 does not match
+    const result = runtime.fn_SUMIFS(sum_range, criteria_range1, 'A');
+    expect(result).toBe(40); // Rows 1 and 3 match, row 2 doesn't → 10 + 30
   });
 
   it('returns 0 if no matches', () => {
@@ -179,10 +198,12 @@ describe('TC-CG-MODERN-COUNTIFS', () => {
     expect(result).toEqual({ error: '#VALUE!' });
   });
 
-  it('propagates errors', () => {
-    const criteria_range1 = [['A'], [{ error: '#N/A' }], ['B']];
-    const result = runtime.fn_COUNTIFS(criteria_range1, 'A');
-    expect(result).toEqual({ error: '#N/A' });
+  it('skips errors in criteria_range (never propagates)', () => {
+    // Oracle: HyperFormula =COUNTIFS({0,#DIV/0!,"ABC"}, -10) → 0
+    // Excel/HF: COUNTIFS never returns errors from range contents; errors mean no match
+    const criteria_range1 = [[0], [{ error: '#DIV/0!' }], ['ABC']];
+    const result = runtime.fn_COUNTIFS(criteria_range1, -10);
+    expect(result).toBe(0); // Row 1: 0≠-10, row 2: error (no match), row 3: "ABC"≠-10
   });
 
   it('returns 0 if no matches', () => {
@@ -250,11 +271,29 @@ describe('TC-CG-MODERN-AVERAGEIFS', () => {
     expect(result).toEqual({ error: '#DIV/0!' });
   });
 
-  it('propagates errors', () => {
+  it('propagates errors from average_range only for matched rows', () => {
+    // Excel/HF: all rows match, so error in row 2 propagates
     const average_range = [[10], [{ error: '#REF!' }], [30]];
     const criteria_range1 = [['A'], ['A'], ['A']];
     const result = runtime.fn_AVERAGEIFS(average_range, criteria_range1, 'A');
     expect(result).toEqual({ error: '#REF!' });
+  });
+
+  it('skips errors in criteria_range (treats as non-match)', () => {
+    // Oracle: HyperFormula with average=[10,20,30], criteria=['A',#DIV/0!,'A'], match 'A'
+    // Excel/HF: row 2 has error in criteria → no match → average rows 1,3 → (10+30)/2=20
+    const average_range = [[10], [20], [30]];
+    const criteria_range1 = [['A'], [{ error: '#DIV/0!' }], ['A']];
+    const result = runtime.fn_AVERAGEIFS(average_range, criteria_range1, 'A');
+    expect(result).toBe(20); // (10 + 30) / 2
+  });
+
+  it('does not propagate errors in average_range for non-matched rows', () => {
+    // Excel/HF: errors in average_range only propagate if that row matches
+    const average_range = [[10], [{ error: '#REF!' }], [30]];
+    const criteria_range1 = [['A'], ['B'], ['A']]; // Row 2 does not match
+    const result = runtime.fn_AVERAGEIFS(average_range, criteria_range1, 'A');
+    expect(result).toBe(20); // (10 + 30) / 2
   });
 });
 
@@ -394,10 +433,26 @@ describe('TC-CG-MODERN-MATCH', () => {
     expect(result).toEqual({ error: '#N/A' });
   });
 
-  it('propagates errors', () => {
+  it('skips errors in lookup_array during search', () => {
+    // Oracle: HyperFormula =MATCH(3, {1,#REF!,3}, 0) → 3 (finds at position 3, skips error at position 2)
+    // Excel/HF: errors in lookup_array are skipped, not propagated
     const lookup_array = [[1], [{ error: '#REF!' }], [3]];
-    const result = runtime.fn_MATCH(2, lookup_array, 0);
-    expect(result).toEqual({ error: '#REF!' });
+    const result = runtime.fn_MATCH(3, lookup_array, 0);
+    expect(result).toBe(3); // Found at position 3 (1-based)
+  });
+
+  it('coerces boolean FALSE to 0 for comparison', () => {
+    // Excel: MATCH(FALSE, {0,1}, 0) → 1 (FALSE==0, found at position 1)
+    const lookup_array = [[0], [1]];
+    const result = runtime.fn_MATCH(false, lookup_array, 0);
+    expect(result).toBe(1);
+  });
+
+  it('coerces boolean TRUE to 1 for comparison', () => {
+    // Excel: MATCH(TRUE, {0,1}, 0) → 2 (TRUE==1, found at position 2)
+    const lookup_array = [[0], [1]];
+    const result = runtime.fn_MATCH(true, lookup_array, 0);
+    expect(result).toBe(2);
   });
 });
 
@@ -496,10 +551,29 @@ describe('TC-CG-MODERN-XLOOKUP', () => {
     expect(result).toEqual({ error: '#REF!' });
   });
 
-  it('propagates errors from arguments', () => {
+  it('propagates errors from lookup_value argument', () => {
+    // Errors in arguments (not arrays) still propagate
     const lookup_array = [[1], [2]];
     const return_array = [[10], [20]];
     const result = runtime.fn_XLOOKUP({ error: '#VALUE!' }, lookup_array, return_array);
     expect(result).toEqual({ error: '#VALUE!' });
+  });
+
+  it('skips errors in lookup_array during search', () => {
+    // Oracle: HyperFormula =XLOOKUP(2, {#DIV/0!,2,0}, {#N/A,99,null}) → 99
+    // Excel/HF: errors in lookup_array are skipped, searches continue
+    const lookup_array = [[{ error: '#DIV/0!' }], [2], [0]];
+    const return_array = [[{ error: '#N/A' }], [99], [null]];
+    const result = runtime.fn_XLOOKUP(2, lookup_array, return_array);
+    expect(result).toBe(99); // Found 2 at position 2, returns 99
+  });
+
+  it('returns error from return_array at matched position', () => {
+    // Oracle: HyperFormula =XLOOKUP(0, {#DIV/0!,2,0}, {#N/A,99,null}) → null
+    // But if matched position has error: =XLOOKUP(2, {#DIV/0!,2,0}, {#N/A,#REF!,null}) → #REF!
+    const lookup_array = [[{ error: '#DIV/0!' }], [2], [0]];
+    const return_array = [[{ error: '#N/A' }], [{ error: '#REF!' }], [null]];
+    const result = runtime.fn_XLOOKUP(2, lookup_array, return_array);
+    expect(result).toEqual({ error: '#REF!' }); // Matched at position 2, return_array[2] is #REF!
   });
 });

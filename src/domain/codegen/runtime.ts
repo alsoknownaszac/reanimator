@@ -806,6 +806,7 @@ function fn_VLOOKUP(lookup_value: RuntimeValue, table: RuntimeValue[][], col_ind
 
 function fn_IFERROR(value: RuntimeValue, value_if_error: RuntimeValue): RuntimeValue {
   // If value is any error, return value_if_error; otherwise value
+  // Note: blank cells are not errors, so IFERROR(blank, x) returns blank
   if (isError(value)) return value_if_error;
   return value;
 }
@@ -843,14 +844,16 @@ function fn_SUMIFS(sum_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue
   // Check each cell in sum_range
   for (let r = 0; r < sumRows; r++) {
     for (let c = 0; c < sumCols; c++) {
-      const sumVal = sum_range[r][c];
-      if (isError(sumVal)) return sumVal;
-
       // Check if this cell matches ALL criteria (AND)
       let allMatch = true;
       for (const { range, criteria } of criteriaList) {
         const cellVal = range[r][c];
-        if (isError(cellVal)) return cellVal;
+        
+        // Excel treats errors in criteria_range as "no match" for that position
+        if (isError(cellVal)) {
+          allMatch = false;
+          break;
+        }
         
         if (!matchCriteria(cellVal, criteria)) {
           allMatch = false;
@@ -858,8 +861,14 @@ function fn_SUMIFS(sum_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue
         }
       }
 
-      if (allMatch && typeof sumVal === 'number') {
-        sum += sumVal;
+      if (allMatch) {
+        // Only now check sum_range value (errors propagate only for matched rows)
+        const sumVal = sum_range[r][c];
+        if (isError(sumVal)) return sumVal;
+        
+        if (typeof sumVal === 'number') {
+          sum += sumVal;
+        }
       }
     }
   }
@@ -909,7 +918,13 @@ function fn_COUNTIFS(...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): Ru
       let allMatch = true;
       for (const { range, criteria } of criteriaList) {
         const cellVal = range[r][c];
-        if (isError(cellVal)) return cellVal;
+        
+        // Excel treats errors in criteria_range as "no match"
+        // COUNTIFS never returns errors from range contents
+        if (isError(cellVal)) {
+          allMatch = false;
+          break;
+        }
         
         if (!matchCriteria(cellVal, criteria)) {
           allMatch = false;
@@ -959,14 +974,16 @@ function fn_AVERAGEIFS(average_range: RuntimeValue[][], ...criteria_pairs: (Runt
   // Check each cell in average_range
   for (let r = 0; r < avgRows; r++) {
     for (let c = 0; c < avgCols; c++) {
-      const avgVal = average_range[r][c];
-      if (isError(avgVal)) return avgVal;
-
       // Check if this cell matches ALL criteria (AND)
       let allMatch = true;
       for (const { range, criteria } of criteriaList) {
         const cellVal = range[r][c];
-        if (isError(cellVal)) return cellVal;
+        
+        // Excel treats errors in criteria_range as "no match" for that position
+        if (isError(cellVal)) {
+          allMatch = false;
+          break;
+        }
         
         if (!matchCriteria(cellVal, criteria)) {
           allMatch = false;
@@ -974,9 +991,15 @@ function fn_AVERAGEIFS(average_range: RuntimeValue[][], ...criteria_pairs: (Runt
         }
       }
 
-      if (allMatch && typeof avgVal === 'number') {
-        sum += avgVal;
-        count++;
+      if (allMatch) {
+        // Only now check average_range value (errors propagate only for matched rows)
+        const avgVal = average_range[r][c];
+        if (isError(avgVal)) return avgVal;
+        
+        if (typeof avgVal === 'number') {
+          sum += avgVal;
+          count++;
+        }
       }
     }
   }
@@ -1068,15 +1091,15 @@ function fn_MATCH(lookup_value: RuntimeValue, lookup_array: RuntimeValue[][], ma
   // Flatten to 1-D
   const values = flattenRange(lookup_array);
 
-  // Check for errors in array
-  for (const val of values) {
-    if (isError(val)) return val;
-  }
+  // Excel skips errors in lookup_array during search
 
   if (matchType === 0) {
     // Exact match (case-insensitive, wildcards allowed)
     for (let i = 0; i < values.length; i++) {
       const val = values[i];
+      
+      // Skip errors in lookup array
+      if (isError(val)) continue;
       
       // Try wildcard match for strings
       if (typeof lookup_value === 'string' && typeof val === 'string') {
@@ -1084,12 +1107,23 @@ function fn_MATCH(lookup_value: RuntimeValue, lookup_array: RuntimeValue[][], ma
           return i + 1; // 1-based
         }
       } else {
-        // Case-insensitive equality
-        if (typeof lookup_value === 'string' && typeof val === 'string') {
-          if (lookup_value.toLowerCase() === val.toLowerCase()) {
+        // Excel coerces booleans to numbers for comparison: FALSE=0, TRUE=1
+        let lookupCmp = lookup_value;
+        let valCmp = val;
+        
+        if (typeof lookup_value === 'boolean') {
+          lookupCmp = lookup_value ? 1 : 0;
+        }
+        if (typeof val === 'boolean') {
+          valCmp = val ? 1 : 0;
+        }
+        
+        // Case-insensitive equality for strings
+        if (typeof lookupCmp === 'string' && typeof valCmp === 'string') {
+          if (lookupCmp.toLowerCase() === valCmp.toLowerCase()) {
             return i + 1;
           }
-        } else if (val === lookup_value) {
+        } else if (valCmp === lookupCmp) {
           return i + 1;
         }
       }
@@ -1172,13 +1206,8 @@ function fn_XLOOKUP(
     return { error: '#VALUE!' };
   }
 
-  // Check for errors in arrays
-  for (const val of lookupVals) {
-    if (isError(val)) return val;
-  }
-  for (const val of returnVals) {
-    if (isError(val)) return val;
-  }
+  // Excel skips errors in lookup_array and return_array during search.
+  // Errors are only returned if the matching position contains an error.
 
   // Determine search order
   const indices = searchM === -1 
@@ -1193,12 +1222,26 @@ function fn_XLOOKUP(
     for (const i of indices) {
       const val = lookupVals[i];
       
-      if (typeof lookup_value === 'string' && typeof val === 'string') {
-        if (lookup_value.toLowerCase() === val.toLowerCase()) {
+      // Skip errors in lookup array
+      if (isError(val)) continue;
+      
+      // Excel coerces booleans to numbers: FALSE=0, TRUE=1
+      let lookupCmp = lookup_value;
+      let valCmp = val;
+      
+      if (typeof lookup_value === 'boolean') {
+        lookupCmp = lookup_value ? 1 : 0;
+      }
+      if (typeof val === 'boolean') {
+        valCmp = val ? 1 : 0;
+      }
+      
+      if (typeof lookupCmp === 'string' && typeof valCmp === 'string') {
+        if (lookupCmp.toLowerCase() === valCmp.toLowerCase()) {
           matchIndex = i;
           break;
         }
-      } else if (val === lookup_value) {
+      } else if (valCmp === lookupCmp) {
         matchIndex = i;
         break;
       }
@@ -1259,6 +1302,10 @@ function fn_XLOOKUP(
     
     for (const i of indices) {
       const val = lookupVals[i];
+      
+      // Skip errors in lookup array
+      if (isError(val)) continue;
+      
       if (typeof val === 'string' && matchWildcard(val, lookup_value)) {
         matchIndex = i;
         break;
@@ -1270,6 +1317,7 @@ function fn_XLOOKUP(
     return if_not_found !== undefined ? if_not_found : { error: '#N/A' };
   }
 
+  // Return the matched value (may be an error at this position)
   return returnVals[matchIndex];
 }
 

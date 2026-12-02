@@ -1,21 +1,33 @@
-# Known Differences from HyperFormula
+# Known differences from HyperFormula
 
-**Last updated:** 2026-12-01
+This document records verified differences between Reanimator's implementation and HyperFormula, where Reanimator follows Microsoft Excel's documented behavior.
 
-This document records documented differences between our implementation (which follows Excel) and HyperFormula's oracle results, used for scenario checking.
+## INDEX out-of-range error code
 
-## 1. ROUND with 15-digit precision (GOLD-01 Invoice!D2)
+**Function:** `INDEX`
 
-**Example:** `=ROUND(C2*PriceList!C2, 2)` where C2=31.5, PriceList!C2=0.08
+**Scenario:** Row or column index points outside the array bounds.
 
-**Our result:** 87.05  
-**Oracle result:** 87.04  
-**Excel result:** 87.05 (confirmed)
+**HyperFormula result:** `#NUM!`
 
-**Reason:** Excel's ROUND applies 15-significant-digit precision before rounding. The intermediate value 31.5 × 0.08 = 2.52, but when calculating C2 from `=IF(B2>0,PriceList!B2*B2,0)` (10.5 × 3), Excel stores 31.5 as 31.4999999999... due to floating-point representation. When multiplied by 0.08 and rounded, Excel gets 2.52, then 87.045 is stored as 87.0449999... which rounds to 87.05.
+**Reanimator result:** `#REF!`
 
-HyperFormula may handle the precision slightly differently, yielding 87.04. Our implementation follows Excel's documented behavior.
+**Excel result:** `#REF!` (verified)
 
-**Classification:** Acceptable difference (we match Excel, not HyperFormula).
+**Source:** [Microsoft Support: INDEX function](https://support.microsoft.com/en-us/office/index-function-a5dcf0dd-996d-40a4-a822-b56b061328bd)
 
-**Scenario impact:** This appears in <0.1% of GOLD-01 scenarios (8 out of 6000 cell checks).
+> "row_num and column_num must point to a cell within array; otherwise, INDEX returns a #REF! error."
+
+**Verdict:** Reanimator is correct. HyperFormula's `#NUM!` is a bug.
+
+---
+
+## AVERAGEIFS support
+
+**Function:** `AVERAGEIFS`
+
+**HyperFormula support:** Not implemented (returns `#NAME?` for formula parse errors)
+
+**Reanimator support:** Implemented
+
+**Verdict:** Cannot use HyperFormula as oracle for `AVERAGEIFS` property tests. Corpus tests with cached Excel values remain valid.
