@@ -4,14 +4,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { WorkerPoolService } from '../../services/worker-pool.js';
 import type { ReanimateWorkerOutput } from '../../workers/reanimate-worker.js';
-import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
-import { buildGraph } from '../../domain/graph/builder.js';
-import { analyze } from '../../domain/graph/analyze.js';
-import { compileWorkbook } from '../../domain/codegen/compiler.js';
-import { emit } from '../../domain/codegen/emitter.js';
-import { prove } from '../../domain/prove/index.js';
-import { detectHardcodedConstants } from '../../domain/detect/hardcoded-constant.js';
-import { buildPackage } from '../../domain/report/package.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
 import type { ReanimationResult, ProofSummary } from '../../adapters/store/types.js';
@@ -126,44 +118,27 @@ export async function reanimateRoutes(
         throw new AppError('ANALYSIS_NOT_FOUND', 'Analysis not found', 404);
       }
 
-      // Validate outputs if provided
-      if (body.outputs && body.outputs.length > 0) {
-        // Check that all specified outputs are valid formula cells
-        const workbook = parseWorkbook(entry.fileBytes);
-        for (const cellRef of body.outputs) {
-          const parts = cellRef.split('!');
-          if (parts.length !== 2) {
-            throw new AppError('INVALID_CELL_REF', `Invalid cell reference: ${cellRef}`, 400);
-          }
-          const [sheetName, cellAddr] = parts;
-          const sheet = workbook.sheets.get(sheetName!);
-          if (!sheet) {
-            throw new AppError('INVALID_CELL_REF', `Sheet not found: ${sheetName}`, 400);
-          }
-          const cell = sheet.cells.get(cellAddr!);
-          if (!cell || !cell.formula) {
-            throw new AppError('INVALID_CELL_REF', `Not a formula cell: ${cellRef}`, 400);
-          }
-        }
-      }
+      // Note: output validation removed - it required parsing workbook on main thread
+      // The worker will handle the full workbook processing
 
       const scenarios = Math.min(body.scenarios ?? 100, 500);
       const seed = body.seed;
 
-      const workbook = parseWorkbook(entry.fileBytes);
-      const graph = buildGraph(workbook);
-      const analysisData = analyze(workbook);
-      const supportedCount = analysisData.supportedFormulas.length;
+      // Estimate supported formula count from functions list
+      const supportedFunctionCells = entry.analysis.functions
+        .filter((f) => f.supported)
+        .reduce((sum, f) => sum + f.cells, 0);
 
+      // Scale scenarios based on formula cell count
       let actualScenarios = scenarios;
-      if (supportedCount > 2000) {
+      if (supportedFunctionCells > 2000) {
         // Scale down: 2000 cells → 500 scenarios, 10000 cells → 100 scenarios
-        actualScenarios = Math.max(100, Math.floor((2000 / supportedCount) * scenarios));
+        actualScenarios = Math.max(100, Math.floor((2000 / supportedFunctionCells) * scenarios));
       }
 
-      // Generate package using worker pool
+      // Generate package using worker pool - ALL heavy work happens in worker
       const fileName = entry.analysis.fileName;
-      const formulaCellCount = workbook.formulaCellCount;
+      const formulaCellCount = entry.analysis.formulaCells;
 
       const workerResult = (await opts.workerPool.reanimate({
         fileBytes: new Uint8Array(entry.fileBytes),
@@ -177,30 +152,8 @@ export async function reanimateRoutes(
 
       const packageResult = workerResult.result;
 
-      // Extract generated source, inputs with values, and output IDs from IR
-      const ir = compileWorkbook(workbook, graph, analysisData, fileName, entry.fileBytes);
-      const generatedSource = emit(ir);
-
-      // Build inputs with their workbook values
-      const inputsWithValues = ir.inputs.map((input) => {
-        const parts = input.ref.split('!');
-        const sheetName = parts[0] ?? '';
-        const cellRef = parts[1] ?? '';
-        const sheet = workbook.sheets.get(sheetName);
-        const cell = sheet?.cells.get(cellRef);
-        return {
-          id: input.id,
-          value: cell?.value ?? null,
-        };
-      });
-
-      // Extract output IDs
-      const outputIds = ir.outputs.map((output) => output.id);
-
-      // Count lines of code in model.ts
-      const modelTs = packageResult.zip;
-      // We need to unzip to count lines - for now, estimate
-      const linesOfCode = 100; // Placeholder - actual impl would unzip and count
+      // Count lines of code in generated source
+      const linesOfCode = packageResult.generatedSource.split('\n').length;
 
       // Build proof summary (without agreeing scenarios list)
       const proof: ProofSummary = {
@@ -237,9 +190,9 @@ export async function reanimateRoutes(
         health: packageResult.health,
         notReproduced: entry.analysis.unsupported,
         zipBytes: packageResult.zip,
-        generatedSource,
-        inputsWithValues,
-        outputIds,
+        generatedSource: packageResult.generatedSource,
+        inputsWithValues: packageResult.inputsWithValues,
+        outputIds: packageResult.outputIds,
       };
 
       // Store result

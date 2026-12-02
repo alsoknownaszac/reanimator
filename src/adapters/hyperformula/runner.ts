@@ -101,6 +101,9 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
     hf.setSheetContent(sheetId, data);
   }
 
+  // Store statements for use in evaluate
+  const statements = ir.statements;
+
   return {
     evaluate(inputValues: Record<string, unknown>): Record<string, unknown> {
       // Build batch update array for all inputs
@@ -148,11 +151,14 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
         });
       }
 
-      // Read all formula cell values (only the ones we tracked)
+      // Read all formula cell values (only statements, not inputs)
       const results: Record<string, unknown> = {};
 
       // For each supported formula, read its value
-      for (const [address, coords] of addressToCoords.entries()) {
+      for (const stmt of statements) {
+        const coords = addressToCoords.get(stmt.ref);
+        if (!coords) continue;
+
         const cellValue = hf.getCellValue({
           sheet: coords.sheetId,
           col: coords.col,
@@ -171,7 +177,7 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
         }
 
         // Store by address (caller will map to identifier)
-        results[address] = ourValue;
+        results[stmt.ref] = ourValue;
       }
 
       return results;

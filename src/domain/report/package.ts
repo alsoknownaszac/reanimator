@@ -32,6 +32,9 @@ export interface BuildPackageResult {
   proof: ProofResult;
   health: { findings: Finding[] };
   analysis: Analysis;
+  generatedSource: string;
+  inputsWithValues: Array<{ id: string; value: unknown }>;
+  outputIds: string[];
   profiling?: {
     stages: Array<{
       stage: string;
@@ -160,11 +163,30 @@ export async function buildPackage(
 
   const totalMs = Date.now() - startTime;
 
+  // Build inputs with their workbook values
+  const inputsWithValues = ir.inputs.map((input) => {
+    const parts = input.ref.split('!');
+    const sheetName = parts[0] ?? '';
+    const cellRef = parts[1] ?? '';
+    const sheet = workbook.sheets.get(sheetName);
+    const cell = sheet?.cells.get(cellRef);
+    return {
+      id: input.id,
+      value: cell?.value ?? null,
+    };
+  });
+
+  // Extract output IDs
+  const outputIds = ir.outputs.map((output) => output.id);
+
   return {
     zip,
     proof,
     health,
     analysis,
+    generatedSource: modelTs,
+    inputsWithValues,
+    outputIds,
     ...(enableProfiling
       ? {
           profiling: {
