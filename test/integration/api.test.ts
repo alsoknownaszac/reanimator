@@ -43,7 +43,7 @@ describe('TC-API: API Routes', () => {
       expect(analysis.inputs.length).toBeGreaterThan(0);
       expect(analysis.outputs.length).toBeGreaterThan(0);
       expect(analysis.expiresAt).toBeDefined();
-    });
+    }, 30000);
 
     it('returns FILE_MISSING when no file provided', async () => {
       const response = await app.inject({

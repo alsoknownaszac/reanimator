@@ -75,3 +75,5 @@ Never omit the report from a build task, even for a one-line change.
 - Do not push. Commit only with the messages given.
 
 - Never edit test/support/oracle-compare.ts or add oracle exceptions without tech-lead approval. Propose changes in the report instead.
+
+- Never use --no-verify or any other way to bypass hooks. If a hook fails, stop and report the output.

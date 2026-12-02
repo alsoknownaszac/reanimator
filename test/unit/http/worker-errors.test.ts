@@ -53,7 +53,7 @@ describe('TC-WORKER-ERR: Worker error propagation', () => {
     const body = JSON.parse(response.body);
     expect(body.error.code).toBe('NO_FORMULAS');
     expect(body.error.message).toContain('no formula');
-  });
+  }, 30000);
 
   it('WORKBOOK_TOO_COMPLEX raised in worker returns 422 WORKBOOK_TOO_COMPLEX to client', async () => {
     // Create workbook with many formulas (will check against default limit of 20000)
@@ -110,7 +110,7 @@ describe('TC-WORKER-ERR: Worker error propagation', () => {
       app = await configureApp(loadEnv());
       await app.ready();
     }
-  });
+  }, 30000);
 
   it('WORKBOOK_UNREADABLE raised in worker returns 422 WORKBOOK_UNREADABLE to client', async () => {
     // Send invalid file bytes

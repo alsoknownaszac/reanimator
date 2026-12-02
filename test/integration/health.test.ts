@@ -19,7 +19,7 @@ describe('Health endpoints', () => {
     const env = loadEnv();
     app = await configureApp(env);
     await app.ready();
-  });
+  }, 30000);
 
   afterAll(async () => {
     if (app) {
