@@ -622,16 +622,27 @@ function parseCriteria(criteria: RuntimeValue): { op: string; value: any } | nul
   }
   
   if (criteria === null) {
-    return { op: '=', value: 0 };
+    // null criteria matches blank cells only (not 0)
+    return { op: '=', value: null };
   }
   
   const str = String(criteria);
+  
+  // Empty string criteria matches blank cells
+  if (str === '') {
+    return { op: '=', value: null };
+  }
   
   // Check for operator prefix
   const match = str.match(/^(=|<>|<=|>=|<|>)(.*)$/);
   if (match) {
     const op = match[1];
     const valueStr = match[2].trim();
+    
+    // Empty string after operator means match blanks
+    if (valueStr === '') {
+      return { op, value: null };
+    }
     
     // Try to parse as number
     const num = Number(valueStr);
@@ -660,32 +671,53 @@ function matchCriteria(cellValue: RuntimeValue, criteria: RuntimeValue): boolean
   
   const { op, value } = parsed;
   
-  // Handle wildcards for text
+  // Handle wildcards for text (only for non-null values)
   if (typeof value === 'string' && (value.includes('*') || value.includes('?'))) {
+    // Null cells don't match wildcards
+    if (cellValue === null) return false;
     const cellStr = typeof cellValue === 'string' ? cellValue : String(cellValue);
     return matchWildcard(cellStr, value);
   }
   
-  // Type coercion for comparison
-  let cellVal: number | string | boolean | null = cellValue;
-  if (cellVal === null) cellVal = 0;
+  // Handle null criteria (matches blank cells only)
+  if (value === null) {
+    // Treat undefined as null (blank) for jagged arrays
+    const isBlank = cellValue === null || cellValue === undefined;
+    if (op === '=') return isBlank;
+    if (op === '<>') return !isBlank;
+    // For numeric comparisons, null is treated as 0
+    const cellNum = isBlank ? 0 : (typeof cellValue === 'number' ? cellValue : NaN);
+    if (isNaN(cellNum)) return false;
+    if (op === '<') return cellNum < 0;
+    if (op === '>') return cellNum > 0;
+    if (op === '<=') return cellNum <= 0;
+    if (op === '>=') return cellNum >= 0;
+    return false;
+  }
+  
+  // Handle null/undefined cell value with non-null criteria
+  // Per Excel/HF: blank cells don't match numeric criteria (blank ≠ 0)
+  if (cellValue === null || cellValue === undefined) {
+    // Blank only matches empty string criteria (already handled as null above)
+    return false;
+  }
   
   if (op === '=') {
-    if (typeof value === 'string' && typeof cellVal === 'string') {
-      return value.toLowerCase() === cellVal.toLowerCase(); // Case-insensitive
+    if (typeof value === 'string' && typeof cellValue === 'string') {
+      return value.toLowerCase() === cellValue.toLowerCase(); // Case-insensitive
     }
-    return cellVal === value;
+    return cellValue === value;
   }
   
   if (op === '<>') {
-    if (typeof value === 'string' && typeof cellVal === 'string') {
-      return value.toLowerCase() !== cellVal.toLowerCase();
+    if (typeof value === 'string' && typeof cellValue === 'string') {
+      return value.toLowerCase() !== cellValue.toLowerCase();
     }
-    return cellVal !== value;
+    return cellValue !== value;
   }
   
   // Numeric comparisons - use compare helper for type safety
-  const cmpResult = compare(cellVal, value);
+  const cmpResult = compare(cellValue, value);
   if (isError(cmpResult)) return false;
   
   if (op === '<') return cmpResult < 0;

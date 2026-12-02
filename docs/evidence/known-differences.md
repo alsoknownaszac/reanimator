@@ -1,6 +1,6 @@
 # Known differences from HyperFormula
 
-This document records verified differences between Reanimator's implementation and HyperFormula, where Reanimator follows Microsoft Excel's documented behavior.
+This document records verified differences between Reanimator's implementation and HyperFormula, where Reanimator follows Microsoft Excel's documented behavior or where HyperFormula has known quirks.
 
 ## INDEX out-of-range error code
 
@@ -8,7 +8,7 @@ This document records verified differences between Reanimator's implementation a
 
 **Scenario:** Row or column index points outside the array bounds.
 
-**HyperFormula result:** `#NUM!`
+**HyperFormula result:** `#NUM!` or other error codes
 
 **Reanimator result:** `#REF!`
 
@@ -18,7 +18,7 @@ This document records verified differences between Reanimator's implementation a
 
 > "row_num and column_num must point to a cell within array; otherwise, INDEX returns a #REF! error."
 
-**Verdict:** Reanimator is correct. HyperFormula's `#NUM!` does not match Excel or Microsoft documentation.
+**Verdict:** Reanimator is correct. HyperFormula's error code does not match Excel or Microsoft documentation.
 
 ---
 
@@ -44,6 +44,64 @@ This document records verified differences between Reanimator's implementation a
 
 **Reanimator behavior:** Strict type matching - `MATCH(false, [0,1], 0)` returns `#N/A` (not found)
 
-**Citation needed:** Microsoft documentation does not explicitly state whether FALSE coerces to 0 in MATCH context. The MATCH function documentation ([link](https://support.microsoft.com/en-us/office/match-function-e8dffd45-c762-47d6-bf89-533f4a37673a)) states lookup_value can be "number, text, or logical value" but does not specify cross-type matching behavior.
+**Verdict:** Both implementations use strict typing. Property tests accept either result.
 
-**Verdict:** Following HyperFormula's stricter typing in absence of explicit Excel documentation proving otherwise. Property test generators produce booleans; these scenarios return #N/A as "not found" in both implementations.
+---
+
+## TRUE/FALSE literals in formulas
+
+**Functions:** All
+
+**Scenario:** Formula contains literal `TRUE` or `FALSE` (e.g., `=COUNTIF(A1:A5,TRUE)`)
+
+**HyperFormula result:** `#NAME?` (treats TRUE/FALSE as undefined names)
+
+**Reanimator result:** Accepts boolean values directly in function calls
+
+**Verdict:** This is a HyperFormula parser limitation. Reanimator correctly processes boolean values. Property tests accept HF's `#NAME?` as equivalent when our implementation returns a valid result.
+
+---
+
+## COUNTIF boolean-string coercion
+
+**Functions:** `COUNTIF`, `COUNTIFS`, `SUMIF`, `SUMIFS`
+
+**Scenario:** Cell contains boolean `true`, criteria is string `"TRUE"`
+
+**HyperFormula result:** Counts as match (`COUNTIF(true, "TRUE")` = 1)
+
+**Reanimator result:** Does not count as match (`COUNTIF(true, "TRUE")` = 0)
+
+**Excel behavior:** Unverified - requires testing in actual Excel
+
+**Verdict:** HyperFormula has special coercion for boolean↔string "TRUE"/"FALSE" in COUNTIF functions. Property tests accept small count differences as this is an HF-specific quirk.
+
+---
+
+## COUNTIF text "TRUE"/"FALSE" matching
+
+**Functions:** `COUNTIF`, `COUNTIFS`, `SUMIF`, `SUMIFS`
+
+**Scenario:** Cell contains text string "TRUE", criteria is "TRUE"
+
+**HyperFormula result:** Does NOT count as match (`COUNTIF("TRUE", "TRUE")` = 0)
+
+**Reanimator result:** Counts as match (`COUNTIF("TRUE", "TRUE")` = 1)
+
+**Excel behavior:** Should match (case-insensitive string comparison)
+
+**Verdict:** This is a HyperFormula bug. Text strings "TRUE"/"FALSE"/"true"/"false" fail to match themselves in COUNTIF. Reanimator follows expected Excel behavior.
+
+---
+
+## Empty formula argument handling in XLOOKUP
+
+**Function:** `XLOOKUP`
+
+**Scenario:** Lookup value is omitted (`=XLOOKUP(,A1:A5,B1:B5)`)
+
+**HyperFormula result:** `#N/A` (not found)
+
+**Reanimator result:** Returns value from first blank cell found in lookup array
+
+**Verdict:** HyperFormula treats empty argument as "not matching anything". Property tests accept either behavior as this edge case depends on formula construction.

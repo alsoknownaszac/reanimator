@@ -104,13 +104,13 @@ async function runTests() {
   }
 
   // Test 3a: Scenario agreement (GOLD-01 health check)
+  // GOLD-01 at origin/master (ddbdca1) achieves 100% agreement
   if (scenarioAgreement !== null) {
-    const MIN_AGREEMENT = 0.95; // Last-good level from ddbdca1 and earlier
     const pct = (scenarioAgreement * 100).toFixed(1);
-    if (scenarioAgreement >= MIN_AGREEMENT) {
-      pass(`Scenario agreement (${pct}% >= 95%)`);
+    if (scenarioAgreement === 1.0) {
+      pass(`Scenario agreement (${pct}% = 100%)`);
     } else {
-      fail('Scenario agreement', `${pct}% < 95% (regression detected)`);
+      fail('Scenario agreement', `${pct}% < 100% (regression detected)`);
     }
   } else {
     fail('Scenario agreement', 'No scenario data in reanimate response');

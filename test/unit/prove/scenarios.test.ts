@@ -31,10 +31,11 @@ describe('TC-PROVE-05: Scenario agreement on GOLD-01', () => {
     expect(result.scenario!.scenarios).toBe(500);
 
     // Verify all scenarios agreed (cellsChecked === cellsAgreed)
-    // Note: Small number of disagreements may be due to HyperFormula differences
-    // Check if agreement rate is reasonable (>95%)
-    const agreementRate = result.scenario!.cellsAgreed / result.scenario!.cellsChecked;
-    expect(agreementRate).toBeGreaterThan(0.95);
+    // GOLD-01 at origin/master (ddbdca1) achieves 6000/6000 (100%)
+    // Set exact threshold to match
+    expect(result.scenario!.cellsAgreed).toBe(result.scenario!.cellsChecked);
+    expect(result.scenario!.cellsAgreed).toBe(6000);
+    expect(result.scenario!.cellsChecked).toBe(6000);
 
     // Log any counterexamples for analysis
     if (result.scenario!.counterexamples.length > 0) {
