@@ -155,4 +155,15 @@ describe('TC-GOLD-00 (P0): GOLD fixture validation', () => {
 
     expect(mismatches).toEqual([]);
   });
+
+  it('GOLD-07-schedule should have all P3 formulas matching cached values', () => {
+    // Exclude IFS and CONCAT which HyperFormula doesn't support
+    const { mismatches } = validateFixture('GOLD-07-schedule', ['IFS', 'CONCAT']);
+
+    if (mismatches.length > 0) {
+      console.log('GOLD-07 mismatches:', mismatches);
+    }
+
+    expect(mismatches).toEqual([]);
+  });
 });

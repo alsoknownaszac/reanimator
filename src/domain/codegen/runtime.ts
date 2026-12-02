@@ -1521,4 +1521,365 @@ function dateToSerial(y: number, m: number, d: number): number {
   
   return days >= 60 ? days + 1 : days;
 }
+
+// ============================================================================
+// Functions: Group E (P3: ROUNDUP, ROUNDDOWN, DATE, YEAR, MONTH, DAY, CONCAT, NPV, IRR, IFS)
+// ============================================================================
+
+function fn_ROUNDUP(value: RuntimeValue, digits: RuntimeValue): RuntimeValue {
+  if (isError(value)) return value;
+  if (isError(digits)) return digits;
+  
+  const v = toNumber(value);
+  if (isError(v)) return v;
+  const d = toNumber(digits);
+  if (isError(d)) return d;
+  
+  // Truncate digits toward zero
+  const digitsInt = d >= 0 ? Math.floor(d) : Math.ceil(d);
+  
+  if (v === 0) return 0;
+  
+  // ROUNDUP rounds away from zero
+  const multiplier = Math.pow(10, digitsInt);
+  const scaled = v * multiplier;
+  const sign = v >= 0 ? 1 : -1;
+  const rounded = sign * Math.ceil(Math.abs(scaled)) / multiplier;
+  
+  return rounded;
+}
+
+function fn_ROUNDDOWN(value: RuntimeValue, digits: RuntimeValue): RuntimeValue {
+  if (isError(value)) return value;
+  if (isError(digits)) return digits;
+  
+  const v = toNumber(value);
+  if (isError(v)) return v;
+  const d = toNumber(digits);
+  if (isError(d)) return d;
+  
+  // Truncate digits toward zero
+  const digitsInt = d >= 0 ? Math.floor(d) : Math.ceil(d);
+  
+  if (v === 0) return 0;
+  
+  // ROUNDDOWN rounds toward zero (truncate)
+  const multiplier = Math.pow(10, digitsInt);
+  const scaled = v * multiplier;
+  const sign = v >= 0 ? 1 : -1;
+  const rounded = sign * Math.floor(Math.abs(scaled)) / multiplier;
+  
+  return rounded;
+}
+
+function fn_DATE(year: RuntimeValue, month: RuntimeValue, day: RuntimeValue): RuntimeValue {
+  if (isError(year)) return year;
+  if (isError(month)) return month;
+  if (isError(day)) return day;
+  
+  const y = toNumber(year);
+  if (isError(y)) return y;
+  const m = toNumber(month);
+  if (isError(m)) return m;
+  const d = toNumber(day);
+  if (isError(d)) return d;
+  
+  // Truncate to integers
+  let yearInt = Math.trunc(y);
+  const monthInt = Math.trunc(m);
+  const dayInt = Math.trunc(d);
+  
+  // Years 0-1899 add 1900
+  if (yearInt >= 0 && yearInt <= 1899) {
+    yearInt += 1900;
+  }
+  
+  // Use JS Date to handle month/day overflow
+  // Month is 0-based in JS, so month-1
+  // But we pass monthInt directly to handle overflow (monthInt can be 0 or negative)
+  const dt = new Date(Date.UTC(yearInt, monthInt - 1, dayInt));
+  
+  // Convert to Excel serial
+  const serial = dateToSerial(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  
+  if (serial < 1) return { error: '#NUM!' };
+  
+  return serial;
+}
+
+function fn_YEAR(serial_number: RuntimeValue): RuntimeValue {
+  if (isError(serial_number)) return serial_number;
+  
+  const s = toNumber(serial_number);
+  if (isError(s)) return s;
+  
+  if (s < 0) return { error: '#NUM!' };
+  
+  const { y } = serialToDate(Math.trunc(s));
+  return y;
+}
+
+function fn_MONTH(serial_number: RuntimeValue): RuntimeValue {
+  if (isError(serial_number)) return serial_number;
+  
+  const s = toNumber(serial_number);
+  if (isError(s)) return s;
+  
+  if (s < 0) return { error: '#NUM!' };
+  
+  const { m } = serialToDate(Math.trunc(s));
+  return m;
+}
+
+function fn_DAY(serial_number: RuntimeValue): RuntimeValue {
+  if (isError(serial_number)) return serial_number;
+  
+  const s = toNumber(serial_number);
+  if (isError(s)) return s;
+  
+  if (s < 0) return { error: '#NUM!' };
+  
+  const { d } = serialToDate(Math.trunc(s));
+  return d;
+}
+
+function fn_CONCAT(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let result = '';
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      // It's a range - concatenate all values
+      for (const row of arg) {
+        for (const val of row) {
+          if (isError(val)) return val;
+          const str = toString(val);
+          if (isError(str)) return str;
+          result += str;
+        }
+      }
+    } else {
+      // Scalar value
+      if (isError(arg)) return arg;
+      const str = toString(arg);
+      if (isError(str)) return str;
+      result += str;
+    }
+  }
+  
+  return result;
+}
+
+function fn_NPV(rate: RuntimeValue, ...values: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  if (isError(rate)) return rate;
+  
+  const r = toNumber(rate);
+  if (isError(r)) return r;
+  
+  // Flatten all values into a single array
+  const cashFlows: number[] = [];
+  
+  for (const arg of values) {
+    if (Array.isArray(arg)) {
+      // Range - ignore text, blanks, booleans
+      for (const row of arg) {
+        for (const val of row) {
+          if (isError(val)) return val;
+          if (typeof val === 'number') {
+            cashFlows.push(val);
+          }
+          // Text, booleans, blanks are ignored in ranges
+        }
+      }
+    } else {
+      // Scalar - coerce to number
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      cashFlows.push(n);
+    }
+  }
+  
+  // NPV formula: sum of cashFlows[i] / (1+rate)^(i+1)
+  // Note: first value is discounted by one period
+  let npv = 0;
+  for (let i = 0; i < cashFlows.length; i++) {
+    npv += cashFlows[i] / Math.pow(1 + r, i + 1);
+  }
+  
+  if (!isFinite(npv)) return { error: '#NUM!' };
+  
+  return npv;
+}
+
+function fn_IRR(values: RuntimeValue[][], guess: RuntimeValue = 0.1): RuntimeValue {
+  if (isError(guess)) return guess;
+  
+  const g = toNumber(guess);
+  if (isError(g)) return g;
+  
+  // Flatten values into cash flows (numbers only)
+  const cashFlows: number[] = [];
+  
+  for (const row of values) {
+    for (const val of row) {
+      if (isError(val)) return val;
+      if (typeof val === 'number') {
+        cashFlows.push(val);
+      }
+      // Text, booleans, blanks are ignored
+    }
+  }
+  
+  if (cashFlows.length === 0) return { error: '#NUM!' };
+  
+  // Check for sign change - IRR requires at least one positive and one negative
+  let hasPositive = false;
+  let hasNegative = false;
+  for (const cf of cashFlows) {
+    if (cf > 0) hasPositive = true;
+    if (cf < 0) hasNegative = true;
+  }
+  if (!hasPositive || !hasNegative) {
+    return { error: '#NUM!' };
+  }
+  
+  const tolerance = 1e-10;
+  const maxAbsRate = 1e6; // Reject rates beyond this as numerical artifacts
+  
+  // Helper: compute NPV at given rate
+  const computeNPV = (r: number): number => {
+    let npv = 0;
+    for (let i = 0; i < cashFlows.length; i++) {
+      npv += cashFlows[i] / Math.pow(1 + r, i);
+    }
+    return npv;
+  };
+  
+  // Try Newton-Raphson from the guess
+  const tryNewton = (startRate: number): number | null => {
+    let rate = startRate;
+    for (let iter = 0; iter < 20; iter++) {
+      let npv = 0;
+      let dnpv = 0;
+      
+      for (let i = 0; i < cashFlows.length; i++) {
+        const cf = cashFlows[i];
+        const factor = Math.pow(1 + rate, i);
+        npv += cf / factor;
+        if (i > 0) {
+          dnpv -= i * cf / Math.pow(1 + rate, i + 1);
+        }
+      }
+      
+      if (Math.abs(npv) < tolerance) {
+        if (Math.abs(rate) < maxAbsRate) return rate;
+        return null;
+      }
+      
+      if (dnpv === 0 || !isFinite(dnpv)) return null;
+      
+      const newRate = rate - npv / dnpv;
+      if (newRate <= -0.999 || !isFinite(newRate)) return null;
+      
+      rate = newRate;
+    }
+    
+    // Check if close enough
+    const finalNPV = computeNPV(rate);
+    if (Math.abs(finalNPV) < 1e-6 && Math.abs(rate) < maxAbsRate) {
+      return rate;
+    }
+    return null;
+  };
+  
+  // Try bisection in an interval [lo, hi]
+  const tryBisection = (lo: number, hi: number): number | null => {
+    let fLo = computeNPV(lo);
+    const fHi = computeNPV(hi);
+    
+    if (fLo * fHi >= 0) return null; // No sign change
+    
+    for (let j = 0; j < 150; j++) {
+      const mid = (lo + hi) / 2;
+      const fMid = computeNPV(mid);
+      
+      if (Math.abs(fMid) < tolerance) {
+        return mid;
+      }
+      
+      if (fLo * fMid < 0) {
+        hi = mid;
+      } else {
+        lo = mid;
+        fLo = fMid;
+      }
+    }
+    
+    return (lo + hi) / 2;
+  };
+  
+  // Strategy 1: Try Newton from the guess
+  const newtonResult = tryNewton(g);
+  if (newtonResult !== null) return newtonResult;
+  
+  // Strategy 2: Search for sign change and use bisection
+  // Order intervals by proximity to typical IRR values (most common first)
+  // Include finer intervals around common range [-0.5, 0.5]
+  const intervals = [
+    [-0.3, -0.2],
+    [-0.2, -0.1],
+    [-0.1, 0],
+    [0, 0.1],
+    [0.1, 0.2],
+    [0.2, 0.3],
+    [-0.4, -0.3],
+    [0.3, 0.4],
+    [-0.5, -0.4],
+    [0.4, 0.5],
+    [-0.99, -0.5],
+    [0.5, 1],
+    [-0.999, -0.99],
+    [1, 10],
+    [10, 100],
+  ];
+  
+  for (const [lo, hi] of intervals) {
+    const result = tryBisection(lo, hi);
+    if (result !== null) return result;
+  }
+  
+  // Strategy 3: Try Newton from different starting points
+  const startPoints = [-0.5, 0, 0.5, 1, 5];
+  for (const start of startPoints) {
+    if (start === g) continue; // Already tried
+    const result = tryNewton(start);
+    if (result !== null) return result;
+  }
+  
+  return { error: '#NUM!' };
+}
+
+function fn_IFS(...args: RuntimeValue[]): RuntimeValue {
+  // IFS requires pairs of condition, value
+  if (args.length === 0 || args.length % 2 !== 0) {
+    return { error: '#N/A' };
+  }
+  
+  for (let i = 0; i < args.length; i += 2) {
+    const condition = args[i];
+    const value = args[i + 1];
+    
+    if (isError(condition)) return condition;
+    
+    const condBool = toBoolean(condition);
+    if (isError(condBool)) return condBool;
+    
+    if (condBool) {
+      return value;
+    }
+  }
+  
+  // No condition was true
+  return { error: '#N/A' };
+}
 `.trim();

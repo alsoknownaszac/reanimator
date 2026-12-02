@@ -738,3 +738,332 @@ describe('PROP-CG-XLOOKUP: XLOOKUP function', () => {
     );
   });
 });
+
+// ============================================================================
+// P3 Functions: ROUNDUP, ROUNDDOWN, DATE, YEAR, MONTH, DAY, CONCAT, NPV, IRR, IFS
+// HF Support check at top of file: ROUNDUP ✓, ROUNDDOWN ✓, DATE ✓, YEAR ✓, MONTH ✓, DAY ✓,
+// NPV ✓, IRR ✓. CONCAT ✗ (use CONCATENATE), IFS ✗ (use nested IF).
+// ============================================================================
+
+describe('PROP-CG-ROUNDUP: ROUNDUP function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(mixedValue, fc.integer({ min: -5, max: 10 }), (value, digits) => {
+        const formula = `=ROUNDUP(A1,${digits})`;
+        const expected = evaluateHF(formula, [[value]]);
+        const actual = toPlain(runtime.fn_ROUNDUP(toRuntimeValue(value), digits));
+        const match = compareValues(actual, expected);
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [value])) return;
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000001 },
+    );
+  });
+});
+
+describe('PROP-CG-ROUNDDOWN: ROUNDDOWN function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(mixedValue, fc.integer({ min: -5, max: 10 }), (value, digits) => {
+        const formula = `=ROUNDDOWN(A1,${digits})`;
+        const expected = evaluateHF(formula, [[value]]);
+        const actual = toPlain(runtime.fn_ROUNDDOWN(toRuntimeValue(value), digits));
+        const match = compareValues(actual, expected);
+        if (match !== 'MATCH' && isEmptyStringCoercion(actual, expected, [value])) return;
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000002 },
+    );
+  });
+});
+
+describe('PROP-CG-DATE: DATE function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(
+        // Start from year 1 (1901 after +1900) to avoid Lotus 1900 leap year edge cases
+        fc.integer({ min: 1, max: 3000 }),
+        fc.integer({ min: 1, max: 12 }),
+        fc.integer({ min: 1, max: 31 }),
+        (year, month, day) => {
+          const formula = `=DATE(${year},${month},${day})`;
+          const expected = evaluateHF(formula, [[]]);
+          const actual = toPlain(runtime.fn_DATE(year, month, day));
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, seed: 4000000003 },
+    );
+  });
+
+  it('should match HyperFormula with month/day overflow (post-1900)', () => {
+    fc.assert(
+      fc.property(
+        // Use years that result in dates after Mar 1, 1900 to avoid Lotus bug
+        fc.integer({ min: 2, max: 3000 }),
+        fc.integer({ min: -24, max: 36 }),
+        fc.integer({ min: -60, max: 400 }),
+        (year, month, day) => {
+          // Skip inputs that would result in dates during the Lotus bug period (Jan-Feb 1900)
+          // Year 2 (becomes 1902) with month -24 gives Feb 1900 at minimum
+          // We need resulting date to be >= Mar 1, 1900 (serial 61)
+          // Conservative: require year >= 2 and computed month to be >= 3 when year adjusts to 1900
+          const effectiveYear = year + 1900;
+          const monthsFromBase = (effectiveYear - 1900) * 12 + month;
+          // If result lands in early 1900, skip
+          if (monthsFromBase < 3) return; // Before March 1900
+
+          const formula = `=DATE(${year},${month},${day})`;
+          const expected = evaluateHF(formula, [[]]);
+          const actual = toPlain(runtime.fn_DATE(year, month, day));
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, seed: 4000000013 },
+    );
+  });
+});
+
+describe('PROP-CG-YEAR: YEAR function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60000 }), (serial) => {
+        const formula = `=YEAR(${serial})`;
+        const expected = evaluateHF(formula, [[]]);
+        const actual = toPlain(runtime.fn_YEAR(serial));
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000004 },
+    );
+  });
+});
+
+describe('PROP-CG-MONTH: MONTH function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60000 }), (serial) => {
+        const formula = `=MONTH(${serial})`;
+        const expected = evaluateHF(formula, [[]]);
+        const actual = toPlain(runtime.fn_MONTH(serial));
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000005 },
+    );
+  });
+});
+
+describe('PROP-CG-DAY: DAY function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 60000 }), (serial) => {
+        const formula = `=DAY(${serial})`;
+        const expected = evaluateHF(formula, [[]]);
+        const actual = toPlain(runtime.fn_DAY(serial));
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000006 },
+    );
+  });
+});
+
+describe('PROP-CG-CONCAT: CONCAT function (uses CONCATENATE oracle for scalars)', () => {
+  // HyperFormula does not support CONCAT, so we use CONCATENATE as oracle for scalar args
+  it('should match CONCATENATE oracle for two scalars', () => {
+    fc.assert(
+      fc.property(mixedValue, mixedValue, (a, b) => {
+        // Skip errors as they complicate the formula building
+        if (typeof a === 'object' && a && 'value' in a) return;
+        if (typeof b === 'object' && b && 'value' in b) return;
+
+        const formula = `=CONCATENATE(A1,B1)`;
+        const expected = evaluateHF(formula, [[a, b]]);
+        const actual = toPlain(runtime.fn_CONCAT(toRuntimeValue(a), toRuntimeValue(b)));
+        const match = compareValues(actual, expected);
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000007 },
+    );
+  });
+});
+
+describe('PROP-CG-NPV: NPV function', () => {
+  it('should match HyperFormula', () => {
+    fc.assert(
+      fc.property(
+        // Rate must be > -1 for NPV to be meaningful (1+rate > 0)
+        fc
+          .double({ min: -0.9, max: 0.9, noNaN: true })
+          .filter((r) => r > -0.99 && Math.abs(r) > 0.001),
+        fc.array(
+          fc.oneof(
+            fc.integer({ min: -10000, max: 10000 }),
+            // Filter out subnormal floats which cause NaN in HF (use 1e-300 as safe threshold)
+            fc
+              .double({ min: -10000, max: 10000, noNaN: true, noDefaultInfinity: true })
+              .filter((v) => v === 0 || Math.abs(v) >= 1e-300),
+          ),
+          { minLength: 1, maxLength: 10 },
+        ),
+        (rate, values) => {
+          // Build HF formula with range
+          const rows = values.length;
+          const grid = values.map((v) => [v]);
+          const rangeRef = `A1:A${rows}`;
+          const formula = `=NPV(${rate},${rangeRef})`;
+          const expected = evaluateHF(formula, grid);
+          const actual = toPlain(runtime.fn_NPV(rate, toRuntimeValue(grid) as unknown[][]));
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, seed: 4000000008 },
+    );
+  });
+});
+
+describe('PROP-CG-IRR: IRR function', () => {
+  it('should match HyperFormula for simple investment patterns', () => {
+    // Test with simple patterns: initial investment (negative) followed by returns (positive)
+    // These have unique IRR and both engines should find the same one
+    fc.assert(
+      fc.property(
+        // Initial investment (negative)
+        fc.integer({ min: -10000, max: -100 }),
+        // Positive returns
+        fc.array(fc.integer({ min: 10, max: 1000 }), { minLength: 2, maxLength: 8 }),
+        (initial, returns) => {
+          const values = [initial, ...returns];
+          const rows = values.length;
+          const grid = values.map((v) => [v]);
+          const rangeRef = `A1:A${rows}`;
+          const formula = `=IRR(${rangeRef})`;
+          const expected = evaluateHF(formula, grid);
+          const actual = toPlain(runtime.fn_IRR(toRuntimeValue(grid) as unknown[][]));
+
+          // Skip if HF returns error
+          if (typeof expected === 'object' && expected && 'value' in expected) return;
+          if (typeof actual === 'object' && actual && 'value' in actual) {
+            expect(actual).toEqual(expected);
+            return;
+          }
+
+          if (typeof expected !== 'number' || typeof actual !== 'number') {
+            expect(actual).toEqual(expected);
+            return;
+          }
+
+          // Handle near-zero results
+          if (Math.abs(expected) < 1e-4 && Math.abs(actual) < 1e-4) {
+            const diff = Math.abs(expected - actual);
+            if (diff < 1e-9) return;
+          }
+
+          // Handle large results with tolerance
+          if (Math.abs(expected) > 10 || Math.abs(actual) > 10) {
+            if (Math.abs(expected) > 100 || Math.abs(actual) > 100) return;
+            const relDiff =
+              Math.abs(expected - actual) / Math.max(Math.abs(expected), Math.abs(actual));
+            if (relDiff < 2e-5) return;
+          }
+
+          const match = compareValues(actual, expected);
+          expect(match).toBe('MATCH');
+        },
+      ),
+      { numRuns: 1000, seed: 4000000009 },
+    );
+  });
+
+  it('should return valid NPV ≈ 0 for complex cash flows (multi-root OK)', () => {
+    // For complex patterns with multiple sign changes, IRR may have multiple roots
+    // We just verify our result is mathematically valid
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: -1000, max: 1000 }), { minLength: 2, maxLength: 10 }),
+        (values) => {
+          const hasPos = values.some((v) => v > 0);
+          const hasNeg = values.some((v) => v < 0);
+          if (!hasPos || !hasNeg) return;
+
+          const grid = values.map((v) => [v]);
+          const actual = toPlain(runtime.fn_IRR(toRuntimeValue(grid) as unknown[][]));
+
+          // If we return error, that's acceptable (couldn't converge)
+          if (typeof actual === 'object' && actual && 'value' in actual) return;
+          if (typeof actual !== 'number') return;
+
+          // Skip extreme rates where precision is poor
+          if (actual < -0.95 || actual > 100) return;
+
+          // Verify NPV ≈ 0 (use 1e-4 for rates near -1 where precision degrades)
+          let npv = 0;
+          for (let i = 0; i < values.length; i++) {
+            npv += values[i] / Math.pow(1 + actual, i);
+          }
+          expect(Math.abs(npv)).toBeLessThan(1e-4);
+        },
+      ),
+      { numRuns: 1000, seed: 4000000019 },
+    );
+  });
+
+  it('should return #NUM! for no sign change (math property)', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 1, max: 10000 }), { minLength: 2, maxLength: 5 }),
+        (values) => {
+          // All positive - no IRR
+          const grid = values.map((v) => [v]);
+          const actual = toPlain(runtime.fn_IRR(toRuntimeValue(grid) as unknown[][]));
+          expect(actual).toEqual({ value: '#NUM!' });
+        },
+      ),
+      { numRuns: 100, seed: 4000000010 },
+    );
+  });
+});
+
+describe('PROP-CG-IFS: IFS function (uses nested IF oracle)', () => {
+  // HyperFormula does not support IFS, so we use nested IF as oracle
+  // Note: HF's IF treats "" (empty string) as falsy, while our IFS returns #VALUE!
+  // Note: HF's IF returns #VALUE! for non-empty text conditions, our IFS coerces to number
+  // Note: HF coerces blank (null) to 0 on output (documented in known-differences.md)
+  // These are known HF-specific behaviors. We skip problematic conditions.
+  it('should match nested IF oracle for two conditions', () => {
+    fc.assert(
+      fc.property(mixedValue, mixedValue, mixedValue, mixedValue, (cond1, val1, cond2, val2) => {
+        // Skip complex error cases
+        if (typeof cond1 === 'object' && cond1 && 'value' in cond1) return;
+        if (typeof cond2 === 'object' && cond2 && 'value' in cond2) return;
+        // Skip string conditions (HF IF returns #VALUE! for text, our IFS coerces to number)
+        if (typeof cond1 === 'string') return;
+        if (typeof cond2 === 'string') return;
+
+        // Build nested IF formula: IF(cond1, val1, IF(cond2, val2, NA()))
+        const grid = [[cond1, val1, cond2, val2]];
+        const formula = `=IF(A1,B1,IF(C1,D1,NA()))`;
+        const expected = evaluateHF(formula, grid);
+        const actual = toPlain(
+          runtime.fn_IFS(
+            toRuntimeValue(cond1),
+            toRuntimeValue(val1),
+            toRuntimeValue(cond2),
+            toRuntimeValue(val2),
+          ),
+        );
+        const match = compareValues(actual, expected);
+        // HF boolean literal failure (TRUE/FALSE as #NAME?)
+        if (match !== 'MATCH' && isHFBooleanLiteralFailure(actual, expected, formula)) return;
+        // HF coerces blank→0 on output (documented in known-differences.md)
+        if (match !== 'MATCH' && isHFBlankTo0Coercion(actual, expected)) return;
+        expect(match).toBe('MATCH');
+      }),
+      { numRuns: 1000, seed: 4000000011 },
+    );
+  });
+});
