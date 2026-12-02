@@ -16,14 +16,13 @@ describe('TC-CG-ISOLATE-01: Per-cell isolation', () => {
   it('generates code for supported cells even when file has unsupported cells', () => {
     // Create workbook with mix of supported and unsupported:
     // A1=1, B1=2, C1=A1+B1 (supported), D1=UNSUPPORTED_FUNC(A1) (unsupported)
-    const ws = XLSX.utils.aoa_to_sheet([
-      [
-        1,
-        2,
-        { f: 'A1+B1', v: 3 },
-        { f: 'UNSUPPORTED_FUNC(A1)', v: '#NAME?' }, // Will be marked unsupported
-      ],
-    ]);
+    const ws: XLSX.WorkSheet = {
+      '!ref': 'A1:D1',
+      A1: { t: 'n', v: 1 },
+      B1: { t: 'n', v: 2 },
+      C1: { t: 'n', v: 3, f: 'A1+B1' },
+      D1: { t: 'e', v: '#NAME?', f: 'UNSUPPORTED_FUNC(A1)' }, // Will be marked unsupported
+    };
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
@@ -54,13 +53,12 @@ describe('TC-CG-ISOLATE-01: Per-cell isolation', () => {
   it('marks unsupported cells clearly without breaking compilation', () => {
     // This test verifies that unsupported cells get a clear error value or are excluded
     // and that compilation succeeds for the rest
-    const ws = XLSX.utils.aoa_to_sheet([
-      [
-        10,
-        { f: 'VLOOKUP(A1, $A$1:$A$10, 1, FALSE)', v: 10 }, // VLOOKUP unsupported
-        { f: 'A1 * 2', v: 20 }, // Simple math, supported
-      ],
-    ]);
+    const ws: XLSX.WorkSheet = {
+      '!ref': 'A1:C1',
+      A1: { t: 'n', v: 10 },
+      B1: { t: 'n', v: 10, f: 'VLOOKUP(A1, $A$1:$A$10, 1, FALSE)' }, // VLOOKUP unsupported
+      C1: { t: 'n', v: 20, f: 'A1 * 2' }, // Simple math, supported
+    };
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');

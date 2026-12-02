@@ -71,6 +71,7 @@ export interface ProofSummary {
 
 export interface ReanimationResult {
   id: string;
+  summary: string; // Plain-English summary of the proof result
   generated: GeneratedInfo;
   proof: ProofSummary;
   health: {

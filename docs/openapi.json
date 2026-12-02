@@ -444,6 +444,9 @@
                         }
                       },
                       "type": "object"
+                    },
+                    "summary": {
+                      "type": "string"
                     }
                   },
                   "type": "object"

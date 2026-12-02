@@ -13,7 +13,8 @@ let generatedCode = null;
 // Error messages
 const ERROR_MESSAGES = {
   FILE_MISSING: 'No file provided',
-  FILE_TOO_LARGE: 'File exceeds 10 MB limit',
+  FILE_TOO_LARGE:
+    'File exceeds 10 MB limit. Reanimator is open source. Run it yourself for larger workbooks: https://github.com/alsoknownaszac/reanimator',
   UNSUPPORTED_FILE_TYPE: 'File type not supported (use .xlsx or .xls)',
   WORKBOOK_UNREADABLE: 'Failed to parse spreadsheet',
   NO_FORMULAS: 'Spreadsheet contains no formulas',
@@ -25,7 +26,19 @@ const ERROR_MESSAGES = {
   PROOF_TIMEOUT: 'Computation exceeded timeout',
   COMPUTATION_ERROR: 'Failed to compute outputs',
   RATE_LIMITED: 'Too many requests, please wait',
+  WORKBOOK_TOO_COMPLEX:
+    'This workbook is too complex for the free service. Reanimator is open source. Run it yourself for larger workbooks: https://github.com/alsoknownaszac/reanimator',
 };
+
+// Progress stages
+const PROGRESS_STAGES = [
+  { id: 'reading', label: 'Reading workbook' },
+  { id: 'analyzing', label: 'Finding inputs and results' },
+  { id: 'generating', label: 'Generating code' },
+  { id: 'checking', label: "Checking against Excel's saved values" },
+  { id: 'scenarios', label: 'Running what-if scenarios' },
+  { id: 'packaging', label: 'Packaging' },
+];
 
 // Cold-start check
 (async function checkHealth() {
@@ -158,7 +171,8 @@ async function handleFile(file) {
     currentAnalysis = analysis;
 
     dropZone.classList.add('has-file');
-    dropZone.innerHTML = `<p>✓ ${file.name} uploaded</p>`;
+    const p = dropZone.querySelector('p');
+    if (p) p.textContent = `✓ ${file.name} uploaded`;
 
     showAnalysis(analysis);
   } catch (err) {
@@ -173,6 +187,16 @@ function showError(element, codeOrMessage) {
   const message = ERROR_MESSAGES[codeOrMessage] || codeOrMessage;
   element.textContent = message;
   element.classList.remove('hidden');
+}
+
+// Format input/output name with cell address
+function formatName(item) {
+  const name = item.label || item.id || item.cell;
+  const cell = item.cell;
+  if (item.label && item.id) {
+    return `${item.id} (${cell})`;
+  }
+  return name;
 }
 
 // Show analysis
@@ -194,7 +218,17 @@ function showAnalysis(analysis) {
     const cellCode = document.createElement('code');
     cellCode.textContent = input.cell;
     row.insertCell().appendChild(cellCode);
-    row.insertCell().textContent = input.label || '-';
+
+    // Name with label
+    const nameCell = row.insertCell();
+    if (input.label) {
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = input.id || input.label;
+      nameCell.appendChild(nameSpan);
+    } else {
+      nameCell.textContent = input.id || '-';
+    }
+
     row.insertCell().textContent = input.value !== undefined ? String(input.value) : '-';
   }
 
@@ -203,18 +237,93 @@ function showAnalysis(analysis) {
   outputsList.innerHTML = '';
   for (const output of analysis.outputs) {
     const li = document.createElement('li');
-    const cellCode = document.createElement('code');
-    cellCode.textContent = output.cell;
-    li.appendChild(cellCode);
-    li.appendChild(document.createTextNode(': '));
-    li.appendChild(document.createTextNode(output.formula));
+    const nameSpan = document.createElement('span');
+    nameSpan.style.fontWeight = '500';
+    nameSpan.textContent = output.id || output.cell;
+    li.appendChild(nameSpan);
+
+    if (output.label) {
+      const labelSpan = document.createElement('span');
+      labelSpan.style.color = 'var(--text-secondary)';
+      labelSpan.textContent = ` — ${output.label}`;
+      li.appendChild(labelSpan);
+    }
+
+    const cellSpan = document.createElement('code');
+    cellSpan.style.marginLeft = '0.5rem';
+    cellSpan.style.fontSize = '0.8rem';
+    cellSpan.style.color = 'var(--text-secondary)';
+    cellSpan.textContent = `(${output.cell})`;
+    li.appendChild(cellSpan);
+
     li.style.padding = '0.5rem 0';
-    li.style.borderBottom = `1px solid var(--border)`;
+    li.style.borderBottom = '1px solid var(--border)';
     outputsList.appendChild(li);
   }
 
   // Scroll to analysis
   document.getElementById('analysisSection').scrollIntoView({ behavior: 'smooth' });
+}
+
+// Progress UI
+let progressInterval = null;
+let progressStartTime = null;
+
+function showProgress() {
+  const progressSection = document.getElementById('progressSection');
+  const progressList = document.getElementById('progressList');
+  const progressTimer = document.getElementById('progressTimer');
+
+  progressSection.classList.remove('hidden');
+  progressList.innerHTML = '';
+  progressStartTime = Date.now();
+
+  // Create progress items
+  for (const stage of PROGRESS_STAGES) {
+    const li = document.createElement('li');
+    li.id = `progress-${stage.id}`;
+    li.className = 'progress-item';
+    li.innerHTML = `<span class="progress-dot"></span><span class="progress-label">${stage.label}</span>`;
+    progressList.appendChild(li);
+  }
+
+  // Start timer
+  progressInterval = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - progressStartTime) / 1000);
+    progressTimer.textContent = `${elapsed}s`;
+  }, 100);
+
+  // Activate first stage
+  activateProgressStage('reading');
+}
+
+function activateProgressStage(stageId) {
+  // Mark previous stages as complete
+  let found = false;
+  for (const stage of PROGRESS_STAGES) {
+    const li = document.getElementById(`progress-${stage.id}`);
+    if (!li) continue;
+
+    if (stage.id === stageId) {
+      li.classList.add('active');
+      li.classList.remove('complete');
+      found = true;
+    } else if (!found) {
+      li.classList.remove('active');
+      li.classList.add('complete');
+    } else {
+      li.classList.remove('active', 'complete');
+    }
+  }
+}
+
+function hideProgress() {
+  const progressSection = document.getElementById('progressSection');
+  progressSection.classList.add('hidden');
+  if (progressInterval) {
+    clearInterval(progressInterval);
+    progressInterval = null;
+  }
 }
 
 // Reanimate button
@@ -223,12 +332,23 @@ document.getElementById('reanimateBtn').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = 'Reanimating...';
 
+  // Show progress
+  showProgress();
+
+  // Simulate progress stages (actual timing depends on server)
+  setTimeout(() => activateProgressStage('analyzing'), 500);
+  setTimeout(() => activateProgressStage('generating'), 1500);
+  setTimeout(() => activateProgressStage('checking'), 2500);
+  setTimeout(() => activateProgressStage('scenarios'), 4000);
+
   try {
     const res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scenarios: 100 }),
     });
+
+    hideProgress();
 
     if (!res.ok) {
       const error = await res.json();
@@ -247,6 +367,7 @@ document.getElementById('reanimateBtn').addEventListener('click', async () => {
       .getElementById('resultsSection')
       .scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
+    hideProgress();
     alert('Network error or server unavailable');
     btn.disabled = false;
     btn.textContent = 'Reanimate';
@@ -257,20 +378,30 @@ document.getElementById('reanimateBtn').addEventListener('click', async () => {
 function showResults(result) {
   document.getElementById('resultsSection').classList.remove('hidden');
 
-  const { reproduced, scenario } = result.proof;
-
-  // Main reproduction stat
-  document.getElementById('reproductionSummary').textContent =
-    `Reproduced ${reproduced.cells} of ${reproduced.of} formula cells against the values Excel saved in your file`;
-
-  // Scenario stat
-  if (scenario) {
-    const disagreed = scenario.cellsChecked - scenario.cellsAgreed;
-    let scenarioText = `${scenario.scenarios} scenarios · ${scenario.cellsAgreed} of ${scenario.cellsChecked} cell checks agreed with an independent calculation engine`;
-    if (disagreed > 0) {
-      scenarioText += ` (known differences where we match Excel)`;
+  // Plain-English summary (new primary display)
+  const summaryEl = document.getElementById('summaryText');
+  if (result.summary) {
+    summaryEl.textContent = result.summary;
+  } else {
+    // Fallback to old format
+    const { reproduced, scenario } = result.proof;
+    let summaryText = `Reproduced ${reproduced.cells} of ${reproduced.of} formula cells against the values Excel saved in your file.`;
+    if (scenario) {
+      const disagreed = scenario.cellsChecked - scenario.cellsAgreed;
+      summaryText += ` ${scenario.scenarios} scenarios checked${disagreed > 0 ? ` (${scenario.cellsAgreed} of ${scenario.cellsChecked} agreed)` : ', all agreed'}.`;
     }
-    document.getElementById('scenarioSummary').textContent = scenarioText;
+    summaryEl.textContent = summaryText;
+  }
+
+  // Show "It's alive!" if all matched
+  const aliveEl = document.getElementById('aliveMessage');
+  if (
+    result.proof.reproduced.cells === result.proof.reproduced.of &&
+    result.proof.reproduced.cells > 0
+  ) {
+    aliveEl.classList.remove('hidden');
+  } else {
+    aliveEl.classList.add('hidden');
   }
 
   // Health findings (likely errors)
@@ -354,7 +485,9 @@ function showTryItLive() {
     div.className = 'input-field';
 
     const label = document.createElement('label');
-    label.textContent = input.label || input.id || input.cell;
+    // Show readable name with cell address
+    const displayName = input.id || input.cell;
+    label.textContent = input.label ? `${displayName} — ${input.label}` : displayName;
     label.htmlFor = `input-${input.id || input.cell}`;
 
     const inputEl = document.createElement('input');
@@ -363,7 +496,7 @@ function showTryItLive() {
     inputEl.name = input.id || input.cell;
     inputEl.dataset.id = input.id || input.cell;
     inputEl.value = input.value !== undefined ? String(input.value) : '';
-    inputEl.placeholder = `${input.cell}`;
+    inputEl.placeholder = input.cell;
     inputEl.setAttribute('aria-label', label.textContent);
 
     div.appendChild(label);
@@ -419,9 +552,16 @@ function showOutputs(outputs) {
     const div = document.createElement('div');
     div.className = 'output-item';
 
+    // Find the output info to get label
+    const outputInfo = currentAnalysis.outputs.find((o) => o.id === key || o.cell === key);
+
     const label = document.createElement('span');
     label.className = 'output-label';
-    label.textContent = key;
+    if (outputInfo && outputInfo.label) {
+      label.textContent = `${key} — ${outputInfo.label}`;
+    } else {
+      label.textContent = key;
+    }
 
     const val = document.createElement('span');
     val.className = 'output-value';

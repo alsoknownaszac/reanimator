@@ -7,6 +7,7 @@ import type { ReanimateWorkerOutput } from '../../workers/reanimate-worker.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
 import type { ReanimationResult, ProofSummary } from '../../adapters/store/types.js';
+import { buildSummary } from '../../domain/report/health-json.js';
 
 interface ReanimateBody {
   outputs?: string[];
@@ -47,6 +48,7 @@ export async function reanimateRoutes(
             type: 'object',
             properties: {
               id: { type: 'string' },
+              summary: { type: 'string' },
               generated: {
                 type: 'object',
                 properties: {
@@ -172,8 +174,16 @@ export async function reanimateRoutes(
         };
       }
 
+      // Build plain-English summary
+      const summary = buildSummary({
+        findings: packageResult.health.findings,
+        proof: packageResult.proof,
+        unsupportedCount: entry.analysis.unsupported.length,
+      });
+
       const result: ReanimationResult = {
         id,
+        summary,
         generated: {
           files: [
             'model.ts',

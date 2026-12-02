@@ -6,6 +6,7 @@ import type { ProofResult } from '../prove/types.js';
 import type { Finding } from '../detect/types.js';
 import type { CodegenIR } from '../codegen/types.js';
 import type { Workbook } from '../workbook/types.js';
+import { buildSummary } from './health-json.js';
 
 interface ReadmeOptions {
   sourceHash: string;
@@ -30,12 +31,15 @@ export function buildReadme(opts: ReadmeOptions): string {
   sections.push(`**Source file hash:** \`${opts.sourceHash}\``);
   sections.push('');
 
-  // Reproduced summary (wording rule: "matches the values Excel saved in your file")
+  // Plain-English summary
   sections.push('## Summary');
   sections.push('');
-  sections.push(
-    `Reproduced ${opts.reproduced.cells} of ${opts.reproduced.of} formula cells against the values Excel saved in your file.`,
-  );
+  const summary = buildSummary({
+    findings: opts.findings,
+    proof: opts.proof,
+    unsupportedCount: opts.unsupported.length,
+  });
+  sections.push(summary);
   sections.push('');
 
   // Cells not reproduced (always include, even if none)

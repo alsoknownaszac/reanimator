@@ -125,7 +125,7 @@ export async function buildPackage(
   // Build reports
   stageStart = Date.now();
   const proofJson = buildProofJson(proof);
-  const healthJson = buildHealthJson(findings);
+  const healthJson = buildHealthJson(findings, proof, unsupported.length);
   const readme = buildReadme({
     sourceHash: hash,
     fileName,

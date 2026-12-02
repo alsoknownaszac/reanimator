@@ -3,11 +3,12 @@
  */
 
 /**
- * Mutate Invoice!C2 operator in computeAll from op_multiply to op_add
- * This changes the formula from PriceList!B2*B2 to PriceList!B2+B2
+ * Mutate the first intermediate formula cell's operator in computeAll from op_multiply to op_add
+ * For GOLD-01, this is Invoice!C2 which calculates Widget * Quantity.
+ * With label-based naming, this cell might be named 'invoice_C2' or similar based on adjacent labels.
  *
  * @param source Generated TypeScript code
- * @returns Mutated source with op_multiply replaced by op_add in Invoice!C2
+ * @returns Mutated source with op_multiply replaced by op_add in the first formula cell
  */
 export function mutateInvoiceC2Operator(source: string): string {
   const lines = source.split('\n');
@@ -18,18 +19,21 @@ export function mutateInvoiceC2Operator(source: string): string {
     throw new Error('computeAll function not found in source');
   }
 
-  // Find invoice_C2 assignment AFTER computeAll starts
-  const invoiceC2LineIdx = lines.findIndex(
-    (l, idx) => idx > computeAllStart && l.includes('const invoice_C2: RuntimeValue ='),
+  // Find the first assignment with op_multiply AFTER computeAll starts (not output cells)
+  // This should be the first intermediate formula cell that uses multiplication
+  const multiplyLineIdx = lines.findIndex(
+    (l, idx) =>
+      idx > computeAllStart &&
+      l.includes('const ') &&
+      l.includes(': RuntimeValue =') &&
+      l.includes('op_multiply'),
   );
-  if (invoiceC2LineIdx === -1) {
-    throw new Error('invoice_C2 assignment not found in computeAll');
+
+  if (multiplyLineIdx === -1) {
+    throw new Error('No assignment with op_multiply found in computeAll');
   }
 
-  const originalLine = lines[invoiceC2LineIdx]!;
-  if (!originalLine.includes('op_multiply')) {
-    throw new Error('invoice_C2 line does not contain op_multiply');
-  }
+  const originalLine = lines[multiplyLineIdx]!;
 
   // Replace ONLY the first op_multiply on this line
   const mutatedLine = originalLine.replace('op_multiply', 'op_add');
@@ -37,6 +41,6 @@ export function mutateInvoiceC2Operator(source: string): string {
     throw new Error('Mutation did not change the source');
   }
 
-  lines[invoiceC2LineIdx] = mutatedLine;
+  lines[multiplyLineIdx] = mutatedLine;
   return lines.join('\n');
 }

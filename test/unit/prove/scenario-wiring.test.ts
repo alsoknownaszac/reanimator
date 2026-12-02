@@ -26,9 +26,9 @@ describe('TC-PROVE-07: Scenario input wiring', () => {
     const baseInputs: Record<string, unknown> = {};
     for (const input of ir.inputs) {
       const [sheetName, cellRef] = input.ref.split('!');
-      const sheet = workbook.sheets.get(sheetName);
+      const sheet = workbook.sheets.get(sheetName!);
       if (!sheet) continue;
-      const cell = sheet.cells.get(cellRef);
+      const cell = sheet.cells.get(cellRef!);
       baseInputs[input.id] = cell?.value ?? null;
     }
 
@@ -46,8 +46,8 @@ describe('TC-PROVE-07: Scenario input wiring', () => {
     // Now modify the department values (B2:B6) so they don't match "Engineering"
     const modifiedInputs = { ...baseInputs };
 
-    // Change all departments to "Sales" (B2, B3, B4, B5, B6)
-    const departmentInputs = ir.inputs.filter((inp) => /payroll_B[2-6]$/.test(inp.id));
+    // Find department inputs by their cell reference (Payroll!B2 through Payroll!B6)
+    const departmentInputs = ir.inputs.filter((inp) => /^Payroll!B[2-6]$/.test(inp.ref));
     for (const deptInput of departmentInputs) {
       modifiedInputs[deptInput.id] = 'Marketing';
     }
@@ -73,9 +73,9 @@ describe('TC-PROVE-07: Scenario input wiring', () => {
     const inputs: Record<string, unknown> = {};
     for (const input of ir.inputs) {
       const [sheetName, cellRef] = input.ref.split('!');
-      const sheet = workbook.sheets.get(sheetName);
+      const sheet = workbook.sheets.get(sheetName!);
       if (!sheet) continue;
-      const cell = sheet.cells.get(cellRef);
+      const cell = sheet.cells.get(cellRef!);
       inputs[input.id] = cell?.value ?? null;
     }
 

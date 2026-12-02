@@ -32,48 +32,51 @@ describe('TC-PROVE-04: Source mutation detection', () => {
     const baselineResult = prove(workbook, analysis, ir, source);
     expect(baselineResult.breakdown.mismatched).toBe(0);
 
-    // Baseline: run compute() with unmutated source
-    const baselineOutput = runCompute(source, {
-      pricelist_B2: 10.5,
-      pricelist_C2: 0.1,
-      pricelist_B3: 7.5,
-      pricelist_C3: 0.08,
-      pricelist_B4: 15,
-      pricelist_C4: 0.12,
-      invoice_B2: 3,
-      invoice_B3: 0,
-      invoice_B4: 2,
-    });
-    const baselineC6 = baselineOutput.invoice_C6;
+    // Build inputs dynamically from the IR
+    const inputs: Record<string, unknown> = {};
+    for (const input of ir.inputs) {
+      const [sheetName, cellRef] = input.ref.split('!');
+      const sheet = workbook.sheets.get(sheetName!);
+      if (sheet) {
+        const cell = sheet.cells.get(cellRef!);
+        inputs[input.id] = cell?.value ?? null;
+      }
+    }
 
-    // Find and mutate Invoice!C2 assignment IN COMPUTEALL
-    // Formula: IF(B2>0,PriceList!B2*B2,0)
-    // Generated: fn_IF(op_gt(invoice_B2, 0), op_multiply(pricelist_B2, invoice_B2), 0)
-    // Change: op_multiply → op_add
-    // NOTE: There are TWO copies of this line - one in compute(), one in computeAll()
-    // We need to mutate the one in computeAll() since that's what prove() calls
+    // Baseline: run compute() with unmutated source
+    const baselineOutput = runCompute(source, inputs);
+
+    // Find the first output ID (Invoice!C6 → subtotal or similar)
+    const firstOutputId = ir.outputs[0]!.id;
+    const baselineVal = baselineOutput[firstOutputId];
+
+    // Find and mutate an op_multiply IN COMPUTEALL
     const lines = source.split('\n');
 
     // Find computeAll function start
     const computeAllStart = lines.findIndex((l) => l.includes('export function computeAll('));
     expect(computeAllStart).toBeGreaterThan(-1); // computeAll must exist
 
-    // Find invoice_C2 assignment AFTER computeAll starts
-    const invoiceC2LineIdx = lines.findIndex(
-      (l, idx) => idx > computeAllStart && l.includes('const invoice_C2: RuntimeValue ='),
+    // Find the first assignment with op_multiply AFTER computeAll starts
+    const multiplyLineIdx = lines.findIndex(
+      (l, idx) =>
+        idx > computeAllStart &&
+        l.includes('const ') &&
+        l.includes(': RuntimeValue =') &&
+        l.includes('op_multiply'),
     );
-    expect(invoiceC2LineIdx).toBeGreaterThan(-1); // Line must exist
+    expect(multiplyLineIdx).toBeGreaterThan(-1); // Line must exist
 
-    const originalLine = lines[invoiceC2LineIdx]!;
+    const originalLine = lines[multiplyLineIdx]!;
     expect(originalLine).toContain('op_multiply'); // Must contain multiply
 
-    // Replace ONLY the first op_multiply on this line (the one in Invoice!C2 formula)
+    // Replace ONLY the first op_multiply on this line
     const mutatedLine = originalLine.replace('op_multiply', 'op_add');
     expect(mutatedLine).not.toBe(originalLine); // Source must change
     expect(mutatedLine).toContain('op_add');
     expect(mutatedLine).not.toContain('op_multiply');
 
-    lines[invoiceC2LineIdx] = mutatedLine;
+    lines[multiplyLineIdx] = mutatedLine;
     const mutatedSource = lines.join('\n');
 
     // Run prove() with mutated source
@@ -87,27 +90,17 @@ describe('TC-PROVE-04: Source mutation detection', () => {
     expect(invoice_C2_mismatch).toBeDefined();
 
     // Run compute() with mutated source
-    const mutatedOutput = runCompute(mutatedSource, {
-      pricelist_B2: 10.5,
-      pricelist_C2: 0.1,
-      pricelist_B3: 7.5,
-      pricelist_C3: 0.08,
-      pricelist_B4: 15,
-      pricelist_C4: 0.12,
-      invoice_B2: 3,
-      invoice_B3: 0,
-      invoice_B4: 2,
-    });
-    const mutatedC6 = mutatedOutput.invoice_C6;
+    const mutatedOutput = runCompute(mutatedSource, inputs);
+    const mutatedVal = mutatedOutput[firstOutputId];
 
     // compute() output MUST change because it derives from computeAll
-    expect(mutatedC6).not.toEqual(baselineC6);
+    expect(mutatedVal).not.toEqual(baselineVal);
 
     console.log('\nTC-PROVE-04: Mutation detected in both proof and compute()');
-    console.log(`  Mutated: op_multiply → op_add in Invoice!C2`);
+    console.log(`  Mutated: op_multiply → op_add in an intermediate cell`);
     console.log(`  Proof mismatches: ${result.breakdown.mismatched}`);
-    console.log(`  compute() baseline C6: ${JSON.stringify(baselineC6)}`);
-    console.log(`  compute() mutated C6:  ${JSON.stringify(mutatedC6)}`);
+    console.log(`  compute() baseline ${firstOutputId}: ${JSON.stringify(baselineVal)}`);
+    console.log(`  compute() mutated ${firstOutputId}:  ${JSON.stringify(mutatedVal)}`);
   }, 30000);
 });
 

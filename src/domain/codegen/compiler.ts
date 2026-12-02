@@ -72,6 +72,35 @@ const TYPESCRIPT_RESERVED = new Set([
   'unknown',
 ]);
 
+/**
+ * Sanitize a label string into a valid TypeScript identifier
+ * - Convert to lowercase
+ * - Replace spaces with underscores
+ * - Replace non-alphanumeric characters with underscores
+ * - Collapse multiple underscores
+ * - Prefix with underscore if starts with digit
+ */
+function sanitizeLabel(label: string): string {
+  let sanitized = label
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, ''); // Trim leading/trailing underscores
+
+  // Prefix if starts with digit
+  if (/^\d/.test(sanitized)) {
+    sanitized = '_' + sanitized;
+  }
+
+  // Ensure not empty
+  if (!sanitized) {
+    return 'cell';
+  }
+
+  return sanitized;
+}
+
 export function compileWorkbook(
   workbook: Workbook,
   graph: Graph,
@@ -174,6 +203,7 @@ class CompilerContext {
   private identifierCounts = new Map<string, number>(); // base → count for collision handling
   private definedNameMap = new Map<string, string>(); // name → formula
   private referencedCells = new Set<string>(); // Track all cells referenced during compilation
+  private labelCache = new Map<string, string | undefined>(); // address → label
   public currentSheet: string; // current sheet context for resolving relative refs
 
   constructor(workbook: Workbook, graph: Graph, analysis: Analysis) {
@@ -186,6 +216,28 @@ class CompilerContext {
     for (const name of workbook.definedNames) {
       this.definedNameMap.set(name.name.toUpperCase(), name.formula);
     }
+
+    // Pre-compute labels for all addresses
+    this.precomputeLabels();
+  }
+
+  /**
+   * Pre-compute labels for all cells to ensure deterministic naming
+   */
+  private precomputeLabels(): void {
+    for (const [, sheet] of this.workbook.sheets) {
+      for (const [cellRef] of sheet.cells) {
+        const address = `${sheet.name}!${cellRef}`;
+        this.labelCache.set(address, extractLabel(this.workbook, address));
+      }
+    }
+  }
+
+  /**
+   * Get the label for a cell address
+   */
+  getLabel(address: string): string | undefined {
+    return this.labelCache.get(address);
   }
 
   getIdentifier(address: string): string {
@@ -194,7 +246,16 @@ class CompilerContext {
     }
 
     const parsed = parseAddress(address);
-    const base = sanitizeIdentifier(parsed.sheet, parsed.col, parsed.row);
+    const label = this.labelCache.get(address);
+
+    // Use label-based name if available, otherwise fall back to sheet_cell
+    let base: string;
+    if (label) {
+      base = sanitizeLabel(label);
+    } else {
+      base = sanitizeIdentifier(parsed.sheet, parsed.col, parsed.row);
+    }
+
     let id = base;
 
     // Handle collisions
