@@ -56,24 +56,28 @@ describe('TC-OPENAPI-01: OpenAPI drift detection', () => {
     }
   });
 
-  it('should fail when docs/openapi.json differs from generated spec', async () => {
-    const spec = app.swagger();
-    const cleaned = stripNonDeterministicFields(spec);
-    const sorted = sortObjectKeys(cleaned);
-    const currentSpec = JSON.stringify(sorted, null, 2) + '\n';
+  it(
+    'should fail when docs/openapi.json differs from generated spec',
+    async () => {
+      const spec = app.swagger();
+      const cleaned = stripNonDeterministicFields(spec);
+      const sorted = sortObjectKeys(cleaned);
+      const currentSpec = JSON.stringify(sorted, null, 2) + '\n';
 
-    // Write to temp file in repo (so .prettierrc applies) and format with Prettier
-    const tempPath = '.openapi-test-temp.json';
-    writeFileSync(tempPath, currentSpec);
-    execSync(`npx prettier --write ${tempPath}`, { stdio: 'ignore' });
-    const formattedCurrentSpec = readFileSync(tempPath, 'utf-8');
-    execSync(`rm ${tempPath}`, { stdio: 'ignore' });
+      // Write to temp file in repo (so .prettierrc applies) and format with Prettier
+      const tempPath = '.openapi-test-temp.json';
+      writeFileSync(tempPath, currentSpec);
+      execSync(`npx prettier --write ${tempPath}`, { stdio: 'ignore' });
+      const formattedCurrentSpec = readFileSync(tempPath, 'utf-8');
+      execSync(`rm ${tempPath}`, { stdio: 'ignore' });
 
-    const committedSpec = readFileSync('docs/openapi.json', 'utf-8');
+      const committedSpec = readFileSync('docs/openapi.json', 'utf-8');
 
-    const currentHash = createHash('sha256').update(formattedCurrentSpec).digest('hex');
-    const committedHash = createHash('sha256').update(committedSpec).digest('hex');
+      const currentHash = createHash('sha256').update(formattedCurrentSpec).digest('hex');
+      const committedHash = createHash('sha256').update(committedSpec).digest('hex');
 
-    expect(currentHash).toBe(committedHash);
-  });
+      expect(currentHash).toBe(committedHash);
+    },
+    10000,
+  ); // 10s timeout for Prettier execution
 });
