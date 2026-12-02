@@ -163,6 +163,7 @@ export async function reanimateRoutes(
 
       // Generate package using worker pool
       const fileName = entry.analysis.fileName;
+      const formulaCellCount = workbook.formulaCellCount;
 
       const workerResult = (await opts.workerPool.reanimate({
         fileBytes: new Uint8Array(entry.fileBytes),
@@ -170,6 +171,8 @@ export async function reanimateRoutes(
         scenarios: actualScenarios,
         seed,
         scenarioBudgetMs: opts.env.SCENARIO_BUDGET_MS,
+        formulaCellCount,
+        timeoutMs: opts.env.REANIMATE_TIMEOUT_MS,
       })) as ReanimateWorkerOutput;
 
       const packageResult = workerResult.result;

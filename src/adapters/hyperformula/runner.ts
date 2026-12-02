@@ -41,6 +41,12 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
     inputIdToAddress.set(input.id, input.ref);
   }
 
+  // Build a set of statement refs we need to read (all supported formula cells)
+  const stmtAddresses = new Set<string>();
+  for (const stmt of ir.statements) {
+    stmtAddresses.add(stmt.ref);
+  }
+
   // Add sheets and populate cells
   for (const [sheetName, sheet] of workbook.sheets) {
     const sheetIdResult = hf.addSheet(sheetName);
@@ -64,8 +70,10 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
       const { row, col } = parseRef(cellRef);
       const address = `${sheetName}!${cellRef}`;
 
-      // Track coordinates
-      addressToCoords.set(address, { sheetId, row, col });
+      // Track coordinates only for cells we need to read
+      if (stmtAddresses.has(address)) {
+        addressToCoords.set(address, { sheetId, row, col });
+      }
 
       if (cell.formula) {
         // Formula cell - must be prefixed with =
@@ -127,12 +135,11 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
         });
       }
 
-      // Read all formula cell values
+      // Read all formula cell values (only the ones we tracked)
       const results: Record<string, unknown> = {};
 
       // For each supported formula, read its value
-      for (const address of addressToCoords.keys()) {
-        const coords = addressToCoords.get(address)!;
+      for (const [address, coords] of addressToCoords.entries()) {
         const cellValue = hf.getCellValue({
           sheet: coords.sheetId,
           col: coords.col,

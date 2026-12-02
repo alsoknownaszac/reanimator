@@ -1034,8 +1034,11 @@ function fn_INDEX(array: RuntimeValue[][], row_num: RuntimeValue, column_num?: R
     return array[rowIdx - 1][0];
   }
 
-  // Single row array - column only (but need to provide row_num=1)
+  // Single row array - column only (but rowIdx must still be 1)
   if (rows === 1 && column_num !== undefined) {
+    // Even for single-row arrays, rowIdx must be 1
+    if (rowIdx !== 1) return { error: '#REF!' };
+    
     const col = toNumber(column_num);
     if (isError(col)) return col;
     const colIdx = Math.floor(col);
@@ -1107,23 +1110,12 @@ function fn_MATCH(lookup_value: RuntimeValue, lookup_array: RuntimeValue[][], ma
           return i + 1; // 1-based
         }
       } else {
-        // Excel coerces booleans to numbers for comparison: FALSE=0, TRUE=1
-        let lookupCmp = lookup_value;
-        let valCmp = val;
-        
-        if (typeof lookup_value === 'boolean') {
-          lookupCmp = lookup_value ? 1 : 0;
-        }
-        if (typeof val === 'boolean') {
-          valCmp = val ? 1 : 0;
-        }
-        
         // Case-insensitive equality for strings
-        if (typeof lookupCmp === 'string' && typeof valCmp === 'string') {
-          if (lookupCmp.toLowerCase() === valCmp.toLowerCase()) {
+        if (typeof lookup_value === 'string' && typeof val === 'string') {
+          if (lookup_value.toLowerCase() === val.toLowerCase()) {
             return i + 1;
           }
-        } else if (valCmp === lookupCmp) {
+        } else if (val === lookup_value) {
           return i + 1;
         }
       }
@@ -1225,23 +1217,12 @@ function fn_XLOOKUP(
       // Skip errors in lookup array
       if (isError(val)) continue;
       
-      // Excel coerces booleans to numbers: FALSE=0, TRUE=1
-      let lookupCmp = lookup_value;
-      let valCmp = val;
-      
-      if (typeof lookup_value === 'boolean') {
-        lookupCmp = lookup_value ? 1 : 0;
-      }
-      if (typeof val === 'boolean') {
-        valCmp = val ? 1 : 0;
-      }
-      
-      if (typeof lookupCmp === 'string' && typeof valCmp === 'string') {
-        if (lookupCmp.toLowerCase() === valCmp.toLowerCase()) {
+      if (typeof lookup_value === 'string' && typeof val === 'string') {
+        if (lookup_value.toLowerCase() === val.toLowerCase()) {
           matchIndex = i;
           break;
         }
-      } else if (valCmp === lookupCmp) {
+      } else if (val === lookup_value) {
         matchIndex = i;
         break;
       }

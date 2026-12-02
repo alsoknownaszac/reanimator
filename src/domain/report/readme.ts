@@ -83,9 +83,16 @@ export function buildReadme(opts: ReadmeOptions): string {
       stoppedEarly === 'time_budget'
         ? `${scenarios} of ${scenariosRequested} requested scenarios checked (time budget)`
         : `${scenarios} scenarios`;
-    sections.push(
-      `${scenarioDescription}; ${cellsAgreed} of ${available} cell checks agreed with an independent calculation engine.`,
-    );
+
+    if (oracleUnavailable > 0) {
+      sections.push(
+        `${scenarioDescription}; ${cellsAgreed} of ${available} cell checks agreed with an independent calculation engine. ${oracleUnavailable} cell checks were not independently verified (functions not supported by the oracle).`,
+      );
+    } else {
+      sections.push(
+        `${scenarioDescription}; ${cellsAgreed} of ${available} cell checks agreed with an independent calculation engine.`,
+      );
+    }
     sections.push('');
 
     // Known differences (from docs/evidence/known-differences.md)

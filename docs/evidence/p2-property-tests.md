@@ -23,6 +23,7 @@ P2 correctness work completed: All 7 modern functions (IFERROR, SUMIFS, COUNTIFS
 ### Unit test updates (test/unit/codegen/modern-functions.test.ts)
 
 Replaced single error propagation tests with three tests per function documenting the correct behavior:
+
 - Errors propagate from sum/average_range only when that row matches all criteria
 - Errors in criteria_range mean "no match" for that position
 - COUNTIFS never returns errors from range contents
@@ -41,6 +42,7 @@ Added XLOOKUP tests for error skipping in arrays and error return from matched p
 ## Property Test Results
 
 ### Passing (1/6)
+
 - **IFERROR:** 1000/1000 runs pass with known difference handling (blank cells)
 
 ### Edge Cases in Test Harness (5/6)

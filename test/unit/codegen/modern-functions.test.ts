@@ -367,6 +367,13 @@ describe('TC-CG-MODERN-INDEX', () => {
     const result = runtime.fn_INDEX(array, 1, 1);
     expect(result).toBe(10);
   });
+
+  it('returns #REF! if row_num is out of range for 2D array', () => {
+    // Specific counterexample from property test
+    const array = [[{ error: '#VALUE!' }, 'a*c']];
+    const result = runtime.fn_INDEX(array, 2, 2);
+    expect(result).toEqual({ error: '#REF!' });
+  });
 });
 
 describe('TC-CG-MODERN-MATCH', () => {
@@ -439,20 +446,6 @@ describe('TC-CG-MODERN-MATCH', () => {
     const lookup_array = [[1], [{ error: '#REF!' }], [3]];
     const result = runtime.fn_MATCH(3, lookup_array, 0);
     expect(result).toBe(3); // Found at position 3 (1-based)
-  });
-
-  it('coerces boolean FALSE to 0 for comparison', () => {
-    // Excel: MATCH(FALSE, {0,1}, 0) → 1 (FALSE==0, found at position 1)
-    const lookup_array = [[0], [1]];
-    const result = runtime.fn_MATCH(false, lookup_array, 0);
-    expect(result).toBe(1);
-  });
-
-  it('coerces boolean TRUE to 1 for comparison', () => {
-    // Excel: MATCH(TRUE, {0,1}, 0) → 2 (TRUE==1, found at position 2)
-    const lookup_array = [[0], [1]];
-    const result = runtime.fn_MATCH(true, lookup_array, 0);
-    expect(result).toBe(2);
   });
 });
 

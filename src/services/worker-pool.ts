@@ -22,6 +22,7 @@ export class WorkerPoolService {
   private config: WorkerPoolConfig;
   private recentJobTimes: number[] = []; // Track recent job execution times for estimation
   private maxJobTimeSamples = 10;
+  private msPerFormulaCell = 2; // Conservative estimate: 2ms per formula cell for initial estimate
 
   constructor(config: WorkerPoolConfig) {
     this.config = config;
@@ -111,7 +112,7 @@ export class WorkerPoolService {
     }
   }
 
-  async reanimate<T>(input: T): Promise<unknown> {
+  async reanimate<T extends { formulaCellCount?: number }>(input: T): Promise<unknown> {
     // Check RSS guard if configured
     const maxRssMb = process.env.MAX_RSS_GUARD_MB
       ? parseInt(process.env.MAX_RSS_GUARD_MB)
@@ -133,12 +134,23 @@ export class WorkerPoolService {
       }
     }
 
-    // Estimate wait time based on queue size and recent job times
+    // Estimate wait time based on queue size and recent job times (or formula cell count)
     const queueSize = this.reanimatePool.queueSize;
-    if (queueSize > 0 && this.recentJobTimes.length > 0) {
-      const avgJobTime =
-        this.recentJobTimes.reduce((a, b) => a + b, 0) / this.recentJobTimes.length;
-      const estimatedWaitMs = queueSize * avgJobTime;
+    if (queueSize > 0) {
+      let estimatedJobTimeMs: number;
+      if (this.recentJobTimes.length > 0) {
+        // Use recent average
+        estimatedJobTimeMs =
+          this.recentJobTimes.reduce((a, b) => a + b, 0) / this.recentJobTimes.length;
+      } else if (input.formulaCellCount) {
+        // Use formula cell count estimate
+        estimatedJobTimeMs = input.formulaCellCount * this.msPerFormulaCell;
+      } else {
+        // Conservative default: assume 10s job
+        estimatedJobTimeMs = 10000;
+      }
+
+      const estimatedWaitMs = queueSize * estimatedJobTimeMs;
       if (estimatedWaitMs > 30000) {
         // If estimated wait > 30s, reject with 503 and honest Retry-After
         const retryAfter = Math.ceil(estimatedWaitMs / 1000);
@@ -170,9 +182,8 @@ export class WorkerPoolService {
 
     try {
       const jobStart = Date.now();
-      const result = await this.reanimatePool.run(input, {
-        signal: AbortSignal.timeout(this.config.reanimateTimeout),
-      });
+      // No AbortSignal here - timeout is handled inside the worker
+      const result = await this.reanimatePool.run(input);
       const jobTime = Date.now() - jobStart;
 
       // Track job time for future estimates
@@ -183,14 +194,7 @@ export class WorkerPoolService {
 
       return result;
     } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        const error = new Error(
-          'Code generation timed out. The workbook may be too complex.',
-        ) as Error & { code: string; statusCode: number };
-        error.code = 'JOB_TIMEOUT';
-        error.statusCode = 504;
-        throw error;
-      }
+      // Worker-level errors are passed through
       throw err;
     }
   }

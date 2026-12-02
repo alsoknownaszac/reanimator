@@ -69,6 +69,11 @@ export function checkScenarios(
   let scenariosRun = 0;
   let stoppedEarly: 'time_budget' | undefined;
 
+  // Per-scenario timing (dev mode only)
+  let totalOracleMs = 0;
+  let totalGenCodeMs = 0;
+  let totalCompareMs = 0;
+
   // Run scenarios with time budget
   const runStart = Date.now();
   fc.assert(
@@ -82,12 +87,17 @@ export function checkScenarios(
 
       try {
         // Execute our generated code (computeAll returns all intermediate cells)
+        const genStart = Date.now();
         const ourOutputs = computeAll(inputs);
+        totalGenCodeMs += Date.now() - genStart;
 
         // Execute oracle
+        const oracleStart = Date.now();
         const oracleRaw = oracle.evaluate(inputs);
+        totalOracleMs += Date.now() - oracleStart;
 
         // Map oracle results (by address) to identifiers
+        const compareStart = Date.now();
         const oracleOutputs: Record<string, unknown> = {};
         for (const stmt of ir.statements) {
           const oracleValue = oracleRaw[stmt.ref];
@@ -104,14 +114,16 @@ export function checkScenarios(
 
           cellsChecked++;
 
-          // Check if oracle value is a non-Excel error (#ERROR! means HyperFormula parse failure)
-          const isOracleError =
+          // Check if oracle value is unavailable:
+          // - #ERROR! means HyperFormula parse failure
+          // - #NAME? means function not supported by HyperFormula (e.g. AVERAGEIFS)
+          const isOracleUnavailable =
             typeof oracleVal === 'object' &&
             oracleVal !== null &&
             'error' in oracleVal &&
-            oracleVal.error === '#ERROR!';
+            (oracleVal.error === '#ERROR!' || oracleVal.error === '#NAME?');
 
-          if (isOracleError) {
+          if (isOracleUnavailable) {
             // Oracle unavailable - don't count as agree or disagree
             oracleUnavailable++;
           } else {
@@ -131,6 +143,7 @@ export function checkScenarios(
             }
           }
         }
+        totalCompareMs += Date.now() - compareStart;
 
         // If scenario disagreed and we have room, record counterexample
         if (!scenarioAgreed && counterexamples.length < 10 && firstDisagreement) {
@@ -174,6 +187,21 @@ export function checkScenarios(
     { numRuns: cappedScenarios, seed, endOnFailure: false },
   );
   if (timings) timings.runMs = Date.now() - runStart;
+
+  // Calculate per-scenario timing (for logging, not serialized)
+  const perScenarioMs =
+    scenariosRun > 0
+      ? {
+          oracle: totalOracleMs / scenariosRun,
+          genCode: totalGenCodeMs / scenariosRun,
+          compare: totalCompareMs / scenariosRun,
+        }
+      : undefined;
+
+  // Log in dev mode
+  if (process.env.NODE_ENV === 'development' && perScenarioMs) {
+    console.log('\nPer-scenario timing:', JSON.stringify(perScenarioMs, null, 2));
+  }
 
   return {
     seed,
