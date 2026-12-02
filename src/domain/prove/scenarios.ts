@@ -188,6 +188,9 @@ export function checkScenarios(
   );
   if (timings) timings.runMs = Date.now() - runStart;
 
+  // Clean up HyperFormula instance to free memory
+  oracle.destroy();
+
   // Calculate per-scenario timing (for logging, not serialized)
   const perScenarioMs =
     scenariosRun > 0

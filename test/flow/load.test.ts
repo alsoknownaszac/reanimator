@@ -216,15 +216,16 @@ describe('TC-LOAD: Load and resilience tests (WORKER_POOL_SIZE=1)', () => {
   }, 60000);
 
   it('TC-LOAD-03: timeout recovery - worker is replaced after JOB_TIMEOUT', async () => {
-    // Override timeout to 1000ms
-    process.env.REANIMATE_TIMEOUT_MS = '1000';
+    // Override timeout to 500ms with reasonable queue wait allowance
+    process.env.REANIMATE_TIMEOUT_MS = '500';
+    process.env.MAX_QUEUE_WAIT_MS = '5000'; // Allow 5s for worker replacement
     const testEnv = loadEnv();
     await app.close();
     app = await configureApp(testEnv);
     await app.ready();
 
-    // Create a heavy workbook that will timeout
-    const heavyWorkbook = generateHeavyWorkbook(500);
+    // Create a heavy workbook that will timeout (1000 formulas ensures it won't finish in 500ms)
+    const heavyWorkbook = generateHeavyWorkbook(1000);
 
     const form1 = new FormData();
     form1.append('file', heavyWorkbook, 'heavy-timeout.xlsx');
@@ -273,6 +274,12 @@ describe('TC-LOAD: Load and resilience tests (WORKER_POOL_SIZE=1)', () => {
       payload: JSON.stringify({ scenarios: 10 }),
     });
 
+    if (reanimateRes2.statusCode !== 200) {
+      console.log(
+        `TC-LOAD-03: Second reanimate failed: ${reanimateRes2.statusCode}`,
+        reanimateRes2.json(),
+      );
+    }
     expect(reanimateRes2.statusCode).toBe(200);
     const result2 = reanimateRes2.json();
     expect(result2.proof.reproduced.cells).toBe(12);
@@ -281,6 +288,7 @@ describe('TC-LOAD: Load and resilience tests (WORKER_POOL_SIZE=1)', () => {
 
     // Restore original timeout
     delete process.env.REANIMATE_TIMEOUT_MS;
+    delete process.env.MAX_QUEUE_WAIT_MS;
     await app.close();
     app = await configureApp(loadEnv());
     await app.ready();

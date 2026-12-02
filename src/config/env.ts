@@ -30,6 +30,8 @@ const envSchema = z.object({
   REANIMATE_TIMEOUT_MS: z.coerce.number().default(45000),
   SCENARIO_BUDGET_MS: z.coerce.number().default(15000),
   MAX_RSS_GUARD_MB: z.coerce.number().optional(),
+  MAX_QUEUE_WAIT_MS: z.coerce.number().default(30000),
+  WORKER_MAX_HEAP_MB: z.coerce.number().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

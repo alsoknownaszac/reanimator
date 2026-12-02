@@ -14,6 +14,11 @@ export interface Oracle {
    * @returns Map of formula cell identifier → computed value
    */
   evaluate(inputValues: Record<string, unknown>): Record<string, unknown>;
+
+  /**
+   * Destroy the HyperFormula instance to free memory
+   */
+  destroy(): void;
 }
 
 /**
@@ -170,6 +175,10 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
       }
 
       return results;
+    },
+
+    destroy(): void {
+      hf.destroy();
     },
   };
 }

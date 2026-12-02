@@ -14,6 +14,8 @@ export interface WorkerPoolConfig {
   maxQueue: number;
   analyzeTimeout: number;
   reanimateTimeout: number;
+  maxQueueWaitMs: number;
+  workerMaxHeapMb?: number | undefined;
 }
 
 export class WorkerPoolService {
@@ -40,6 +42,11 @@ export class WorkerPoolService {
     // Use tsx loader for TypeScript in tests
     const execArgv = isTest ? ['--import', 'tsx'] : [];
 
+    // Worker heap limit from environment
+    const resourceLimits = config.workerMaxHeapMb
+      ? { maxOldGenerationSizeMb: config.workerMaxHeapMb }
+      : undefined;
+
     this.analyzePool = new (Piscina as any)({
       filename: analyzeWorkerPath,
       minThreads: 0,
@@ -47,6 +54,7 @@ export class WorkerPoolService {
       maxQueue: config.maxQueue,
       idleTimeout: 60_000, // 1 minute
       execArgv,
+      resourceLimits,
     });
 
     this.reanimatePool = new (Piscina as any)({
@@ -56,6 +64,7 @@ export class WorkerPoolService {
       maxQueue: config.maxQueue,
       idleTimeout: 60_000,
       execArgv,
+      resourceLimits,
     });
   }
 
@@ -108,6 +117,25 @@ export class WorkerPoolService {
         error.statusCode = 504;
         throw error;
       }
+
+      // Check if worker crashed due to memory limit (resourceLimits exceeded)
+      if (
+        err instanceof Error &&
+        (err.message.includes('Worker terminated') ||
+          err.message.includes('worker_threads') ||
+          err.message.includes('ERR_WORKER_OUT_OF_MEMORY'))
+      ) {
+        const error = new Error(
+          'The workbook is too large for this server. Try a smaller file or fewer formula cells.',
+        ) as Error & {
+          code: string;
+          statusCode: number;
+        };
+        error.code = 'WORKBOOK_TOO_COMPLEX';
+        error.statusCode = 422;
+        throw error;
+      }
+
       throw err;
     }
   }
@@ -184,8 +212,9 @@ export class WorkerPoolService {
 
     try {
       const jobStart = Date.now();
-      // Use AbortSignal to enforce timeout at pool level (Piscina will terminate the worker)
-      const timeoutMs = input.timeoutMs ?? this.config.reanimateTimeout;
+      // Timeout = run time + max queue wait time (the AbortSignal actually terminates the worker)
+      const timeoutMs =
+        (input.timeoutMs ?? this.config.reanimateTimeout) + this.config.maxQueueWaitMs;
       const result = await this.reanimatePool.run(input, {
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -211,6 +240,26 @@ export class WorkerPoolService {
         error.statusCode = 504;
         throw error;
       }
+
+      // Check if worker crashed due to memory limit (resourceLimits exceeded)
+      // Piscina throws an error with message containing "Worker terminated"
+      if (
+        err instanceof Error &&
+        (err.message.includes('Worker terminated') ||
+          err.message.includes('worker_threads') ||
+          err.message.includes('ERR_WORKER_OUT_OF_MEMORY'))
+      ) {
+        const error = new Error(
+          'The workbook is too large for this server. Try a smaller file or fewer formula cells.',
+        ) as Error & {
+          code: string;
+          statusCode: number;
+        };
+        error.code = 'WORKBOOK_TOO_COMPLEX';
+        error.statusCode = 422;
+        throw error;
+      }
+
       // Worker-level errors are passed through
       throw err;
     }
@@ -227,5 +276,7 @@ export function createWorkerPool(env: Env): WorkerPoolService {
     maxQueue: env.MAX_QUEUE,
     analyzeTimeout: env.ANALYSE_TIMEOUT_MS,
     reanimateTimeout: env.REANIMATE_TIMEOUT_MS,
+    maxQueueWaitMs: env.MAX_QUEUE_WAIT_MS,
+    workerMaxHeapMb: env.WORKER_MAX_HEAP_MB,
   });
 }
