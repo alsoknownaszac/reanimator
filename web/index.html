@@ -4,974 +4,314 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Reanimator - Turn Your Spreadsheet into Owned, Documented API Code</title>
-    <style>
-      :root {
-        --bg-dark: #0a0a0a;
-        --bg-card: #141414;
-        --bg-hover: #1a1a1a;
-        --accent: #39ff88;
-        --accent-dim: #2acc6e;
-        --text-primary: #e8e8e8;
-        --text-secondary: #999;
-        --border: #2a2a2a;
-        --error-bg: #2a1515;
-        --error-border: #4a2020;
-        --error-text: #ff9999;
-        --warning-bg: #3a2a15;
-        --warning-border: #f0ad4e;
-      }
-
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-      }
-
-      body {
-        font-family:
-          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-        background: var(--bg-dark);
-        color: var(--text-primary);
-        line-height: 1.6;
-        min-height: 100vh;
-      }
-
-      code,
-      pre {
-        font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
-      }
-
-      .container {
-        max-width: 720px;
-        margin: 0 auto;
-        padding: 1rem;
-        overflow-x: hidden;
-      }
-
-      @media (min-width: 768px) {
-        .container {
-          padding: 2rem;
-        }
-      }
-
-      /* Mobile-first responsive fixes */
-      @media (max-width: 375px) {
-        .container {
-          padding: 0.75rem;
-        }
-
-        .table-wrapper {
-          margin-left: -0.75rem;
-          margin-right: -0.75rem;
-          padding-left: 0.75rem;
-          padding-right: 0.75rem;
-        }
-
-        table {
-          font-size: 0.75rem;
-        }
-
-        th,
-        td {
-          padding: 0.35rem;
-        }
-
-        .sample-row {
-          flex-direction: column;
-          align-items: stretch;
-        }
-
-        .sample-btn {
-          width: 100%;
-          text-align: center;
-        }
-
-        .info-grid {
-          grid-template-columns: repeat(2, 1fr);
-        }
-
-        .code-preview pre {
-          font-size: 0.7rem;
-        }
-      }
-
-      /* Header */
-      .header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1.5rem 0;
-        border-bottom: 1px solid var(--border);
-        margin-bottom: 2rem;
-      }
-
-      .header h1 {
-        font-size: 1.5rem;
-        font-weight: 600;
-        letter-spacing: -0.5px;
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      .header h1 .bolt {
-        color: var(--accent);
-        font-size: 1.25rem;
-      }
-
-      .header-links {
-        display: flex;
-        gap: 1.5rem;
-        font-size: 0.9rem;
-      }
-
-      .header-links a {
-        color: var(--text-secondary);
-        text-decoration: none;
-        transition: color 0.2s;
-      }
-
-      .header-links a:hover,
-      .header-links a:focus {
-        color: var(--accent);
-        outline: none;
-      }
-
-      /* Hero */
-      .hero {
-        margin-bottom: 2rem;
-        text-align: center;
-      }
-
-      .hero-headline {
-        font-size: 1.25rem;
-        line-height: 1.4;
-        margin-bottom: 0.5rem;
-        font-weight: 500;
-      }
-
-      .hero-sub {
-        color: var(--text-secondary);
-        font-size: 0.9rem;
-        line-height: 1.5;
-        max-width: 540px;
-        margin: 0 auto;
-      }
-
-      /* Sections */
-      .section {
-        background: var(--bg-card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 1.25rem;
-        margin-bottom: 1rem;
-      }
-
-      .section-title {
-        font-size: 1rem;
-        margin-bottom: 0.75rem;
-        font-weight: 500;
-        color: var(--text-secondary);
-      }
-
-      /* Upload */
-      .upload-area {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-      }
-
-      .drop-zone {
-        border: 2px dashed var(--border);
-        border-radius: 8px;
-        padding: 2rem 1.5rem;
-        text-align: center;
-        cursor: pointer;
-        transition: all 0.2s;
-        position: relative;
-      }
-
-      .drop-zone:hover,
-      .drop-zone.drag-over {
-        border-color: var(--accent-dim);
-        background: var(--bg-hover);
-      }
-
-      .drop-zone:focus-within {
-        border-color: var(--accent);
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      .drop-zone.has-file {
-        border-color: var(--accent);
-        border-style: solid;
-      }
-
-      .sample-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .sample-label {
-        color: var(--text-secondary);
-        font-size: 0.85rem;
-      }
-
-      .sample-btn {
-        padding: 0.4rem 0.75rem;
-        font-size: 0.8rem;
-        background: var(--bg-hover);
-        border: 1px solid var(--border);
-        color: var(--text-primary);
-        border-radius: 6px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      .sample-btn:hover:not(:disabled),
-      .sample-btn:focus {
-        border-color: var(--accent-dim);
-        background: var(--bg-card);
-        outline: none;
-      }
-
-      .sample-btn:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-      }
-
-      /* Button */
-      .btn {
-        background: var(--accent);
-        color: #000;
-        border: none;
-        padding: 0.75rem 1.5rem;
-        border-radius: 8px;
-        font-size: 0.95rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.2s;
-        display: inline-block;
-      }
-
-      .btn:hover:not(:disabled),
-      .btn:focus {
-        background: var(--accent-dim);
-        transform: translateY(-1px);
-        outline: none;
-        box-shadow: 0 4px 12px rgba(57, 255, 136, 0.3);
-      }
-
-      .btn:disabled {
-        background: #333;
-        color: #666;
-        cursor: not-allowed;
-        transform: none;
-      }
-
-      .btn-secondary {
-        background: var(--bg-hover);
-        color: var(--text-primary);
-        border: 1px solid var(--border);
-      }
-
-      .btn-secondary:hover:not(:disabled) {
-        background: var(--bg-card);
-        box-shadow: none;
-      }
-
-      /* Errors & warnings */
-      .error {
-        background: var(--error-bg);
-        border: 1px solid var(--error-border);
-        color: var(--error-text);
-        padding: 0.75rem;
-        border-radius: 6px;
-        margin: 1rem 0;
-        font-size: 0.85rem;
-        line-height: 1.5;
-      }
-
-      .success {
-        color: var(--accent);
-        font-weight: 500;
-      }
-
-      .wakeup-banner {
-        background: var(--warning-bg);
-        border: 1px solid var(--warning-border);
-        color: var(--text-primary);
-        padding: 0.75rem;
-        border-radius: 6px;
-        margin-bottom: 1rem;
-        display: flex;
-        gap: 0.75rem;
-        align-items: center;
-        font-size: 0.9rem;
-      }
-
-      .wakeup-spinner {
-        width: 18px;
-        height: 18px;
-        border: 2px solid var(--border);
-        border-top-color: var(--warning-border);
-        border-radius: 50%;
-        animation: spin 0.8s linear infinite;
-        flex-shrink: 0;
-      }
-
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-
-      /* Info grid */
-      .info-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-        gap: 0.5rem;
-        margin: 0.75rem 0;
-      }
-
-      .info-item {
-        background: var(--bg-hover);
-        padding: 0.75rem;
-        border-radius: 6px;
-        border: 1px solid var(--border);
-        text-align: center;
-      }
-
-      .info-label {
-        color: var(--text-secondary);
-        font-size: 0.7rem;
-        margin-bottom: 0.25rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-      }
-
-      .info-value {
-        font-size: 1.25rem;
-        font-weight: 600;
-        color: var(--accent);
-      }
-
-      /* Tables */
-      .table-wrapper {
-        overflow-x: auto;
-        margin: 0.75rem 0;
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.85rem;
-      }
-
-      th,
-      td {
-        padding: 0.5rem;
-        text-align: left;
-        border-bottom: 1px solid var(--border);
-      }
-
-      th {
-        color: var(--text-secondary);
-        font-weight: 500;
-        text-transform: uppercase;
-        font-size: 0.7rem;
-        letter-spacing: 0.5px;
-      }
-
-      td code {
-        background: var(--bg-hover);
-        padding: 0.15rem 0.3rem;
-        border-radius: 3px;
-        font-size: 0.8rem;
-      }
-
-      /* Forms */
-      .input-form {
-        display: grid;
-        gap: 0.5rem;
-        margin: 0.75rem 0;
-      }
-
-      .input-field {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-      }
-
-      @media (min-width: 480px) {
-        .input-field {
-          flex-direction: row;
-          align-items: center;
-        }
-      }
-
-      .input-field label {
-        flex: 1;
-        min-width: 180px;
-        font-size: 0.85rem;
-      }
-
-      .input-field input {
-        flex: 1;
-        background: var(--bg-hover);
-        border: 1px solid var(--border);
-        color: var(--text-primary);
-        padding: 0.5rem;
-        border-radius: 6px;
-        font-size: 0.85rem;
-        transition: border-color 0.2s;
-      }
-
-      .input-field input:focus {
-        outline: none;
-        border-color: var(--accent);
-      }
-
-      /* Outputs */
-      .output-grid {
-        display: grid;
-        gap: 0.5rem;
-        margin: 0.75rem 0;
-      }
-
-      .output-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 0.5rem 0.75rem;
-        background: var(--bg-hover);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-      }
-
-      .output-label {
-        color: var(--text-secondary);
-        font-size: 0.85rem;
-      }
-
-      .output-value {
-        font-weight: 600;
-        font-family: 'SF Mono', monospace;
-        color: var(--accent);
-      }
-
-      /* Findings */
-      .finding {
-        background: var(--warning-bg);
-        border-left: 3px solid var(--warning-border);
-        padding: 0.75rem;
-        margin: 0.5rem 0;
-        border-radius: 4px;
-        font-size: 0.85rem;
-      }
-
-      .finding-cell {
-        font-weight: 600;
-        color: var(--warning-border);
-        font-family: 'SF Mono', monospace;
-      }
-
-      /* Code preview */
-      .code-preview {
-        position: relative;
-        margin: 0.75rem 0;
-      }
-
-      .code-preview-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 0.5rem 0.75rem;
-        background: var(--bg-hover);
-        border: 1px solid var(--border);
-        border-bottom: none;
-        border-radius: 6px 6px 0 0;
-      }
-
-      .code-preview-title {
-        font-size: 0.8rem;
-        color: var(--text-secondary);
-        font-family: 'SF Mono', monospace;
-      }
-
-      .code-preview-copy {
-        padding: 0.3rem 0.6rem;
-        font-size: 0.75rem;
-        background: transparent;
-        border: 1px solid var(--border);
-        color: var(--text-secondary);
-        border-radius: 4px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      .code-preview-copy:hover {
-        border-color: var(--accent);
-        color: var(--accent);
-      }
-
-      .code-preview pre {
-        background: var(--bg-dark);
-        border: 1px solid var(--border);
-        border-top: none;
-        padding: 0.75rem;
-        overflow-x: auto;
-        font-size: 0.8rem;
-        line-height: 1.5;
-        max-height: 300px;
-        overflow-y: auto;
-        border-radius: 0 0 6px 6px;
-      }
-
-      /* Progress */
-      .progress-section {
-        background: var(--bg-card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 1.25rem;
-        margin-bottom: 1rem;
-      }
-
-      .progress-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 1rem;
-      }
-
-      .progress-title {
-        font-size: 1rem;
-        font-weight: 500;
-      }
-
-      .progress-timer {
-        font-family: 'SF Mono', monospace;
-        font-size: 0.9rem;
-        color: var(--text-secondary);
-      }
-
-      .progress-hint {
-        font-size: 0.8rem;
-        color: var(--text-secondary);
-        margin-top: 0.75rem;
-      }
-
-      .progress-list {
-        list-style: none;
-        display: grid;
-        gap: 0.5rem;
-      }
-
-      .progress-item {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.5rem;
-        border-radius: 6px;
-        font-size: 0.9rem;
-        color: var(--text-secondary);
-        transition: all 0.2s;
-      }
-
-      .progress-item.active {
-        background: var(--bg-hover);
-        color: var(--text-primary);
-      }
-
-      .progress-item.complete {
-        color: var(--accent);
-      }
-
-      .progress-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--border);
-        flex-shrink: 0;
-      }
-
-      .progress-item.active .progress-dot {
-        background: var(--accent);
-        box-shadow: 0 0 8px var(--accent);
-        animation: pulse 1s ease-in-out infinite;
-      }
-
-      .progress-item.complete .progress-dot {
-        background: var(--accent);
-      }
-
-      @keyframes pulse {
-        0%,
-        100% {
-          opacity: 1;
-        }
-        50% {
-          opacity: 0.5;
-        }
-      }
-
-      /* Summary card */
-      .summary-card {
-        background: linear-gradient(135deg, var(--bg-hover) 0%, var(--bg-card) 100%);
-        border: 1px solid var(--accent);
-        border-radius: 12px;
-        padding: 1.25rem;
-        margin-bottom: 1rem;
-      }
-
-      .summary-text {
-        font-size: 1rem;
-        line-height: 1.6;
-        color: var(--text-primary);
-      }
-
-      .alive-message {
-        margin-top: 0.75rem;
-        font-size: 1.1rem;
-        font-weight: 600;
-        color: var(--accent);
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      /* How it works */
-      .steps-list {
-        list-style: none;
-        margin: 0.75rem 0;
-        display: grid;
-        gap: 0.75rem;
-      }
-
-      .steps-list li {
-        display: flex;
-        gap: 0.75rem;
-        padding: 0.75rem;
-        background: var(--bg-hover);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        font-size: 0.9rem;
-      }
-
-      .step-number {
-        flex-shrink: 0;
-        width: 1.75rem;
-        height: 1.75rem;
-        background: var(--accent);
-        color: #000;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 600;
-        font-size: 0.85rem;
-      }
-
-      /* Footer */
-      .footer {
-        border-top: 1px solid var(--border);
-        padding: 1.5rem 0;
-        margin-top: 2rem;
-        text-align: center;
-        color: var(--text-secondary);
-        font-size: 0.8rem;
-      }
-
-      .footer a {
-        color: var(--accent);
-        text-decoration: none;
-      }
-
-      .footer a:hover {
-        text-decoration: underline;
-      }
-
-      /* Utility */
-      .hidden {
-        display: none !important;
-      }
-
-      .loading {
-        opacity: 0.5;
-        pointer-events: none;
-      }
-
-      /* Accessibility */
-      *:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
-      }
-
-      [aria-live] {
-        position: relative;
-      }
-
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border-width: 0;
-      }
-    </style>
+    <meta
+      name="description"
+      content="Turn your spreadsheet into owned, documented API code, with proof it matches Excel. Upload an .xlsx file, get TypeScript code that's been verified against Excel's saved values."
+    />
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="container">
-      <!-- Header -->
-      <header class="header">
-        <h1><span class="bolt">⚡</span> Reanimator</h1>
-        <nav class="header-links">
-          <a href="https://github.com/alsoknownaszac/reanimator" target="_blank" rel="noopener">
-            GitHub
-          </a>
-          <a href="/docs">API</a>
-        </nav>
-      </header>
+      <!-- Nav -->
+      <nav class="nav">
+        <a href="/" class="nav__logo"> <span class="nav__bolt">⚡</span> Reanimator </a>
+        <div class="nav__links">
+          <a href="/" class="nav__link nav__link--active">Home</a>
+          <a href="/app" class="nav__link">App</a>
+          <a href="/guide" class="nav__link">Guide</a>
+          <a href="/docs" class="nav__link">Docs</a>
+          <a
+            href="https://github.com/alsoknownaszac/reanimator"
+            class="nav__link"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+        </div>
+      </nav>
 
       <!-- Hero -->
       <section class="hero">
-        <h2 class="hero-headline">
+        <h1 class="hero__headline">
           Turn your spreadsheet into owned, documented API code, with proof it matches Excel.
-        </h2>
-        <p class="hero-sub">
-          Upload an .xlsx file. Reanimator converts formulas to TypeScript, checks them against
-          Excel's saved values, and tells you exactly what it couldn't convert.
+        </h1>
+        <p class="hero__sub">
+          Rewriting spreadsheet logic by hand is slow and error-prone. Reanimator converts your
+          formulas to TypeScript, verifies the code against Excel's saved values, and tells you
+          exactly what it couldn't convert.
         </p>
+        <div class="hero__buttons">
+          <a href="/app?sample=GOLD-01-pricing.xlsx" class="btn btn--primary btn--lg">
+            Try it with a sample
+          </a>
+          <a href="/app" class="btn btn--secondary btn--lg"> Upload your spreadsheet </a>
+        </div>
       </section>
 
-      <!-- Cold-start banner -->
-      <div id="wakeupBanner" class="wakeup-banner hidden" role="status" aria-live="polite">
-        <div class="wakeup-spinner"></div>
-        <span>Waking up the lab… (free server, up to a minute)</span>
-      </div>
-
-      <!-- 1. Upload -->
+      <!-- How it works -->
       <section class="section">
-        <h3 class="section-title">Upload Spreadsheet</h3>
-        <div class="upload-area">
-          <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Upload file">
-            <p>Drop your .xlsx file here, or click to select</p>
-            <input
-              type="file"
-              id="fileInput"
-              accept=".xlsx,.xls"
-              style="display: none"
-              aria-label="File input"
-            />
+        <h2 class="section__title">How it works</h2>
+        <div class="grid grid--3">
+          <div class="how-step">
+            <div class="how-step__icon">📤</div>
+            <h3 class="how-step__title">Upload</h3>
+            <p class="how-step__text">
+              Drop your .xlsx file. We read formulas, find inputs and outputs, and build a
+              dependency graph.
+            </p>
           </div>
-          <div class="sample-row">
-            <span class="sample-label">Try a sample:</span>
-            <button class="sample-btn" data-sample="GOLD-01-pricing.xlsx">Pricing</button>
-            <button class="sample-btn" data-sample="GOLD-02-loan.xlsx">Loan</button>
-            <button class="sample-btn" data-sample="GOLD-03-payroll.xlsx">Payroll</button>
-            <button class="sample-btn" data-sample="GOLD-04-errors.xlsx">Planted Error</button>
-            <button class="sample-btn" data-sample="GOLD-06-modern.xlsx">Sales Commission</button>
-            <button class="sample-btn" data-sample="GOLD-07-schedule.xlsx">Loan Schedule</button>
+          <div class="how-step">
+            <div class="how-step__icon">🔬</div>
+            <h3 class="how-step__title">We check it two ways</h3>
+            <p class="how-step__text">
+              Generated code is compared against the values Excel saved in your file, then tested
+              across realistic what-if scenarios with an independent engine.
+            </p>
+          </div>
+          <div class="how-step">
+            <div class="how-step__icon">📦</div>
+            <h3 class="how-step__title">Download your code</h3>
+            <p class="how-step__text">
+              Get a complete TypeScript package with your converted formulas, tests, and a ready-to-
+              run API server.
+            </p>
           </div>
         </div>
-        <div id="uploadError" class="error hidden" role="alert"></div>
       </section>
 
-      <!-- 2. Analysis -->
-      <section class="section hidden" id="analysisSection">
-        <h3 class="section-title">Analysis</h3>
-        <div class="info-grid">
-          <div class="info-item">
-            <div class="info-label">File</div>
+      <!-- Why trust it -->
+      <section class="section section--alt">
+        <h2 class="section__title">Why trust it</h2>
+        <div class="container container--narrow">
+          <div class="card mb-lg">
+            <h3 class="card__title">Matches the values Excel saved in your file</h3>
+            <p class="card__text">
+              Every formula cell is compared against the exact value Excel stored. If there's a
+              mismatch, you'll know which cell and why.
+            </p>
+          </div>
+          <div class="card mb-lg">
+            <h3 class="card__title">Consistent with an independent engine across scenarios</h3>
+            <p class="card__text">
+              We generate realistic input variations and check that our code agrees with
+              HyperFormula across the scenarios. This catches edge cases Excel's saved values alone
+              wouldn't reveal.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card__title">We tell you exactly what we couldn't convert</h3>
+            <p class="card__text">
+              Unsupported functions are listed with their cell addresses. You'll never wonder if
+              something was silently skipped.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Who it's for -->
+      <section class="section">
+        <h2 class="section__title">Who it's for</h2>
+        <div class="grid grid--3">
+          <div class="who-card">
+            <div class="who-card__icon">👩‍💻</div>
+            <h3 class="who-card__title">Developers</h3>
+            <p class="who-card__text">
+              Skip weeks of hand-translating formulas. Get owned, tested TypeScript you can deploy,
+              extend, and version control.
+            </p>
+          </div>
+          <div class="who-card">
+            <div class="who-card__icon">📊</div>
+            <h3 class="who-card__title">Finance & Ops</h3>
+            <p class="who-card__text">
+              Find likely errors before they cost you. The health report flags hardcoded constants,
+              circular references, and other issues.
+            </p>
+          </div>
+          <div class="who-card">
+            <div class="who-card__icon">🔍</div>
+            <h3 class="who-card__title">Auditors & Consultants</h3>
+            <p class="who-card__text">
+              Get verifiable, documented results. Every claim comes with proof, and the generated
+              code includes its own test suite.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Plans -->
+      <section class="section section--alt">
+        <h2 class="section__title">Plans</h2>
+        <div class="plans">
+          <div class="plan plan--featured">
+            <h3 class="plan__name">Free</h3>
+            <div class="plan__price">$0</div>
+            <ul class="plan__features">
+              <li class="plan__feature">Open source (GPL-3.0)</li>
+              <li class="plan__feature">Self-host anywhere</li>
+              <li class="plan__feature">Demo server: up to 1,000 formulas</li>
+              <li class="plan__feature">10 MB file size limit</li>
+              <li class="plan__feature">Full proof report</li>
+            </ul>
+            <a href="/app" class="btn btn--primary" style="width: 100%">Get started</a>
+          </div>
+          <div class="plan">
+            <h3 class="plan__name">Starter</h3>
             <div
-              class="info-value"
-              id="fileName"
-              style="font-size: 0.9rem; color: var(--text-primary)"
+              class="plan__price"
+              style="font-size: var(--text-xl); color: var(--text-secondary)"
             >
-              -
+              Coming soon
             </div>
+            <ul class="plan__features">
+              <li class="plan__feature">Larger files</li>
+              <li class="plan__feature">Saved conversion history</li>
+              <li class="plan__feature">Printable proof reports</li>
+              <li class="plan__feature">Priority support</li>
+            </ul>
+            <button id="waitlistBtn" class="btn btn--secondary hidden" style="width: 100%">
+              Join the waitlist
+            </button>
           </div>
-          <div class="info-item">
-            <div class="info-label">Sheets</div>
-            <div class="info-value" id="sheetCount">-</div>
-          </div>
-          <div class="info-item">
-            <div class="info-label">Formulas</div>
-            <div class="info-value" id="formulaCells">-</div>
-          </div>
-          <div class="info-item">
-            <div class="info-label">Supported</div>
-            <div class="info-value" id="supportedCount">-</div>
-          </div>
-          <div class="info-item">
-            <div class="info-label">Unsupported</div>
-            <div class="info-value" id="unsupportedCount">-</div>
-          </div>
-        </div>
-
-        <!-- Inputs table -->
-        <h4
-          style="
-            margin-top: 1rem;
-            margin-bottom: 0.5rem;
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-          "
-        >
-          Inputs
-        </h4>
-        <div class="table-wrapper">
-          <table id="inputsTable">
-            <thead>
-              <tr>
-                <th>Cell</th>
-                <th>Name</th>
-                <th>Value</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-
-        <!-- Outputs list -->
-        <h4
-          style="
-            margin-top: 1rem;
-            margin-bottom: 0.5rem;
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-          "
-        >
-          Outputs
-        </h4>
-        <ul id="outputsList" style="list-style: none; padding-left: 0"></ul>
-
-        <button class="btn" id="reanimateBtn" style="margin-top: 1rem; width: 100%">
-          ⚡ Reanimate
-        </button>
-      </section>
-
-      <!-- Progress -->
-      <section class="progress-section hidden" id="progressSection">
-        <div class="progress-header">
-          <span class="progress-title">Reanimating…</span>
-          <span class="progress-timer" id="progressTimer">0s</span>
-        </div>
-        <ul class="progress-list" id="progressList"></ul>
-        <p class="progress-hint">Medium files take about 20 seconds.</p>
-      </section>
-
-      <!-- 3. Results -->
-      <section class="section hidden" id="resultsSection">
-        <h3 class="section-title">Results</h3>
-
-        <!-- Summary card -->
-        <div class="summary-card">
-          <p class="summary-text" id="summaryText"></p>
-          <div class="alive-message hidden" id="aliveMessage">
-            <span class="bolt">⚡</span> It's alive!
-          </div>
-        </div>
-
-        <!-- Likely errors -->
-        <div id="errorsList" class="hidden" style="margin-top: 1rem">
-          <h4 style="font-size: 0.9rem; margin-bottom: 0.5rem; color: var(--text-secondary)">
-            Likely Errors Flagged
-          </h4>
-          <div id="errorsContainer"></div>
-        </div>
-
-        <!-- Not reproduced -->
-        <div id="notReproducedList" class="hidden" style="margin-top: 1rem">
-          <h4 style="font-size: 0.9rem; margin-bottom: 0.5rem; color: var(--text-secondary)">
-            Cells Not Reproduced
-          </h4>
-          <div class="table-wrapper">
-            <table id="notReproducedTable">
-              <thead>
-                <tr>
-                  <th>Cell</th>
-                  <th>Reason</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Download -->
-        <div style="margin-top: 1rem">
-          <button class="btn" id="downloadBtn" style="width: 100%">Download Package (.zip)</button>
-        </div>
-
-        <!-- Code preview -->
-        <div id="codePreview" class="code-preview" style="margin-top: 1rem">
-          <div class="code-preview-header">
-            <span class="code-preview-title">model.ts</span>
-            <button class="code-preview-copy" id="copyCodeBtn">Copy</button>
-          </div>
-          <pre id="codeContent"></pre>
         </div>
       </section>
 
-      <!-- 4. Try it Live -->
-      <section class="section hidden" id="tryItSection">
-        <h3 class="section-title">Try It Live</h3>
-        <p style="margin-bottom: 0.75rem; color: var(--text-secondary); font-size: 0.85rem">
-          Adjust inputs and see outputs recomputed:
-        </p>
-        <div id="inputsForm" class="input-form"></div>
-        <button class="btn" id="computeBtn" style="margin-top: 0.75rem">Compute</button>
-        <div id="computeError" class="error hidden" role="alert"></div>
-        <div id="outputsContainer" class="output-grid hidden" style="margin-top: 0.75rem"></div>
-      </section>
-
-      <!-- 5. How It Works -->
-      <section class="section" style="margin-top: 1.5rem">
-        <h3 class="section-title">How It Works</h3>
-        <ol class="steps-list">
-          <li>
-            <div class="step-number">1</div>
-            <div>
-              <strong>Parse and map dependencies</strong> — Reanimator reads your spreadsheet,
-              extracts formulas, and builds a dependency graph.
+      <!-- FAQ -->
+      <section class="section">
+        <h2 class="section__title">FAQ</h2>
+        <div class="faq">
+          <div class="faq__item">
+            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
+              What file formats work?
             </div>
-          </li>
-          <li>
-            <div class="step-number">2</div>
-            <div>
-              <strong>Generate TypeScript</strong> — Each supported formula is converted to strict
-              TypeScript with no runtime dependencies.
+            <div class="faq__answer">
+              Reanimator supports <code>.xlsx</code> files (Excel 2007 and later). Legacy
+              <code>.xls</code> files can be uploaded but have limited support. We recommend saving
+              your spreadsheet as <code>.xlsx</code> for best results.
             </div>
-          </li>
-          <li>
-            <div class="step-number">3</div>
-            <div>
-              <strong>Prove against Excel</strong> — Code is checked against Excel's saved values,
-              then tested across what-if scenarios (random realistic variations of your inputs) with
-              an independent engine.
+          </div>
+          <div class="faq__item">
+            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
+              Which Excel functions are supported?
             </div>
-          </li>
-        </ol>
+            <div class="faq__answer">
+              Reanimator supports 35 functions covering the most common business logic: SUM, IF,
+              VLOOKUP, SUMIFS, COUNTIFS, INDEX/MATCH, financial functions (NPV, IRR, PMT, PV), date
+              functions (DATE, EDATE, YEAR, MONTH, DAY), text functions (LEFT, RIGHT, LEN, FIND,
+              CONCAT), and more. See the
+              <a href="/guide#supported-functions">full list in the Guide</a>.
+            </div>
+          </div>
+          <div class="faq__item">
+            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
+              Is my data stored?
+            </div>
+            <div class="faq__answer">
+              Your file is held in server memory for up to 24 hours so you can download results
+              without re-uploading. It is not written to disk and not logged. After 24 hours (or
+              when the server restarts), it's gone. For sensitive data, self-host using the
+              open-source code.
+            </div>
+          </div>
+          <div class="faq__item">
+            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
+              How accurate is it?
+            </div>
+            <div class="faq__answer">
+              The generated code is checked two ways: first against the exact values Excel saved in
+              your file, then against an independent spreadsheet engine (HyperFormula) across
+              generated scenarios. The proof report shows exactly how many cells matched and any
+              discrepancies.
+            </div>
+          </div>
+          <div class="faq__item">
+            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
+              What happens to unsupported formulas?
+            </div>
+            <div class="faq__answer">
+              Unsupported formulas are listed in the analysis with their cell addresses and function
+              names. The generated code skips those cells and notes them in the README. You can
+              handle them manually or wait for support to be added.
+            </div>
+          </div>
+          <div class="faq__item">
+            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
+              Is it free / open source?
+            </div>
+            <div class="faq__answer">
+              Yes. Reanimator is open source under GPL-3.0. You can use the demo server for free, or
+              self-host for unlimited usage. The code is on
+              <a href="https://github.com/alsoknownaszac/reanimator" target="_blank" rel="noopener"
+                >GitHub</a
+              >.
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Footer -->
       <footer class="footer">
-        <p>
-          <a href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE">GPL-3.0</a>
-          · Built with <a href="https://kiro.dev">Kiro</a> for Kiroween 2026
+        <div class="footer__links">
+          <a href="/privacy" class="footer__link">Privacy</a>
+          <a href="/terms" class="footer__link">Terms</a>
+          <a
+            href="https://github.com/alsoknownaszac/reanimator"
+            class="footer__link"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE"
+            class="footer__link"
+            target="_blank"
+            rel="noopener"
+            >GPL-3.0</a
+          >
+        </div>
+        <p class="footer__copy">
+          Built with <a href="https://kiro.dev" target="_blank" rel="noopener">Kiro</a> for Kiroween
+          2026
         </p>
       </footer>
     </div>
 
-    <script src="/app.js"></script>
+    <script>
+      // FAQ toggle
+      document.querySelectorAll('.faq__question').forEach((q) => {
+        q.addEventListener('click', () => {
+          const item = q.parentElement;
+          const isOpen = item.classList.contains('faq__item--open');
+          // Close all
+          document
+            .querySelectorAll('.faq__item--open')
+            .forEach((i) => i.classList.remove('faq__item--open'));
+          // Toggle current
+          if (!isOpen) {
+            item.classList.add('faq__item--open');
+            q.setAttribute('aria-expanded', 'true');
+          } else {
+            q.setAttribute('aria-expanded', 'false');
+          }
+        });
+        q.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            q.click();
+          }
+        });
+      });
+
+      // Waitlist button - only show if WAITLIST_URL is set
+      // This is handled server-side; for now, the button stays hidden
+      // If you want to enable it, add: window.WAITLIST_URL = 'https://your-form-url';
+      if (typeof window.WAITLIST_URL !== 'undefined' && window.WAITLIST_URL) {
+        const btn = document.getElementById('waitlistBtn');
+        btn.classList.remove('hidden');
+        btn.addEventListener('click', () => {
+          window.open(window.WAITLIST_URL, '_blank', 'noopener');
+        });
+      }
+    </script>
   </body>
 </html>

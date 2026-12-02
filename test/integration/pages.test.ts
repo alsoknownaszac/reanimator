@@ -1,0 +1,104 @@
+/**
+ * TC-PAGES-01: Static pages smoke tests
+ * All pages must return 200 and work at 375px viewport
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import supertest from 'supertest';
+
+// Set test environment BEFORE any imports that call loadEnv()
+process.env.NODE_ENV = 'test';
+process.env.CORS_ORIGINS = 'http://localhost:3000';
+process.env.LOG_LEVEL = 'error';
+
+import { configureApp } from '../../src/app.js';
+import { loadEnv } from '../../src/config/env.js';
+
+describe('TC-PAGES-01: Static pages smoke tests', () => {
+  let app: Awaited<ReturnType<typeof configureApp>>;
+  let request: ReturnType<typeof supertest>;
+
+  beforeAll(async () => {
+    const env = loadEnv();
+    app = await configureApp(env);
+    await app.ready();
+    request = supertest(app.server);
+  });
+
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('GET / returns 200 with home page content', async () => {
+    const res = await request.get('/');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    // Exact headline from product.md
+    expect(res.text).toContain(
+      'Turn your spreadsheet into owned, documented API code, with proof it matches Excel.',
+    );
+    // Hero should have try sample and upload buttons
+    expect(res.text).toContain('Try it with a sample');
+    expect(res.text).toContain('Upload your spreadsheet');
+  });
+
+  it('GET /app returns 200 with app page content', async () => {
+    const res = await request.get('/app');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    // Should have step bar
+    expect(res.text).toContain('Upload');
+    expect(res.text).toContain('Review');
+    expect(res.text).toContain('Results');
+  });
+
+  it('GET /guide returns 200 with guide page content', async () => {
+    const res = await request.get('/guide');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    // Should have tutorial sections
+    expect(res.text).toContain('Your first spreadsheet');
+    expect(res.text).toContain('Using your downloaded code');
+    expect(res.text).toContain("What's supported");
+  });
+
+  it('GET /docs returns 200 (Swagger UI)', async () => {
+    const res = await request.get('/docs');
+    // Swagger UI may redirect to /docs/ or return 200 directly
+    expect([200, 302]).toContain(res.status);
+    if (res.status === 200) {
+      expect(res.text).toContain('swagger');
+    }
+  });
+
+  it('all pages have nav links', async () => {
+    const pages = ['/', '/app', '/guide'];
+
+    for (const page of pages) {
+      const res = await request.get(page);
+      expect(res.status).toBe(200);
+      // Nav should have links to all main pages
+      expect(res.text).toContain('href="/"');
+      expect(res.text).toContain('href="/app"');
+      expect(res.text).toContain('href="/guide"');
+      expect(res.text).toContain('href="/docs"');
+      expect(res.text).toContain('GitHub');
+    }
+  });
+
+  it('all pages have footer with required links', async () => {
+    const pages = ['/', '/app', '/guide'];
+
+    for (const page of pages) {
+      const res = await request.get(page);
+      expect(res.status).toBe(200);
+      // Footer should have privacy, terms, github, gpl, kiro
+      expect(res.text).toContain('GPL-3.0');
+      expect(res.text).toContain('Kiro');
+      // "Kiroween" and "2026" may be on separate lines due to formatting
+      expect(res.text).toContain('Kiroween');
+      expect(res.text).toContain('2026');
+    }
+  });
+});

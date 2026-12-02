@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Convert Spreadsheet - Reanimator</title>
+    <meta
+      name="description"
+      content="Upload your Excel spreadsheet and convert it to TypeScript code with proof of correctness."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <!-- Nav -->
+      <nav class="nav">
+        <a href="/" class="nav__logo"> <span class="nav__bolt">⚡</span> Reanimator </a>
+        <div class="nav__links">
+          <a href="/" class="nav__link">Home</a>
+          <a href="/app" class="nav__link nav__link--active">App</a>
+          <a href="/guide" class="nav__link">Guide</a>
+          <a href="/docs" class="nav__link">Docs</a>
+          <a
+            href="https://github.com/alsoknownaszac/reanimator"
+            class="nav__link"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+        </div>
+      </nav>
+
+      <!-- Cold-start banner -->
+      <div id="wakeupBanner" class="banner banner--warning hidden" role="status" aria-live="polite">
+        <div class="spinner"></div>
+        <span>Waking up the lab… (free server, up to a minute)</span>
+      </div>
+
+      <!-- Step bar -->
+      <div class="step-bar" role="navigation" aria-label="Conversion steps">
+        <div class="step-bar__item step-bar__item--active" data-step="1">
+          <div class="step-bar__dot">1</div>
+          <span class="step-bar__label">Upload</span>
+        </div>
+        <div class="step-bar__item" data-step="2">
+          <div class="step-bar__dot">2</div>
+          <span class="step-bar__label">Review</span>
+        </div>
+        <div class="step-bar__item" data-step="3">
+          <div class="step-bar__dot">3</div>
+          <span class="step-bar__label">Results</span>
+        </div>
+      </div>
+
+      <!-- Step 1: Upload -->
+      <section id="step1" class="card">
+        <h2 class="mb-md">Upload your spreadsheet</h2>
+
+        <div
+          class="drop-zone"
+          id="dropZone"
+          tabindex="0"
+          role="button"
+          aria-label="Upload file by clicking or dropping"
+        >
+          <div class="drop-zone__icon">📄</div>
+          <p class="drop-zone__text">Drop your .xlsx file here, or click to select</p>
+          <p class="drop-zone__hint">Max 10 MB · .xlsx format recommended</p>
+          <input
+            type="file"
+            id="fileInput"
+            accept=".xlsx,.xls"
+            style="display: none"
+            aria-label="File input"
+          />
+        </div>
+
+        <p class="text-center text-muted mt-md mb-md">— or try a sample —</p>
+
+        <div class="sample-cards" id="sampleCards">
+          <button class="sample-card" data-sample="GOLD-01-pricing.xlsx">
+            <div class="sample-card__title">Pricing</div>
+            <div class="sample-card__desc">Product pricing with discounts</div>
+          </button>
+          <button class="sample-card" data-sample="GOLD-02-loan.xlsx">
+            <div class="sample-card__title">Loan</div>
+            <div class="sample-card__desc">Loan amount with PMT calculation</div>
+          </button>
+          <button class="sample-card" data-sample="GOLD-03-payroll.xlsx">
+            <div class="sample-card__title">Payroll</div>
+            <div class="sample-card__desc">Employee hours and pay</div>
+          </button>
+          <button class="sample-card" data-sample="GOLD-04-errors.xlsx">
+            <div class="sample-card__title">Planted Error</div>
+            <div class="sample-card__desc">Demonstrates error detection</div>
+          </button>
+          <button class="sample-card" data-sample="GOLD-06-modern.xlsx">
+            <div class="sample-card__title">Sales Commission</div>
+            <div class="sample-card__desc">XLOOKUP and modern functions</div>
+          </button>
+          <button class="sample-card" data-sample="GOLD-07-schedule.xlsx">
+            <div class="sample-card__title">Loan Schedule</div>
+            <div class="sample-card__desc">Amortization with 30 rows</div>
+          </button>
+        </div>
+
+        <div id="uploadError" class="alert alert--error hidden" role="alert"></div>
+      </section>
+
+      <!-- Step 2: Review -->
+      <section id="step2" class="card hidden">
+        <h2 class="mb-md">Review what we found</h2>
+
+        <div class="info-grid mb-lg">
+          <div class="info-item">
+            <div class="info-item__label">File</div>
+            <div
+              class="info-item__value"
+              id="fileName"
+              style="font-size: var(--text-sm); color: var(--text-primary)"
+            >
+              -
+            </div>
+          </div>
+          <div class="info-item">
+            <div class="info-item__label">Sheets</div>
+            <div class="info-item__value" id="sheetCount">-</div>
+          </div>
+          <div class="info-item">
+            <div class="info-item__label">Formulas</div>
+            <div class="info-item__value" id="formulaCells">-</div>
+          </div>
+          <div class="info-item">
+            <div class="info-item__label">Supported</div>
+            <div class="info-item__value" id="supportedCount">-</div>
+          </div>
+          <div class="info-item">
+            <div class="info-item__label">Unsupported</div>
+            <div
+              class="info-item__value"
+              id="unsupportedCount"
+              style="color: var(--warning-border)"
+            >
+              -
+            </div>
+          </div>
+        </div>
+
+        <!-- Functions breakdown -->
+        <div id="functionsSection" class="mb-lg hidden">
+          <h3 class="section-title">Functions used</h3>
+          <div id="supportedFunctions" class="mb-md"></div>
+          <div id="unsupportedFunctions"></div>
+        </div>
+
+        <!-- Inputs -->
+        <div class="mb-lg">
+          <h3 class="section-title">Inputs</h3>
+          <div class="table-wrapper">
+            <table id="inputsTable">
+              <thead>
+                <tr>
+                  <th>Cell</th>
+                  <th>Name</th>
+                  <th>Current Value</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Outputs -->
+        <div class="mb-lg">
+          <h3 class="section-title">Results (outputs)</h3>
+          <div class="table-wrapper">
+            <table id="outputsTable">
+              <thead>
+                <tr>
+                  <th>Cell</th>
+                  <th>Name</th>
+                  <th>Current Value</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <button class="btn btn--primary btn--lg" id="reanimateBtn" style="width: 100%">
+          <span class="nav__bolt">⚡</span> Convert and check
+        </button>
+      </section>
+
+      <!-- Progress overlay -->
+      <section id="progressSection" class="card hidden">
+        <div
+          style="display: flex; justify-content: space-between; align-items: center"
+          class="mb-md"
+        >
+          <h2>Reanimating…</h2>
+          <span class="mono text-muted" id="progressTimer">0s</span>
+        </div>
+        <ul class="progress-list" id="progressList"></ul>
+        <p class="text-muted mt-md" style="font-size: var(--text-sm)">
+          Medium files take about 20 seconds.
+        </p>
+      </section>
+
+      <!-- Step 3: Results -->
+      <section id="step3" class="hidden">
+        <!-- Summary card -->
+        <div class="summary-card mb-lg">
+          <p class="summary-card__text" id="summaryText"></p>
+          <div class="summary-card__alive hidden" id="aliveMessage">
+            <span class="nav__bolt">⚡</span> It's alive!
+          </div>
+        </div>
+
+        <!-- Likely errors -->
+        <div id="errorsSection" class="card mb-lg hidden">
+          <h3 class="mb-md" style="color: var(--warning-border)">⚠️ Likely errors flagged</h3>
+          <div id="errorsContainer"></div>
+        </div>
+
+        <!-- Code preview -->
+        <div class="card mb-lg">
+          <h3 class="mb-md">Your code</h3>
+          <div class="code-block">
+            <div class="code-block__header">
+              <span class="code-block__title">model.ts</span>
+              <button class="code-block__copy" id="copyCodeBtn">Copy</button>
+            </div>
+            <pre id="codeContent"></pre>
+          </div>
+          <div id="codeToggle" class="text-center mt-md"></div>
+          <button class="btn btn--primary mt-md" id="downloadBtn" style="width: 100%">
+            Download package (.zip)
+          </button>
+        </div>
+
+        <!-- Try it live -->
+        <div class="card mb-lg">
+          <h3 class="mb-md">Try it live</h3>
+          <p class="text-muted mb-md" style="font-size: var(--text-sm)">
+            Adjust inputs and see outputs recomputed:
+          </p>
+          <div id="inputsForm" class="mb-md"></div>
+          <button class="btn btn--secondary" id="computeBtn">Compute</button>
+          <div id="computeError" class="alert alert--error hidden mt-md" role="alert"></div>
+          <div id="outputsContainer" class="mt-md hidden"></div>
+        </div>
+
+        <!-- Proof details (expandable) -->
+        <div class="card">
+          <div class="expandable" id="proofExpandable">
+            <button class="expandable__toggle" aria-expanded="false">Proof details</button>
+            <div class="expandable__content">
+              <div class="grid grid--2 mb-md">
+                <div class="info-item">
+                  <div class="info-item__label">Cached check</div>
+                  <div class="info-item__value" id="proofCached">-</div>
+                </div>
+                <div class="info-item">
+                  <div class="info-item__label">Scenarios</div>
+                  <div class="info-item__value" id="proofScenarios">-</div>
+                </div>
+              </div>
+              <div id="proofDetails" class="text-muted" style="font-size: var(--text-sm)"></div>
+              <div id="notCheckedSection" class="mt-md hidden">
+                <h4 class="section-title">Not independently checked</h4>
+                <div id="notCheckedList"></div>
+              </div>
+              <div id="unsupportedSection" class="mt-md hidden">
+                <h4 class="section-title">Unsupported cells (skipped)</h4>
+                <div id="unsupportedList"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="footer">
+        <div class="footer__links">
+          <a href="/privacy" class="footer__link">Privacy</a>
+          <a href="/terms" class="footer__link">Terms</a>
+          <a
+            href="https://github.com/alsoknownaszac/reanimator"
+            class="footer__link"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE"
+            class="footer__link"
+            target="_blank"
+            rel="noopener"
+            >GPL-3.0</a
+          >
+        </div>
+        <p class="footer__copy">
+          Built with <a href="https://kiro.dev" target="_blank" rel="noopener">Kiro</a> for Kiroween
+          2026
+        </p>
+      </footer>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

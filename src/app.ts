@@ -106,6 +106,8 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
   fastify.register(fastifyStatic, {
     root: join(__dirname, '../web'),
     prefix: '/',
+    extensions: ['html'],
+    index: ['index.html'],
   });
 
   // Static files (demo/ samples)
