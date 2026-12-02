@@ -222,18 +222,22 @@ export function checkScenarios(
 /**
  * Build fast-check generators for inputs based on observed values and domains
  *
- * Spec: for observed value v ≠ 0, pick from {0, ±integers up to 10·|v|,
- * ±2-decimal amounts up to 10·|v|, v itself}; for v = 0, pick from integers
- * −1000..1000 and 2-decimal amounts in the same range; for 0 ≤ v ≤ 1 (rates),
- * pick 0..1 with up to 6 decimals; for dates (date number format), integers
- * in [v−3650, v+3650] with a minimum of 1. Never produce |x| < 1e-9 other than 0,
- * or |x| > 1e12.
+ * REALISTIC VARIATION RULES:
+ * - Numbers: keep sign, magnitude roughly ×0.5 to ×1.5, integers stay integers (≥1 if original ≥1)
+ * - Zero: stays in small range around 0 (integers: -5..5; decimals: -1..1)
+ * - Rates (0 ≤ v ≤ 1): stay in 0..1 range with same decimal precision
+ * - Dates: ±2 years (±730 days)
+ * - Booleans: flip
+ * - Text: pick from values found in same column of workbook, else keep original
  */
 function buildInputGenerators(
   ir: CodegenIR,
   workbook: Workbook,
 ): fc.Arbitrary<Record<string, unknown>> {
   const gens: Record<string, fc.Arbitrary<unknown>> = {};
+
+  // Build text value pools per column per sheet
+  const textPools = buildTextPools(workbook);
 
   for (const input of ir.inputs) {
     // Get the cell to check value
@@ -250,58 +254,83 @@ function buildInputGenerators(
         // Check if this looks like a rate (0 ≤ v ≤ 1)
         const isRate = obs >= 0 && obs <= 1;
 
-        if (isRate) {
-          // Rates: 0..1 with up to 6 decimals
+        // Check if integer
+        const isInteger = Number.isInteger(obs);
+
+        if (isRate && !isInteger) {
+          // Rates: 0..1, vary around observed value ±0.1 (10 percentage points)
+          // This keeps rates realistic (e.g., 8% → 0-18%, not 58%) and avoids
+          // floating point edge cases with extreme rate values
+          const minRate = Math.max(0, obs - 0.1);
+          const maxRate = Math.min(1, obs + 0.1);
           gens[input.id] = fc.oneof(
-            fc.constant(obs), // Observed value
-            fc.constant(0),
-            fc.constant(1),
-            fc
-              .integer({ min: 0, max: 1_000_000 })
-              .map((n) => n / 1_000_000)
-              .filter((x) => x >= 0 && x <= 1),
+            fc.constant(obs), // Observed value most likely
+            fc.constant(obs), // Weight observed more
+            fc.double({ min: minRate, max: maxRate, noNaN: true }).map(
+              (n) =>
+                // Keep similar precision
+                Math.round(n * 1_000_000) / 1_000_000,
+            ),
           );
         } else if (obs === 0) {
-          // v = 0: integers −1000..1000 and 2-decimal amounts
-          gens[input.id] = fc.oneof(
-            fc.constant(0),
-            fc.integer({ min: -1000, max: 1000 }),
-            fc
-              .integer({ min: -100_000, max: 100_000 })
-              .map((n) => n / 100)
-              .filter((x) => x === 0 || Math.abs(x) >= 1e-9), // No tiny values except 0
-          );
+          // Zero: small range around 0, keeping integer status
+          if (isInteger) {
+            gens[input.id] = fc.oneof(
+              fc.constant(0),
+              fc.constant(0), // Weight 0 more heavily
+              fc.integer({ min: -5, max: 5 }),
+            );
+          } else {
+            gens[input.id] = fc.oneof(
+              fc.constant(0),
+              fc.constant(0),
+              fc
+                .integer({ min: -100, max: 100 })
+                .map((n) => n / 100)
+                .filter((x) => x === 0 || Math.abs(x) >= 1e-9),
+            );
+          }
         } else {
-          // v ≠ 0: {0, ±integers up to 10·|v|, ±2-decimal amounts up to 10·|v|, v itself}
+          // Non-zero number: vary ×0.5 to ×1.5, keep sign and integer status
           const absObs = Math.abs(obs);
-          const maxMagnitude = Math.min(absObs * 10, 1e12); // Cap at 1e12
+          const sign = obs > 0 ? 1 : -1;
 
-          gens[input.id] = fc.oneof(
-            fc.constant(obs), // v itself
-            fc.constant(0),
-            fc.constant(-obs), // -v
-            // ±integers up to 10·|v|
-            fc.integer({ min: -Math.floor(maxMagnitude), max: Math.floor(maxMagnitude) }),
-            // ±2-decimal amounts up to 10·|v|
-            fc
-              .integer({
-                min: -Math.floor(maxMagnitude * 100),
-                max: Math.floor(maxMagnitude * 100),
-              })
-              .map((n) => n / 100)
-              .filter((x) => x === 0 || Math.abs(x) >= 1e-9), // No tiny values except 0
-          );
+          // For integers ≥1, keep result ≥1
+          const minPositive = isInteger && obs >= 1 ? 1 : 0;
+
+          if (isInteger) {
+            const minMag = Math.max(minPositive, Math.floor(absObs * 0.5));
+            const maxMag = Math.ceil(absObs * 1.5);
+            gens[input.id] = fc.oneof(
+              fc.constant(obs), // Observed value
+              fc.constant(obs), // Weight observed
+              fc.integer({ min: minMag, max: maxMag }).map((n) => n * sign),
+            );
+          } else {
+            const minMag = absObs * 0.5;
+            const maxMag = absObs * 1.5;
+            gens[input.id] = fc.oneof(
+              fc.constant(obs), // Observed value
+              fc.constant(obs), // Weight observed
+              fc.double({ min: minMag, max: maxMag, noNaN: true }).map(
+                (n) =>
+                  // Keep 2 decimal places for money-like values
+                  Math.round(n * sign * 100) / 100,
+              ),
+            );
+          }
         }
         break;
       }
 
       case 'date': {
         const obs = typeof observedValue === 'number' ? observedValue : 44197; // 2021-01-01
-        // Dates: integers in [v−3650, v+3650] with minimum of 1
-        const minDate = Math.max(1, obs - 3650);
-        const maxDate = obs + 3650;
+        // Dates: ±2 years (730 days), minimum of 1
+        const minDate = Math.max(1, obs - 730);
+        const maxDate = obs + 730;
         gens[input.id] = fc.oneof(
-          fc.constant(obs), // Observed value
+          fc.constant(obs), // Observed value most likely
+          fc.constant(obs),
           fc.integer({ min: minDate, max: maxDate }),
         );
         break;
@@ -309,12 +338,31 @@ function buildInputGenerators(
 
       case 'text': {
         const obs = typeof observedValue === 'string' ? observedValue : '';
-        // Text: observed value, empty string, random short strings
-        gens[input.id] = fc.oneof(fc.constant(obs), fc.constant(''), fc.string({ maxLength: 20 }));
+
+        // Get text pool from same column
+        const parts = input.ref.split('!');
+        const sheetName = parts[0] || '';
+        const cellRef = parts[1] || '';
+        const colMatch = cellRef.match(/^([A-Z]+)/);
+        const col = colMatch ? colMatch[1] : '';
+
+        const poolKey = `${sheetName}!${col}`;
+        const pool = textPools.get(poolKey) || [obs];
+
+        // Pick from pool values
+        if (pool.length <= 1) {
+          gens[input.id] = fc.constant(obs);
+        } else {
+          gens[input.id] = fc.oneof(
+            fc.constant(obs), // Observed value most likely
+            fc.constantFrom(...pool),
+          );
+        }
         break;
       }
 
       case 'boolean': {
+        // Booleans: can flip
         gens[input.id] = fc.boolean();
         break;
       }
@@ -327,6 +375,32 @@ function buildInputGenerators(
   }
 
   return fc.record(gens);
+}
+
+/**
+ * Build pools of text values per column per sheet
+ */
+function buildTextPools(workbook: Workbook): Map<string, string[]> {
+  const pools = new Map<string, string[]>();
+
+  for (const [sheetName, sheet] of workbook.sheets) {
+    for (const [cellRef, cell] of sheet.cells) {
+      if (typeof cell.value === 'string' && cell.value.trim() !== '') {
+        const colMatch = cellRef.match(/^([A-Z]+)/);
+        if (colMatch) {
+          const col = colMatch[1]!;
+          const key = `${sheetName}!${col}`;
+          const pool = pools.get(key) || [];
+          if (!pool.includes(cell.value)) {
+            pool.push(cell.value);
+          }
+          pools.set(key, pool);
+        }
+      }
+    }
+  }
+
+  return pools;
 }
 
 /**

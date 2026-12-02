@@ -49,16 +49,16 @@ export function buildSummary(opts: HealthJsonOptions): string {
 
     if (stoppedEarly === 'time_budget') {
       parts.push(
-        `We ran ${scenarios} random what-if scenarios (of ${scenariosRequested} requested) in the time available against an independent spreadsheet engine${indepChecked > 0 ? `: ${cellsAgreed === indepChecked ? 'all agreed' : `${cellsAgreed} of ${indepChecked} agreed`}` : ''}.`,
+        `We ran ${scenarios} what-if scenarios (of ${scenariosRequested} requested) using random realistic variations of your inputs against an independent spreadsheet engine${indepChecked > 0 ? `: ${cellsAgreed === indepChecked ? 'all agreed' : `${cellsAgreed} of ${indepChecked} agreed`}` : ''}.`,
       );
     } else if (indepChecked > 0) {
       if (cellsAgreed === indepChecked && disagreed === 0) {
         parts.push(
-          `We ran ${scenarios} random what-if scenarios against an independent spreadsheet engine: all agreed.`,
+          `We ran ${scenarios} what-if scenarios using random realistic variations of your inputs against an independent spreadsheet engine: all agreed.`,
         );
       } else {
         parts.push(
-          `We ran ${scenarios} random what-if scenarios against an independent spreadsheet engine: ${cellsAgreed} of ${indepChecked} cell checks agreed.`,
+          `We ran ${scenarios} what-if scenarios using random realistic variations of your inputs against an independent spreadsheet engine: ${cellsAgreed} of ${indepChecked} cell checks agreed.`,
         );
       }
     }

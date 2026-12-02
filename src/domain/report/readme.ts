@@ -85,8 +85,8 @@ export function buildReadme(opts: ReadmeOptions): string {
     sections.push('');
     const scenarioDescription =
       stoppedEarly === 'time_budget'
-        ? `${scenarios} of ${scenariosRequested} requested scenarios checked (time budget)`
-        : `${scenarios} scenarios`;
+        ? `${scenarios} of ${scenariosRequested} requested what-if scenarios (random realistic variations of inputs)`
+        : `${scenarios} what-if scenarios (random realistic variations of inputs)`;
 
     if (oracleUnavailable > 0) {
       sections.push(

@@ -107,23 +107,42 @@ function checkSupported(ast: ASTNode): UnsupportedReason | null {
         // Args: 0=lookup_value, 1=lookup_array, 2=return_array, 3=if_not_found, 4=match_mode, 5=search_mode
 
         // Check return_array (arg 2) for spill
+        // XLOOKUP only spills when:
+        // - lookup_value is a multi-cell range (returns multiple results)
+        // - return_array has multiple columns (each result spans columns)
+        // A scalar lookup with multi-row return_array (like F2:F6) returns ONE value from that column
         if (node.args.length >= 3) {
+          const lookupValue = node.args[0];
           const returnArray = node.args[2];
+
+          // Check if lookup_value is a multi-cell range (would cause vertical spill)
+          const lookupIsMultiCell =
+            lookupValue &&
+            lookupValue.kind === 'range' &&
+            (lookupValue.start.row !== lookupValue.end.row ||
+              lookupValue.start.col !== lookupValue.end.col);
+
           if (returnArray && returnArray.kind === 'range') {
-            // Check if range is wider than 1 column or taller than 1 row
             const startCol = columnToNumber(returnArray.start.col);
             const endCol = columnToNumber(returnArray.end.col);
-            const startRow = returnArray.start.row;
-            const endRow = returnArray.end.row;
-
             const width = endCol - startCol + 1;
-            const height = endRow - startRow + 1;
 
-            if (width > 1 || height > 1) {
+            // Reject if return_array has multiple columns (horizontal spill per result)
+            // OR if lookup is multi-cell AND return_array is not 1x1
+            if (width > 1) {
               unsupported = {
                 code: 'UNSUPPORTED_XLOOKUP_SPILL',
                 message:
-                  'XLOOKUP with multi-column or multi-row return_array (spilling) is not supported',
+                  'XLOOKUP with multi-column return_array (horizontal spilling) is not supported',
+              };
+              return;
+            }
+
+            if (lookupIsMultiCell) {
+              unsupported = {
+                code: 'UNSUPPORTED_XLOOKUP_SPILL',
+                message:
+                  'XLOOKUP with multi-cell lookup_value (vertical spilling) is not supported',
               };
               return;
             }
