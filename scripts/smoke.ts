@@ -61,6 +61,7 @@ async function runTests() {
   // Test 3: Reanimate
   let inputIds: string[] = [];
   let outputIds: string[] = [];
+  let scenarioAgreement: number | null = null;
   try {
     const res = await fetch(`${baseUrl}/v1/analyses/${analysisId}/reanimate`, {
       method: 'POST',
@@ -75,6 +76,13 @@ async function runTests() {
 
       if (reproduced === 12 && total === 12) {
         pass(`Reanimate (reproduced ${reproduced} of ${total})`);
+
+        // Extract scenario agreement for Test 3a
+        const cellsChecked = result.proof?.scenario?.cellsChecked || 0;
+        const cellsAgreed = result.proof?.scenario?.cellsAgreed || 0;
+        if (cellsChecked > 0) {
+          scenarioAgreement = cellsAgreed / cellsChecked;
+        }
 
         // After reanimate succeeds, fetch the analysis to get inputs/outputs
         const analysisRes = await fetch(`${baseUrl}/v1/analyses/${analysisId}`);
@@ -93,6 +101,19 @@ async function runTests() {
   } catch (err) {
     fail('Reanimate', err instanceof Error ? err.message : String(err));
     return;
+  }
+
+  // Test 3a: Scenario agreement (GOLD-01 health check)
+  if (scenarioAgreement !== null) {
+    const MIN_AGREEMENT = 0.95; // Last-good level from ddbdca1 and earlier
+    const pct = (scenarioAgreement * 100).toFixed(1);
+    if (scenarioAgreement >= MIN_AGREEMENT) {
+      pass(`Scenario agreement (${pct}% >= 95%)`);
+    } else {
+      fail('Scenario agreement', `${pct}% < 95% (regression detected)`);
+    }
+  } else {
+    fail('Scenario agreement', 'No scenario data in reanimate response');
   }
 
   // Test 4: Download

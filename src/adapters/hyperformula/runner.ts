@@ -47,6 +47,12 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
     stmtAddresses.add(stmt.ref);
   }
 
+  // Build a set of input refs we need to track (for coordinate lookup during updates)
+  const inputAddresses = new Set<string>();
+  for (const input of ir.inputs) {
+    inputAddresses.add(input.ref);
+  }
+
   // Add sheets and populate cells
   for (const [sheetName, sheet] of workbook.sheets) {
     const sheetIdResult = hf.addSheet(sheetName);
@@ -70,8 +76,10 @@ export function createOracle(workbook: Workbook, analysis: Analysis, ir: Codegen
       const { row, col } = parseRef(cellRef);
       const address = `${sheetName}!${cellRef}`;
 
-      // Track coordinates only for cells we need to read
-      if (stmtAddresses.has(address)) {
+      // Track coordinates for cells we need to read OR update
+      // - stmtAddresses: formula cells we need to read results from
+      // - inputAddresses: input cells we need to update with scenario values
+      if (stmtAddresses.has(address) || inputAddresses.has(address)) {
         addressToCoords.set(address, { sheetId, row, col });
       }
 

@@ -112,7 +112,9 @@ export class WorkerPoolService {
     }
   }
 
-  async reanimate<T extends { formulaCellCount?: number }>(input: T): Promise<unknown> {
+  async reanimate<T extends { formulaCellCount?: number; timeoutMs?: number }>(
+    input: T,
+  ): Promise<unknown> {
     // Check RSS guard if configured
     const maxRssMb = process.env.MAX_RSS_GUARD_MB
       ? parseInt(process.env.MAX_RSS_GUARD_MB)
@@ -182,8 +184,11 @@ export class WorkerPoolService {
 
     try {
       const jobStart = Date.now();
-      // No AbortSignal here - timeout is handled inside the worker
-      const result = await this.reanimatePool.run(input);
+      // Use AbortSignal to enforce timeout at pool level (Piscina will terminate the worker)
+      const timeoutMs = input.timeoutMs ?? this.config.reanimateTimeout;
+      const result = await this.reanimatePool.run(input, {
+        signal: AbortSignal.timeout(timeoutMs),
+      });
       const jobTime = Date.now() - jobStart;
 
       // Track job time for future estimates
@@ -194,6 +199,18 @@ export class WorkerPoolService {
 
       return result;
     } catch (err) {
+      // Check if this is an AbortError from timeout
+      if (err instanceof Error && err.name === 'AbortError') {
+        const error = new Error(
+          'Code generation timed out. The workbook may be too complex.',
+        ) as Error & {
+          code: string;
+          statusCode: number;
+        };
+        error.code = 'JOB_TIMEOUT';
+        error.statusCode = 504;
+        throw error;
+      }
       // Worker-level errors are passed through
       throw err;
     }

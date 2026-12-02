@@ -43,10 +43,12 @@ describe('TC-PROVE-05: Scenario agreement on GOLD-01', () => {
         result.scenario!.counterexamples.length,
         'counterexamples',
       );
-      console.log(
-        'First counterexample:',
-        JSON.stringify(result.scenario!.counterexamples[0], null, 2),
-      );
+      const first = result.scenario!.counterexamples[0]!;
+      console.log('First counterexample:');
+      console.log('  Inputs:', JSON.stringify(first.inputs));
+      console.log('  Cell:', first.disagreement.cell);
+      console.log('  HF value:', JSON.stringify(first.disagreement.oracle));
+      console.log('  Our value:', JSON.stringify(first.disagreement.ours));
     }
   }, 60000);
 });
