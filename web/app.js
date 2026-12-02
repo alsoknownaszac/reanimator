@@ -30,6 +30,16 @@ const ERROR_MESSAGES = {
     'This workbook is too complex for the free service. Reanimator is open source. Run it yourself for larger workbooks: https://github.com/alsoknownaszac/reanimator',
 };
 
+// Sample button labels
+const SAMPLE_LABELS = {
+  'GOLD-01-pricing.xlsx': 'Pricing',
+  'GOLD-02-loan.xlsx': 'Loan',
+  'GOLD-03-payroll.xlsx': 'Payroll',
+  'GOLD-04-errors.xlsx': 'Planted Error',
+  'GOLD-06-modern.xlsx': 'Sales Commission',
+  'GOLD-07-schedule.xlsx': 'Loan Schedule',
+};
+
 // Progress stages
 const PROGRESS_STAGES = [
   { id: 'reading', label: 'Reading workbook' },
@@ -119,6 +129,7 @@ sampleBtns.forEach((btn) => {
     const sample = btn.dataset.sample;
     uploadError.classList.add('hidden');
     btn.disabled = true;
+    const originalText = btn.textContent;
     btn.textContent = 'Loading...';
 
     try {
@@ -135,13 +146,7 @@ sampleBtns.forEach((btn) => {
       showError(uploadError, 'Failed to load sample');
     } finally {
       btn.disabled = false;
-      btn.textContent = btn.dataset.sample.includes('pricing')
-        ? 'Pricing'
-        : btn.dataset.sample.includes('loan')
-          ? 'Loan'
-          : btn.dataset.sample.includes('payroll')
-            ? 'Payroll'
-            : 'Planted Error';
+      btn.textContent = SAMPLE_LABELS[sample] || originalText;
     }
   });
 });
@@ -219,17 +224,20 @@ function showAnalysis(analysis) {
     cellCode.textContent = input.cell;
     row.insertCell().appendChild(cellCode);
 
-    // Name with label
+    // Name: show the ID which is the readable name
     const nameCell = row.insertCell();
-    if (input.label) {
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = input.id || input.label;
-      nameCell.appendChild(nameSpan);
-    } else {
-      nameCell.textContent = input.id || '-';
-    }
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = input.id || input.cell.replace('!', '_');
+    nameCell.appendChild(nameSpan);
 
-    row.insertCell().textContent = input.value !== undefined ? String(input.value) : '-';
+    // Value: show actual value, not "-"
+    const valueCell = row.insertCell();
+    if (input.value !== undefined && input.value !== null) {
+      valueCell.textContent = formatInputValue(input.value);
+    } else {
+      valueCell.textContent = '(empty)';
+      valueCell.style.color = 'var(--text-secondary)';
+    }
   }
 
   // Outputs list
@@ -239,13 +247,13 @@ function showAnalysis(analysis) {
     const li = document.createElement('li');
     const nameSpan = document.createElement('span');
     nameSpan.style.fontWeight = '500';
-    nameSpan.textContent = output.id || output.cell;
+    nameSpan.textContent = output.id || output.cell.replace('!', '_');
     li.appendChild(nameSpan);
 
     if (output.label) {
       const labelSpan = document.createElement('span');
       labelSpan.style.color = 'var(--text-secondary)';
-      labelSpan.textContent = ` — ${output.label}`;
+      labelSpan.textContent = ` — ${output.label.replace(/_/g, ' ')}`;
       li.appendChild(labelSpan);
     }
 
@@ -404,7 +412,7 @@ function showResults(result) {
     aliveEl.classList.add('hidden');
   }
 
-  // Health findings (likely errors)
+  // Health findings (likely errors) - display in plain English
   if (result.health.findings.length > 0) {
     document.getElementById('errorsList').classList.remove('hidden');
     const container = document.getElementById('errorsContainer');
@@ -412,12 +420,16 @@ function showResults(result) {
     for (const finding of result.health.findings) {
       const div = document.createElement('div');
       div.className = 'finding';
+
+      // Convert to plain English based on rule
+      const plainText = formatFindingPlainEnglish(finding);
+
       const cellSpan = document.createElement('span');
       cellSpan.className = 'finding-cell';
       cellSpan.textContent = finding.cell;
       div.appendChild(cellSpan);
-      div.appendChild(document.createTextNode(` (${finding.rule}): `));
-      div.appendChild(document.createTextNode(finding.message));
+      div.appendChild(document.createTextNode(': '));
+      div.appendChild(document.createTextNode(plainText));
       container.appendChild(div);
     }
   } else {
@@ -440,12 +452,71 @@ function showResults(result) {
     document.getElementById('notReproducedList').classList.add('hidden');
   }
 
-  // Code preview
+  // Code preview - show first 40 lines with toggle
   if (result.code) {
     const lines = result.code.split('\n');
-    const preview = lines.slice(0, 100).join('\n');
-    const full = lines.length > 100 ? preview + '\n// ... (truncated)' : preview;
-    document.getElementById('codeContent').textContent = full;
+    const previewLines = 40;
+    const preview = lines.slice(0, previewLines).join('\n');
+    const codeContent = document.getElementById('codeContent');
+    codeContent.textContent = preview;
+
+    // Add "Show all" toggle if there are more lines
+    const toggleContainer = document.getElementById('codeToggleContainer');
+    if (toggleContainer) {
+      toggleContainer.remove();
+    }
+
+    if (lines.length > previewLines) {
+      const container = document.createElement('div');
+      container.id = 'codeToggleContainer';
+      container.style.marginTop = '0.5rem';
+      container.style.textAlign = 'center';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.className = 'btn-secondary';
+      toggleBtn.style.padding = '0.4rem 0.8rem';
+      toggleBtn.style.fontSize = '0.8rem';
+      toggleBtn.textContent = `Show all (${lines.length} lines)`;
+      toggleBtn.dataset.expanded = 'false';
+
+      toggleBtn.addEventListener('click', () => {
+        if (toggleBtn.dataset.expanded === 'false') {
+          codeContent.textContent = result.code;
+          toggleBtn.textContent = 'Show less';
+          toggleBtn.dataset.expanded = 'true';
+        } else {
+          codeContent.textContent = preview;
+          toggleBtn.textContent = `Show all (${lines.length} lines)`;
+          toggleBtn.dataset.expanded = 'false';
+        }
+      });
+
+      container.appendChild(toggleBtn);
+      document.getElementById('codePreview').appendChild(container);
+    }
+  }
+}
+
+// Format finding in plain English
+function formatFindingPlainEnglish(finding) {
+  const { rule, cell, message, details } = finding;
+
+  switch (rule) {
+    case 'HARDCODED_CONSTANT':
+      // "Typed-in number: EdgeCases!C3 uses 10 directly, while the formulas next to it use B1. Check whether it should reference B1."
+      if (details && details.constant !== undefined && details.nearbyRef) {
+        return `Typed-in number: uses ${details.constant} directly, while the formulas next to it use ${details.nearbyRef}. Check whether it should reference ${details.nearbyRef}.`;
+      }
+      return message || 'Contains a hardcoded constant that may need to be a cell reference.';
+
+    case 'CIRCULAR_REF':
+      return 'Circular reference detected. This formula references itself directly or indirectly.';
+
+    case 'VOLATILE_FUNCTION':
+      return `Uses a volatile function that may change each time the spreadsheet recalculates.`;
+
+    default:
+      return message || 'Potential issue detected.';
   }
 }
 
@@ -485,24 +556,65 @@ function showTryItLive() {
     div.className = 'input-field';
 
     const label = document.createElement('label');
-    // Show readable name with cell address
-    const displayName = input.id || input.cell;
-    label.textContent = input.label ? `${displayName} — ${input.label}` : displayName;
+    // Show readable name with cell address: "Widget price (PriceList!B2)"
+    const displayName = formatDisplayName(input);
+    label.textContent = displayName;
     label.htmlFor = `input-${input.id || input.cell}`;
 
     const inputEl = document.createElement('input');
     inputEl.id = `input-${input.id || input.cell}`;
-    inputEl.type = input.domain === 'number' || input.domain === 'date' ? 'number' : 'text';
+    inputEl.type = input.type === 'number' || input.type === 'date' ? 'number' : 'text';
     inputEl.name = input.id || input.cell;
     inputEl.dataset.id = input.id || input.cell;
-    inputEl.value = input.value !== undefined ? String(input.value) : '';
+
+    // Prefill with current value from workbook
+    if (input.value !== undefined && input.value !== null) {
+      inputEl.value = formatInputValue(input.value);
+    }
+
     inputEl.placeholder = input.cell;
-    inputEl.setAttribute('aria-label', label.textContent);
+    inputEl.setAttribute('aria-label', displayName);
+
+    // Handle number formatting
+    if (inputEl.type === 'number') {
+      inputEl.step = 'any'; // Allow decimals
+    }
 
     div.appendChild(label);
     div.appendChild(inputEl);
     form.appendChild(div);
   }
+}
+
+// Format display name: "Widget price (PriceList!B2)" or "widget_price (PriceList!B2)"
+function formatDisplayName(item) {
+  const cell = item.cell;
+  const id = item.id || cell.replace('!', '_');
+
+  // If there's a label, use it; otherwise use the id
+  if (item.label) {
+    // Convert label to title case for display
+    const displayLabel = item.label.replace(/_/g, ' ');
+    return `${displayLabel} (${cell})`;
+  }
+
+  // Use the ID as-is with cell reference
+  return `${id} (${cell})`;
+}
+
+// Format input value for display
+function formatInputValue(value) {
+  if (typeof value === 'number') {
+    // Format numbers sensibly - avoid unnecessary decimals
+    if (Number.isInteger(value)) {
+      return String(value);
+    }
+    // For decimals, show up to 6 significant digits
+    const formatted = value.toPrecision(6);
+    // Remove trailing zeros after decimal
+    return parseFloat(formatted).toString();
+  }
+  return String(value);
 }
 
 // Compute button
@@ -552,13 +664,15 @@ function showOutputs(outputs) {
     const div = document.createElement('div');
     div.className = 'output-item';
 
-    // Find the output info to get label
+    // Find the output info to get label and cell
     const outputInfo = currentAnalysis.outputs.find((o) => o.id === key || o.cell === key);
 
     const label = document.createElement('span');
     label.className = 'output-label';
-    if (outputInfo && outputInfo.label) {
-      label.textContent = `${key} — ${outputInfo.label}`;
+
+    // Format: "Widget total (Invoice!E2)" or just the key with cell
+    if (outputInfo) {
+      label.textContent = formatDisplayName(outputInfo);
     } else {
       label.textContent = key;
     }
@@ -570,7 +684,8 @@ function showOutputs(outputs) {
       val.textContent = value.error;
       val.style.color = 'var(--error-text)';
     } else if (typeof value === 'number') {
-      val.textContent = value.toFixed(2);
+      // Format numbers sensibly
+      val.textContent = formatOutputValue(value);
     } else {
       val.textContent = String(value);
     }
@@ -579,4 +694,25 @@ function showOutputs(outputs) {
     div.appendChild(val);
     container.appendChild(div);
   }
+}
+
+// Format output value for display
+function formatOutputValue(value) {
+  if (typeof value !== 'number') return String(value);
+
+  // For whole numbers, show as-is
+  if (Number.isInteger(value)) {
+    return value.toLocaleString();
+  }
+
+  // For money-like values (2 decimals), format nicely
+  if (Math.abs(value) >= 0.01) {
+    return value.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  // For very small numbers, use scientific notation
+  return value.toExponential(2);
 }

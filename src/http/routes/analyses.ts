@@ -66,9 +66,11 @@ export async function analysesRoutes(
                 items: {
                   type: 'object',
                   properties: {
+                    id: { type: 'string' },
                     cell: { type: 'string' },
                     label: { type: 'string' },
                     type: { type: 'string' },
+                    value: {},
                   },
                 },
               },
@@ -77,6 +79,7 @@ export async function analysesRoutes(
                 items: {
                   type: 'object',
                   properties: {
+                    id: { type: 'string' },
                     cell: { type: 'string' },
                     label: { type: 'string' },
                   },

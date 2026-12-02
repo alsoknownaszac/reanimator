@@ -201,6 +201,7 @@ class CompilerContext {
   private analysis: Analysis;
   private identifiers = new Map<string, string>(); // address → identifier
   private identifierCounts = new Map<string, number>(); // base → count for collision handling
+  private usedIds = new Set<string>(); // Track all used identifiers to prevent collisions
   private definedNameMap = new Map<string, string>(); // name → formula
   private referencedCells = new Set<string>(); // Track all cells referenced during compilation
   private labelCache = new Map<string, string | undefined>(); // address → label
@@ -258,11 +259,17 @@ class CompilerContext {
 
     let id = base;
 
-    // Handle collisions
+    // Handle collisions: prefix with sheet name for duplicates
     if (this.identifierCounts.has(base)) {
       const count = this.identifierCounts.get(base)! + 1;
       this.identifierCounts.set(base, count);
-      id = `${base}_${count}`;
+      // Use sheet prefix for disambiguation
+      const sheetPrefix = sanitizeLabel(parsed.sheet);
+      id = `${sheetPrefix}_${base}`;
+      // If still colliding, add number
+      if (this.identifiers.has(id) || this.usedIds.has(id)) {
+        id = `${sheetPrefix}_${base}_${count}`;
+      }
     } else {
       this.identifierCounts.set(base, 1);
     }
@@ -273,6 +280,7 @@ class CompilerContext {
     }
 
     this.identifiers.set(address, id);
+    this.usedIds.add(id);
     return id;
   }
 
@@ -446,6 +454,32 @@ function getCellByAddress(workbook: Workbook, address: string) {
   return sheet.cells.get(`${parsed.col}${parsed.row}`) || null;
 }
 
+/**
+ * Check if a string is a valid label candidate:
+ * - Must be a non-empty string
+ * - Must not be a number (or look like one)
+ * - Must not be a formula
+ * - Must be <= 40 characters
+ */
+function isValidLabel(value: unknown, cell: { formula?: string } | null): boolean {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  if (value.length > 40) return false;
+  if (cell?.formula) return false;
+  // Check if it looks like a number
+  const trimmed = value.trim();
+  if (!isNaN(Number(trimmed))) return false;
+  return true;
+}
+
+/**
+ * Extract label for a cell by combining row label (left) and column header (top).
+ * Requirements:
+ * - Row label: text in leftmost column of same row (column A), but NOT if we're in row 1
+ * - Column header: text in row 1 of same column, but NOT if we're in row 1 or column A
+ * - Combine as: rowLabel_columnHeader (e.g., "widget_price")
+ * - Skip labels that are numbers, formulas, or longer than 40 chars
+ * - If only one is available, use just that one
+ */
 function extractLabel(workbook: Workbook, address: string): string | undefined {
   const parsed = parseAddress(address);
   const sheet = workbook.sheets.get(parsed.sheet);
@@ -454,21 +488,34 @@ function extractLabel(workbook: Workbook, address: string): string | undefined {
   const col = columnToNumber(parsed.col);
   const row = parsed.row;
 
-  // Try left cell first
-  if (col > 1) {
-    const leftCol = numberToColumn(col - 1);
-    const leftCell = sheet.cells.get(`${leftCol}${row}`);
-    if (leftCell && leftCell.valueType === 'string' && leftCell.value) {
-      return leftCell.value as string;
+  let rowLabel: string | undefined;
+  let colHeader: string | undefined;
+
+  // Get row label from column A (leftmost) of the same row
+  // Only if we're not in column A and not in row 1 (header row)
+  if (col > 1 && row > 1) {
+    const rowLabelCell = sheet.cells.get(`A${row}`);
+    if (rowLabelCell && isValidLabel(rowLabelCell.value, rowLabelCell)) {
+      rowLabel = rowLabelCell.value as string;
     }
   }
 
-  // Try cell above
-  if (row > 1) {
-    const aboveCell = sheet.cells.get(`${parsed.col}${row - 1}`);
-    if (aboveCell && aboveCell.valueType === 'string' && aboveCell.value) {
-      return aboveCell.value as string;
+  // Get column header from row 1 of the same column
+  // Only if we're not in row 1 and not in column A
+  if (row > 1 && col > 1) {
+    const colHeaderCell = sheet.cells.get(`${parsed.col}1`);
+    if (colHeaderCell && isValidLabel(colHeaderCell.value, colHeaderCell)) {
+      colHeader = colHeaderCell.value as string;
     }
+  }
+
+  // Combine: if both exist, combine them; otherwise use whichever is available
+  if (rowLabel && colHeader) {
+    return `${rowLabel}_${colHeader}`;
+  } else if (rowLabel) {
+    return rowLabel;
+  } else if (colHeader) {
+    return colHeader;
   }
 
   return undefined;

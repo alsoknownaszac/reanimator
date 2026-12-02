@@ -88,6 +88,10 @@ export function detectHardcodedConstants(workbook: Workbook): Finding[] {
             rule: 'HARDCODED_CONSTANT',
             cell: `${sheetName}!${cellRef}`,
             message: `flagged a likely error: ${literal} is typed into the formula while neighbouring formulas reference ${referencedCell}`,
+            details: {
+              constant: literal,
+              nearbyRef: referencedCell,
+            },
           });
           break; // Only report once per cell
         }

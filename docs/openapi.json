@@ -96,12 +96,16 @@
                           "cell": {
                             "type": "string"
                           },
+                          "id": {
+                            "type": "string"
+                          },
                           "label": {
                             "type": "string"
                           },
                           "type": {
                             "type": "string"
-                          }
+                          },
+                          "value": {}
                         },
                         "type": "object"
                       },
@@ -111,6 +115,9 @@
                       "items": {
                         "properties": {
                           "cell": {
+                            "type": "string"
+                          },
+                          "id": {
                             "type": "string"
                           },
                           "label": {

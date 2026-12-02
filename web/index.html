@@ -45,11 +45,53 @@
         max-width: 720px;
         margin: 0 auto;
         padding: 1rem;
+        overflow-x: hidden;
       }
 
       @media (min-width: 768px) {
         .container {
           padding: 2rem;
+        }
+      }
+
+      /* Mobile-first responsive fixes */
+      @media (max-width: 375px) {
+        .container {
+          padding: 0.75rem;
+        }
+
+        .table-wrapper {
+          margin-left: -0.75rem;
+          margin-right: -0.75rem;
+          padding-left: 0.75rem;
+          padding-right: 0.75rem;
+        }
+
+        table {
+          font-size: 0.75rem;
+        }
+
+        th,
+        td {
+          padding: 0.35rem;
+        }
+
+        .sample-row {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .sample-btn {
+          width: 100%;
+          text-align: center;
+        }
+
+        .info-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+
+        .code-preview pre {
+          font-size: 0.7rem;
         }
       }
 
@@ -736,6 +778,8 @@
             <button class="sample-btn" data-sample="GOLD-02-loan.xlsx">Loan</button>
             <button class="sample-btn" data-sample="GOLD-03-payroll.xlsx">Payroll</button>
             <button class="sample-btn" data-sample="GOLD-04-errors.xlsx">Planted Error</button>
+            <button class="sample-btn" data-sample="GOLD-06-modern.xlsx">Sales Commission</button>
+            <button class="sample-btn" data-sample="GOLD-07-schedule.xlsx">Loan Schedule</button>
           </div>
         </div>
         <div id="uploadError" class="error hidden" role="alert"></div>
