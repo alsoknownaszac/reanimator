@@ -20,7 +20,9 @@ function showCounterexamples(name: string) {
     console.log(`Counterexamples (${proof.scenario.counterexamples.length}):`);
     for (const ce of proof.scenario.counterexamples) {
       console.log(`  Cell: ${ce.disagreement.cell}`);
-      console.log(`    ours=${JSON.stringify(ce.disagreement.ours)}, oracle=${JSON.stringify(ce.disagreement.oracle)}`);
+      console.log(
+        `    ours=${JSON.stringify(ce.disagreement.ours)}, oracle=${JSON.stringify(ce.disagreement.oracle)}`,
+      );
       const relevantInputs = Object.entries(ce.inputs).slice(0, 3);
       console.log(`    inputs (sample): ${JSON.stringify(relevantInputs)}`);
     }
@@ -31,4 +33,3 @@ function showCounterexamples(name: string) {
 
 showCounterexamples('GOLD-03-payroll');
 showCounterexamples('GOLD-07-schedule');
-
