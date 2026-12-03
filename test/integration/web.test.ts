@@ -33,8 +33,10 @@ describe('TC-WEB-01: Web UI', () => {
     const res = await request.get('/');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/text\/html/);
-    expect(res.text).toContain(
-      'Turn your spreadsheet into owned, documented API code, with proof it matches Excel.',
+    // Owner decision 2026-12-03: new one-liner (docs/plan.md §10)
+    const text = res.text.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(text).toContain(
+      'Turn the spreadsheet your business runs on into working software, and see that the numbers still match.',
     );
   });
 
@@ -64,24 +66,14 @@ describe('TC-WEB-01: Web UI', () => {
     }
   });
 
-  it('should have strict CSP allowing only Google Fonts', async () => {
+  it('should have a strict CSP that allows no third-party origins (fonts are self-hosted)', async () => {
     const res = await request.get('/');
     expect(res.status).toBe(200);
 
     const csp = res.headers['content-security-policy'];
     expect(csp).toBeDefined();
-
-    // Helmet's CSP should not allow external sources except Google Fonts
     expect(csp).not.toContain('cdn');
-    expect(csp).not.toContain('http://');
-    // Google Fonts is allowed
-    expect(csp).toContain('https://fonts.googleapis.com');
-    expect(csp).toContain('https://fonts.gstatic.com');
-    // No other https sources
-    const httpsMatches = csp.match(/https:\/\/[^\s;']+/g) || [];
-    const allowedDomains = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
-    for (const match of httpsMatches) {
-      expect(allowedDomains).toContain(match);
-    }
+    expect(csp).not.toMatch(/https?:\/\//);
+    expect(csp).toContain("font-src 'self'");
   });
 });

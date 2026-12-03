@@ -11,6 +11,7 @@ import {
   detectRowEntity,
   formatValue,
   generateExplanationReport,
+  inferDateFormats,
   isDateFormat,
 } from './index.js';
 
@@ -76,6 +77,7 @@ export function summarizeWorkbook(
   inputsInfo?: Array<{ id: string; ref: string; label?: string }>,
 ): WorkbookSummary {
   const ctx = buildExplanationContext(workbook);
+  inferDateFormats(ctx, graph);
   const report = generateExplanationReport(
     workbook,
     graph,

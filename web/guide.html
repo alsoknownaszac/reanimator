@@ -1,541 +1,376 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Guide - Reanimator</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guide · Reanimator</title>
     <meta
       name="description"
-      content="Learn how to convert your Excel spreadsheet to TypeScript code with Reanimator."
+      content="How to use Reanimator: your first spreadsheet, using the downloaded code, reading the report, and what is supported."
     />
-    <link rel="icon" type="image/svg+xml" href="/reanimator-favicons/favicon.svg" />
+    <meta name="theme-color" content="#FBFAF7" />
     <link rel="icon" type="image/png" sizes="32x32" href="/reanimator-favicons/favicon-32.png" />
     <link rel="icon" href="/reanimator-favicons/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/reanimator-favicons/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/inter-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/space-grotesk-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="container">
-      <!-- Nav -->
-      <nav class="nav">
-        <a href="/" class="nav__logo"> <span class="nav__bolt">⚡</span> Reanimator </a>
-        <div class="nav__links">
-          <a href="/" class="nav__link">Home</a>
-          <a href="/app" class="nav__link">App</a>
-          <a href="/guide" class="nav__link nav__link--active">Guide</a>
-          <a href="/docs" class="nav__link">Docs</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="nav__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-        </div>
-      </nav>
-
-      <h1 class="mb-lg">Guide</h1>
-
-      <!-- Table of contents -->
-      <div class="card mb-xl">
-        <h2 class="card__title">Contents</h2>
-        <ul style="padding-left: var(--space-lg); color: var(--text-secondary)">
-          <li><a href="#first-spreadsheet">Your first spreadsheet in 5 minutes</a></li>
-          <li><a href="#using-code">Using your downloaded code</a></li>
-          <li><a href="#reading-proof">Reading your proof report</a></li>
-          <li><a href="#supported-functions">What's supported</a></li>
-          <li><a href="#kiro-power">Use it from Kiro</a></li>
-        </ul>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="logo" href="/"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+          ><span>Reanimator</span></a
+        >
+        <nav class="site-nav" aria-label="Main">
+          <a href="/">Home</a><a href="/app">App</a><a href="/guide" aria-current="page">Guide</a
+          ><a href="/docs">Docs</a><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+        </nav>
+        <details class="site-menu">
+          <summary>Menu</summary>
+          <nav aria-label="Main">
+            <a href="/">Home</a><a href="/app">App</a><a href="/guide" aria-current="page">Guide</a
+            ><a href="/docs">Docs</a
+            ><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          </nav>
+        </details>
       </div>
+    </header>
+    <main id="main" class="wrap">
+      <div class="page">
+        <h1>Guide</h1>
+        <p class="lede">From your first upload to running the code in your own app.</p>
+      </div>
+      <div class="guide">
+        <nav class="toc" aria-label="On this page">
+          <ol>
+            <li><a href="#first">Your first spreadsheet</a></li>
+            <li><a href="#code">Using your downloaded code</a></li>
+            <li><a href="#report">Reading your report</a></li>
+            <li><a href="#supported">What's supported</a></li>
+            <li><a href="#kiro">Use it from Kiro</a></li>
+          </ol>
+        </nav>
+        <div class="prose">
+          <h2 id="first">Your first spreadsheet in 5 minutes</h2>
+          <p>
+            This walk-through uses the Federal leases sample: 186 real US government leases in
+            Washington, with 759 formulas.
+          </p>
+          <h3>1. Open the app and pick a file</h3>
+          <p>
+            Go to <a href="/app">the app</a>. Drop your own .xlsx file on the upload area, or choose
+            <strong>Federal leases</strong> from the samples on the right.
+          </p>
+          <figure>
+            <img
+              src="/guide-img/upload.png"
+              alt="The upload screen with a drop area and a list of sample files"
+              loading="lazy"
+            />
+            <figcaption>
+              The upload screen. Files up to 10 MB and 1,000 formulas work on this server.
+            </figcaption>
+          </figure>
+          <h3>2. Review what was found</h3>
+          <p>
+            Before anything is converted, Reanimator shows what it understood: the settings you can
+            change, the data tables, how many results it works out, and whether every formula is
+            supported. If something looks wrong, stop here.
+          </p>
+          <figure>
+            <img
+              src="/guide-img/review.png"
+              alt="The review screen listing four settings, a table of 186 leases, and 11 results"
+              loading="lazy"
+            />
+            <figcaption>
+              Review: 4 settings, a table of 186 leases × 5 columns, 11 results and 4 values per
+              lease.
+            </figcaption>
+          </figure>
+          <h3>3. Convert and check</h3>
+          <p>
+            Press <strong>Convert and check</strong>. Reanimator writes the code, runs it against
+            the values Excel saved in the file, then runs what-if scenarios against an independent
+            engine. On the free server the Federal leases sample takes about 20 seconds.
+          </p>
+          <h3>4. Read the explanation</h3>
+          <p>
+            The first tab says what the workbook does in one sentence, lists what you type in and
+            what it works out, and explains each result. Formulas repeated down a table appear once
+            under <strong>Steps along the way</strong>, as "For each lease: …".
+          </p>
+          <figure>
+            <img
+              src="/guide-img/explanation.png"
+              alt="The results page with a green It is alive verdict and the plain-English explanation of each result"
+              loading="lazy"
+            />
+            <figcaption>
+              Results: the verdict, then each result with how it is worked out.
+            </figcaption>
+          </figure>
+          <h3>5. Try a what-if</h3>
+          <p>
+            Open the <strong>Calculator</strong> tab, change
+            <strong>Expiring within (months)</strong> from 12 to 24 and press
+            <strong>Compute</strong>. Leases expiring soon goes from 26 to 38, and every changed
+            result shows what it was.
+          </p>
+          <figure>
+            <img
+              src="/guide-img/calculator.png"
+              alt="The calculator with settings fields and results, three of which show their previous values"
+              loading="lazy"
+            />
+            <figcaption>
+              Calculator: changed results are highlighted and show their old value.
+            </figcaption>
+          </figure>
+          <h3>6. Keep a copy</h3>
+          <p>
+            <strong>Save as PDF report</strong> prints the explanation, the health check and how the
+            conversion was checked, without buttons or tabs. Developers can download the code from
+            the <strong>For developers</strong> tab.
+          </p>
 
-      <!-- Section 1: First spreadsheet -->
-      <section id="first-spreadsheet" class="mb-2xl">
-        <h2 class="mb-lg">Your first spreadsheet in 5 minutes</h2>
+          <h2 id="code">Using your downloaded code</h2>
+          <p>
+            The zip contains <code>model.ts</code> (your formulas as TypeScript),
+            <code>server.ts</code> (a small HTTP API), <code>model.test.ts</code> (tests built from
+            the checks), <code>proof.json</code>, <code>health.json</code>, a README,
+            <code>package.json</code> and an MIT licence. You need Node.js 22.6 or newer; there are
+            no runtime dependencies.
+          </p>
+          <pre><code>unzip GOLD-01-pricing-reanimated.zip -d pricing
+cd pricing
+npm install
+npm test</code></pre>
+          <p>
+            For the Pricing sample, <code>npm test</code> reports <code>Tests 21 passed (21)</code>:
+            the values Excel saved plus the what-if scenarios, as tests you can keep in your CI.
+          </p>
+          <pre><code>npm start
+# Server listening on port 3000 (set PORT to change it)
 
-        <div class="steps">
-          <div class="step">
-            <div class="step__number">1</div>
-            <div class="step__content">
-              <div class="step__title">Go to the app</div>
-              <p class="step__text">
-                Open <a href="/app">/app</a> in your browser. You'll see a drop zone and sample
-                files.
-              </p>
-            </div>
-          </div>
-
-          <div class="step">
-            <div class="step__number">2</div>
-            <div class="step__content">
-              <div class="step__title">Upload or pick a sample</div>
-              <p class="step__text">
-                Drop your <code>.xlsx</code> file, or click one of the sample cards. For this
-                walkthrough, try the <strong>Pricing</strong> sample.
-              </p>
-            </div>
-          </div>
-
-          <div class="step">
-            <div class="step__number">3</div>
-            <div class="step__content">
-              <div class="step__title">Review the analysis</div>
-              <p class="step__text">
-                You'll see the number of formulas, which functions are used, and the detected inputs
-                and outputs. Check that the inputs and outputs make sense for your use case.
-              </p>
-              <div class="screenshot-placeholder">
-                [Screenshot: Analysis step showing inputs, outputs, and function list]
-              </div>
-            </div>
-          </div>
-
-          <div class="step">
-            <div class="step__number">4</div>
-            <div class="step__content">
-              <div class="step__title">Click "Convert and check"</div>
-              <p class="step__text">
-                This generates TypeScript code, compares it against Excel's saved values, and runs
-                what-if scenarios. Progress stages show what's happening. Medium files take about 20
-                seconds.
-              </p>
-            </div>
-          </div>
-
-          <div class="step">
-            <div class="step__number">5</div>
-            <div class="step__content">
-              <div class="step__title">Check the results</div>
-              <p class="step__text">
-                Look for the green "It's alive!" message—that means all formula cells matched. If
-                there are warnings, read the "Likely errors flagged" section.
-              </p>
-              <div class="screenshot-placeholder">
-                [Screenshot: Results showing "It's alive!" and proof details]
-              </div>
-            </div>
-          </div>
-
-          <div class="step">
-            <div class="step__number">6</div>
-            <div class="step__content">
-              <div class="step__title">Download the package</div>
-              <p class="step__text">
-                Click "Download package (.zip)" to get a complete TypeScript project with your
-                converted formulas, tests, and a ready-to-run HTTP server.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Section 2: Using your code -->
-      <section id="using-code" class="mb-2xl">
-        <h2 class="mb-lg">Using your downloaded code</h2>
-
-        <p class="lead mb-lg">
-          The downloaded zip contains a complete TypeScript project. Here's how to run it.
-        </p>
-
-        <div class="alert alert--warning mb-lg">
-          <strong>Requires Node.js 22.6 or newer</strong> — The generated code uses Node's native
-          TypeScript support (<code>--experimental-strip-types</code>). Check your version with
-          <code>node --version</code>.
-        </div>
-
-        <h3 class="mb-md">1. Extract and install</h3>
-        <div class="code-block code-block--no-header mb-lg">
-          <pre><code>unzip GOLD-01-pricing-reanimated.zip
-cd GOLD-01-pricing-reanimated
-npm install</code></pre>
-        </div>
-
-        <h3 class="mb-md">2. Run the tests</h3>
-        <p class="text-muted mb-sm" style="font-size: var(--text-sm)">
-          The test file encodes the proof scenarios. All tests should pass:
-        </p>
-        <div class="code-block mb-md">
-          <div class="code-block__header">
-            <span class="code-block__title">Terminal</span>
-          </div>
-          <pre><code>npm test</code></pre>
-        </div>
-        <div class="code-block mb-lg">
-          <div class="code-block__header">
-            <span class="code-block__title">Output</span>
-          </div>
-          <pre><code> RUN  v5.1.2 /private/tmp/GOLD-01-reanimated
- Test Files  1 passed (1)
-      Tests  21 passed (21)
-   Start at  23:14:22
-   Duration  882ms</code></pre>
-        </div>
-
-        <h3 class="mb-md">3. Start the server</h3>
-        <div class="code-block mb-md">
-          <div class="code-block__header">
-            <span class="code-block__title">Terminal</span>
-          </div>
-          <pre><code>npm start</code></pre>
-        </div>
-        <div class="code-block mb-lg">
-          <div class="code-block__header">
-            <span class="code-block__title">Output</span>
-          </div>
-          <pre><code>Server listening on port 3000</code></pre>
-        </div>
-
-        <h3 class="mb-md">4. Call it with curl</h3>
-        <p class="text-muted mb-sm" style="font-size: var(--text-sm)">
-          Send your inputs as JSON and get computed outputs:
-        </p>
-        <div class="code-block mb-md">
-          <div class="code-block__header">
-            <span class="code-block__title">Terminal</span>
-          </div>
-          <pre><code>curl http://localhost:3000/compute \
+curl -X POST http://localhost:3000/compute \
   -H "Content-Type: application/json" \
-  -d '{
-    "widget_unit_price": 10.5,
-    "widget_tax_rate": 0.08,
-    "gadget_unit_price": 25,
-    "gadget_tax_rate": 0.08,
-    "doohickey_unit_price": 15.75,
-    "doohickey_tax_rate": 0.08,
-    "widget_quantity": 3,
-    "gadget_quantity": 2,
-    "doohickey_quantity": 1
-  }'</code></pre>
-        </div>
-        <div class="code-block mb-lg">
-          <div class="code-block__header">
-            <span class="code-block__title">Output</span>
+  -d '{"widget_quantity": 4}'
+# {"grand_total_subtotal":107.75,"grand_total_tax":8.62,"grand_total":116.37}</code></pre>
+          <p>
+            Send only the inputs you want to change; the others keep the values from your workbook.
+            An input name the model doesn't know is rejected with a 400.
+            <code>GET /openapi.json</code> describes every input and result. To call the model
+            directly from your own TypeScript:
+          </p>
+          <pre><code>import { compute } from './model.ts';
+const result = compute({ ...yourInputs });</code></pre>
+          <p class="callout">
+            The generated code is MIT-licensed: use it in any project, including closed-source ones.
+          </p>
+
+          <h2 id="report">Reading your report</h2>
+          <h3>The verdict</h3>
+          <p>
+            <strong>It's alive!</strong> means every formula was converted and every converted cell
+            matches the value Excel saved in your file. <strong>Mostly converted</strong> (amber)
+            means some formulas use functions that aren't supported yet; it names them and their
+            cells, and those cells are not converted.
+          </p>
+          <h3>How we checked this</h3>
+          <ul>
+            <li>
+              <strong>Matched Excel's saved values:</strong> the converted code run with your file's
+              own inputs, compared with the value Excel stored for each cell.
+            </li>
+            <li>
+              <strong>Agreed with an independent engine:</strong> what-if scenarios built by varying
+              each input around its real value, with the converted code compared against
+              HyperFormula, a separate spreadsheet engine. The report says how many scenarios ran
+              and lists any cells it could not check independently.
+            </li>
+          </ul>
+          <p>
+            These checks show that the code reproduces your spreadsheet. They can't show that the
+            spreadsheet itself is right: that is what the health check is for.
+          </p>
+          <h3>Health check</h3>
+          <p>
+            Reanimator flags likely errors and names the rule that fired. Today's rule is the
+            <strong>hard-coded constant</strong>: a number typed into a formula where the formulas
+            next to it use a cell reference, so it won't update when that cell changes. A flag means
+            "worth checking", not "wrong".
+          </p>
+
+          <h2 id="supported">What's supported</h2>
+          <p>
+            82 Excel functions, plus arithmetic, comparison and text operators, cell and range
+            references across sheets, and named ranges.
+          </p>
+          <div class="fn-group">
+            <h3>Maths</h3>
+            <div class="fn-list">
+              <code class="function-chip">ABS</code><code class="function-chip">CEILING</code
+              ><code class="function-chip">EXP</code><code class="function-chip">FLOOR</code
+              ><code class="function-chip">INT</code><code class="function-chip">LN</code
+              ><code class="function-chip">LOG</code><code class="function-chip">LOG10</code
+              ><code class="function-chip">MOD</code><code class="function-chip">POWER</code
+              ><code class="function-chip">PRODUCT</code><code class="function-chip">ROUND</code
+              ><code class="function-chip">ROUNDDOWN</code><code class="function-chip">ROUNDUP</code
+              ><code class="function-chip">SIGN</code><code class="function-chip">SQRT</code
+              ><code class="function-chip">SUM</code><code class="function-chip">SUMPRODUCT</code
+              ><code class="function-chip">TRUNC</code>
+            </div>
           </div>
-          <pre><code>{"grand_total_subtotal":97.25,"grand_total_tax":7.78,"grand_total":105.03}</code></pre>
-        </div>
-
-        <h3 class="mb-md">What's in the package</h3>
-        <div class="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>File</th>
-                <th>Purpose</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>model.ts</code></td>
-                <td>Your converted formulas as pure functions</td>
-              </tr>
-              <tr>
-                <td><code>model.test.ts</code></td>
-                <td>Tests that encode the proof scenarios</td>
-              </tr>
-              <tr>
-                <td><code>server.ts</code></td>
-                <td>HTTP server with /compute endpoint</td>
-              </tr>
-              <tr>
-                <td><code>proof.json</code></td>
-                <td>Detailed proof report (cells checked, scenarios run)</td>
-              </tr>
-              <tr>
-                <td><code>health.json</code></td>
-                <td>Health report (likely errors, warnings)</td>
-              </tr>
-              <tr>
-                <td><code>README.md</code></td>
-                <td>Usage instructions and input/output documentation</td>
-              </tr>
-              <tr>
-                <td><code>LICENSE</code></td>
-                <td>MIT license for the generated code</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Section 3: Reading proof report -->
-      <section id="reading-proof" class="mb-2xl">
-        <h2 class="mb-lg">Reading your proof report</h2>
-
-        <p class="lead mb-lg">
-          The proof report tells you exactly how well the generated code reproduces your
-          spreadsheet.
-        </p>
-
-        <h3 class="mb-md">Summary numbers</h3>
-        <div class="grid grid--2 mb-lg">
-          <div class="card">
-            <h4 class="card__title">Reproduced X of Y</h4>
-            <p class="card__text">
-              How many formula cells match the values Excel saved in your file. If this is Y/Y, the
-              code matches all cached values.
-            </p>
+          <div class="fn-group">
+            <h3>Counting and conditional totals</h3>
+            <div class="fn-list">
+              <code class="function-chip">AVERAGEIF</code
+              ><code class="function-chip">AVERAGEIFS</code><code class="function-chip">COUNT</code
+              ><code class="function-chip">COUNTA</code><code class="function-chip">COUNTBLANK</code
+              ><code class="function-chip">COUNTIF</code><code class="function-chip">COUNTIFS</code
+              ><code class="function-chip">MAXIFS</code><code class="function-chip">MINIFS</code
+              ><code class="function-chip">SUMIF</code><code class="function-chip">SUMIFS</code>
+            </div>
           </div>
-          <div class="card">
-            <h4 class="card__title">Scenarios</h4>
-            <p class="card__text">
-              How many what-if scenarios were run. Each scenario uses random realistic variations of
-              your inputs and compares results against an independent engine.
-            </p>
+          <div class="fn-group">
+            <h3>Statistics</h3>
+            <div class="fn-list">
+              <code class="function-chip">AVERAGE</code><code class="function-chip">LARGE</code
+              ><code class="function-chip">MAX</code><code class="function-chip">MEDIAN</code
+              ><code class="function-chip">MIN</code><code class="function-chip">SMALL</code>
+            </div>
           </div>
+          <div class="fn-group">
+            <h3>Logic</h3>
+            <div class="fn-list">
+              <code class="function-chip">AND</code><code class="function-chip">IF</code
+              ><code class="function-chip">IFERROR</code><code class="function-chip">IFNA</code
+              ><code class="function-chip">IFS</code><code class="function-chip">NOT</code
+              ><code class="function-chip">OR</code>
+            </div>
+          </div>
+          <div class="fn-group">
+            <h3>Lookup</h3>
+            <div class="fn-list">
+              <code class="function-chip">CHOOSE</code><code class="function-chip">HLOOKUP</code
+              ><code class="function-chip">INDEX</code><code class="function-chip">MATCH</code
+              ><code class="function-chip">VLOOKUP</code><code class="function-chip">XLOOKUP</code>
+            </div>
+          </div>
+          <div class="fn-group">
+            <h3>Text</h3>
+            <div class="fn-list">
+              <code class="function-chip">CONCAT</code><code class="function-chip">CONCATENATE</code
+              ><code class="function-chip">EXACT</code><code class="function-chip">FIND</code
+              ><code class="function-chip">LEFT</code><code class="function-chip">LEN</code
+              ><code class="function-chip">LOWER</code><code class="function-chip">MID</code
+              ><code class="function-chip">PROPER</code><code class="function-chip">REPLACE</code
+              ><code class="function-chip">REPT</code><code class="function-chip">RIGHT</code
+              ><code class="function-chip">SEARCH</code><code class="function-chip">SUBSTITUTE</code
+              ><code class="function-chip">TRIM</code><code class="function-chip">UPPER</code
+              ><code class="function-chip">VALUE</code>
+            </div>
+          </div>
+          <div class="fn-group">
+            <h3>Dates</h3>
+            <div class="fn-list">
+              <code class="function-chip">DATE</code><code class="function-chip">DAY</code
+              ><code class="function-chip">EDATE</code><code class="function-chip">EOMONTH</code
+              ><code class="function-chip">MONTH</code><code class="function-chip">YEAR</code>
+            </div>
+          </div>
+          <div class="fn-group">
+            <h3>Finance</h3>
+            <div class="fn-list">
+              <code class="function-chip">IRR</code><code class="function-chip">NPV</code
+              ><code class="function-chip">PMT</code><code class="function-chip">PV</code>
+            </div>
+          </div>
+          <div class="fn-group">
+            <h3>Checking values</h3>
+            <div class="fn-list">
+              <code class="function-chip">ISBLANK</code><code class="function-chip">ISERROR</code
+              ><code class="function-chip">ISLOGICAL</code><code class="function-chip">ISNA</code
+              ><code class="function-chip">ISNUMBER</code><code class="function-chip">ISTEXT</code>
+            </div>
+          </div>
+          <h3>Deliberately not supported</h3>
+          <p>
+            TODAY, NOW, RAND and RANDBETWEEN (their results change every time), OFFSET and INDIRECT
+            (they decide what to read while the sheet runs), TEXT, spilling array formulas, macros
+            (VBA is detected but never run), pivot tables and charts. CSV files can't be converted
+            because they keep no formulas.
+          </p>
+          <h3>Limits on this server</h3>
+          <ul>
+            <li>Files up to 10 MB.</li>
+            <li>Up to 1,000 formulas per workbook.</li>
+            <li>20 uploads per 10 minutes from one address.</li>
+          </ul>
+          <p>
+            Run Reanimator yourself for larger workbooks: it's
+            <a href="https://github.com/alsoknownaszac/reanimator">open source</a>.
+          </p>
+
+          <h2 id="kiro">Use it from Kiro</h2>
+          <p>
+            The repository includes a Kiro Power (<code>power-reanimator/</code>) that runs the same
+            engine inside Kiro through MCP. It adds three tools, <code>reanimate_analyze</code>,
+            <code>reanimate_prove</code> and <code>reanimate_generate</code>, and a skill that walks
+            through analyse → confirm inputs and results → generate → check.
+          </p>
+          <pre><code>git clone https://github.com/alsoknownaszac/reanimator.git
+cd reanimator
+npm ci
+npm run build</code></pre>
+          <p>
+            Then, in Kiro: open the <strong>Powers</strong> panel, choose
+            <strong>Add Custom Power → Import power from a folder</strong>, and select
+            <code>power-reanimator/</code>. In the MCP Servers panel, set the server's path to the
+            absolute path of <code>dist/power/server.js</code> on your machine. Ask: "Analyze
+            demo/GOLD-01-pricing.xlsx using Reanimator". Full steps are in
+            <a href="https://github.com/alsoknownaszac/reanimator/blob/master/docs/kiro-power.md"
+              >docs/kiro-power.md</a
+            >.
+          </p>
         </div>
-
-        <h3 class="mb-md">What "It's alive!" means</h3>
-        <p class="mb-lg">
-          You'll see the green "It's alive!" message when all formula cells reproduced correctly and
-          all scenario checks agreed. This is the best outcome—the generated code is consistent with
-          Excel's saved values and an independent engine across generated scenarios.
-        </p>
-
-        <h3 class="mb-md">Likely errors flagged</h3>
-        <p class="mb-md">
-          Reanimator runs heuristics to flag potential issues in your original spreadsheet:
-        </p>
-        <div class="table-wrapper mb-lg">
-          <table>
-            <thead>
-              <tr>
-                <th>Rule</th>
-                <th>What it means</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>HARDCODED_CONSTANT</code></td>
-                <td>
-                  A cell uses a typed-in number where nearby formulas use a cell reference. This
-                  might be intentional, or it might be a copy-paste error.
-                </td>
-              </tr>
-              <tr>
-                <td><code>CIRCULAR_REF</code></td>
-                <td>A formula references itself directly or indirectly.</td>
-              </tr>
-              <tr>
-                <td><code>VOLATILE_FUNCTION</code></td>
-                <td>
-                  A formula uses a volatile function (like NOW, RAND, TODAY) that changes on each
-                  recalculation.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3 class="mb-md">Not reproduced</h3>
-        <p class="mb-lg">
-          Cells listed here couldn't be verified. Common reasons: unsupported function, circular
-          reference, or external link. The generated code skips these cells—handle them manually.
-        </p>
-
-        <h3 class="mb-md">Unsupported cells</h3>
-        <p>
-          If a formula uses a function we don't support, it's listed with the function name. See
-          <a href="#supported-functions">What's supported</a> for the full list.
-        </p>
-      </section>
-
-      <!-- Section 4: Supported functions -->
-      <section id="supported-functions" class="mb-2xl">
-        <h2 class="mb-lg">What's supported</h2>
-
-        <h3 class="mb-md">Functions (82)</h3>
-        <p class="text-muted mb-md" style="font-size: var(--text-sm)">
-          Reanimator supports these Excel functions:
-        </p>
-        <div class="functions-list mb-lg" id="functionsList">
-          <!-- Generated from SUPPORTED_FUNCTIONS -->
-          <code>ABS</code>
-          <code>AND</code>
-          <code>AVERAGE</code>
-          <code>AVERAGEIF</code>
-          <code>AVERAGEIFS</code>
-          <code>CEILING</code>
-          <code>CHOOSE</code>
-          <code>CONCAT</code>
-          <code>CONCATENATE</code>
-          <code>COUNT</code>
-          <code>COUNTA</code>
-          <code>COUNTBLANK</code>
-          <code>COUNTIF</code>
-          <code>COUNTIFS</code>
-          <code>DATE</code>
-          <code>DAY</code>
-          <code>EDATE</code>
-          <code>EOMONTH</code>
-          <code>EXACT</code>
-          <code>EXP</code>
-          <code>FIND</code>
-          <code>FLOOR</code>
-          <code>HLOOKUP</code>
-          <code>IF</code>
-          <code>IFERROR</code>
-          <code>IFNA</code>
-          <code>IFS</code>
-          <code>INDEX</code>
-          <code>INT</code>
-          <code>IRR</code>
-          <code>ISBLANK</code>
-          <code>ISERROR</code>
-          <code>ISLOGICAL</code>
-          <code>ISNA</code>
-          <code>ISNUMBER</code>
-          <code>ISTEXT</code>
-          <code>LARGE</code>
-          <code>LEFT</code>
-          <code>LEN</code>
-          <code>LN</code>
-          <code>LOG</code>
-          <code>LOG10</code>
-          <code>LOWER</code>
-          <code>MATCH</code>
-          <code>MAX</code>
-          <code>MAXIFS</code>
-          <code>MEDIAN</code>
-          <code>MID</code>
-          <code>MIN</code>
-          <code>MINIFS</code>
-          <code>MOD</code>
-          <code>MONTH</code>
-          <code>NOT</code>
-          <code>NPV</code>
-          <code>OR</code>
-          <code>PMT</code>
-          <code>POWER</code>
-          <code>PRODUCT</code>
-          <code>PROPER</code>
-          <code>PV</code>
-          <code>REPLACE</code>
-          <code>REPT</code>
-          <code>RIGHT</code>
-          <code>ROUND</code>
-          <code>ROUNDDOWN</code>
-          <code>ROUNDUP</code>
-          <code>SEARCH</code>
-          <code>SIGN</code>
-          <code>SMALL</code>
-          <code>SQRT</code>
-          <code>SUBSTITUTE</code>
-          <code>SUM</code>
-          <code>SUMIF</code>
-          <code>SUMIFS</code>
-          <code>SUMPRODUCT</code>
-          <code>TRIM</code>
-          <code>TRUNC</code>
-          <code>UPPER</code>
-          <code>VALUE</code>
-          <code>VLOOKUP</code>
-          <code>XLOOKUP</code>
-          <code>YEAR</code>
-        </div>
-
-        <h3 class="mb-md">Limits (demo server)</h3>
-        <div class="table-wrapper mb-lg">
-          <table>
-            <thead>
-              <tr>
-                <th>Limit</th>
-                <th>Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>File size</td>
-                <td>10 MB</td>
-              </tr>
-              <tr>
-                <td>Formula cells</td>
-                <td>1,000</td>
-              </tr>
-              <tr>
-                <td>Sheets</td>
-                <td>100</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="text-muted" style="font-size: var(--text-sm)">
-          For larger workbooks,
-          <a href="https://github.com/alsoknownaszac/reanimator" target="_blank" rel="noopener"
-            >self-host Reanimator</a
+      </div>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <div class="site-footer__brand">
+          <a class="logo" href="/"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+            ><span>Reanimator</span></a
           >
-          with no limits.
-        </p>
-
-        <h3 class="mb-md mt-lg">Not supported (yet)</h3>
-        <ul style="padding-left: var(--space-lg); color: var(--text-secondary)">
-          <li>VBA macros (detected and explained, not converted)</li>
-          <li>LAMBDA functions</li>
-          <li>GROUPBY, PIVOTBY</li>
-          <li>Power Query</li>
-          <li>External links</li>
-          <li>Non-TypeScript targets</li>
-        </ul>
-      </section>
-
-      <!-- Section 5: Kiro Power -->
-      <section id="kiro-power" class="mb-2xl">
-        <h2 class="mb-lg">Use it from Kiro</h2>
-
-        <p class="lead mb-lg">
-          Reanimator is available as a Kiro Power, so you can analyze and convert spreadsheets
-          directly from your IDE.
-        </p>
-
-        <h3 class="mb-md">Install the Power</h3>
-        <p class="mb-md">
-          In Kiro, open the Power Registry and search for "Reanimator", or install from the command
-          line:
-        </p>
-        <div class="code-block code-block--no-header mb-lg">
-          <pre><code>kiro power install reanimator</code></pre>
+          <p>Open source under GPL-3.0. The code it generates for you is MIT-licensed.</p>
         </div>
-
-        <h3 class="mb-md">Use it</h3>
-        <p class="mb-md">
-          Once installed, you can use the <code>reanimate</code> skill in any conversation:
-        </p>
-        <div class="code-block mb-lg">
-          <div class="code-block__header">
-            <span class="code-block__title">Kiro prompt</span>
-          </div>
-          <pre><code>Analyze demo/GOLD-01-pricing.xlsx and generate TypeScript code with proof.</code></pre>
-        </div>
-
-        <p class="text-muted" style="font-size: var(--text-sm)">
-          The Power uses the same analysis and code generation as the web app. Results are returned
-          in your conversation, and you can save generated files directly to your workspace.
-        </p>
-      </section>
-
-      <!-- Footer -->
-      <footer class="footer">
-        <div class="footer__links">
-          <a href="/privacy" class="footer__link">Privacy</a>
-          <a href="/terms" class="footer__link">Terms</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-          <a
-            href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GPL-3.0</a
-          >
-        </div>
-        <p class="footer__copy">
-          Built with <a href="https://kiro.dev" target="_blank" rel="noopener">Kiro</a> for Kiroween
-          2026
-        </p>
-      </footer>
-    </div>
+        <nav aria-label="Footer">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          <a href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE">GPL-3.0</a>
+        </nav>
+        <p class="site-footer__note">Built with Kiro for Kiroween 2026</p>
+      </div>
+    </footer>
   </body>
 </html>

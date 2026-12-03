@@ -32,6 +32,8 @@ const envSchema = z.object({
   MAX_RSS_GUARD_MB: z.coerce.number().optional(),
   MAX_QUEUE_WAIT_MS: z.coerce.number().default(30000),
   WORKER_MAX_HEAP_MB: z.coerce.number().optional(),
+  // Optional: shows a "Join the waitlist" link on the home page
+  WAITLIST_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -3,7 +3,7 @@
     "schemas": {}
   },
   "info": {
-    "description": "Turn your spreadsheet into owned, documented API code, with proof it matches Excel.",
+    "description": "Turn the spreadsheet your business runs on into working software, and see that the numbers still match.",
     "title": "Reanimator API"
   },
   "openapi": "3.0.3",
@@ -820,7 +820,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:3000"
+      "url": "/"
     }
   ]
 }

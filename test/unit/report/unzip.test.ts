@@ -173,3 +173,50 @@ describe('TC-ZIP-03: Unzipped server works', () => {
     }
   }, 60000);
 });
+
+describe('TC-ZIP-04: downloaded server fills missing inputs with the workbook values', () => {
+  it('partial input uses defaults; unknown input names are rejected', async () => {
+    const port = 40000 + Math.floor(Math.random() * 10000);
+    const serverProc = spawn('node', ['--experimental-strip-types', 'server.ts'], {
+      cwd: tempDir,
+      env: { ...process.env, PORT: String(port) },
+      stdio: 'ignore',
+    });
+    try {
+      let ready = false;
+      for (let i = 0; i < 50 && !ready; i++) {
+        try {
+          ready = (await fetch(`http://localhost:${port}/openapi.json`)).ok;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+      expect(ready).toBe(true);
+      const post = (body: unknown) =>
+        fetch(`http://localhost:${port}/compute`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
+      const empty = await post({});
+      expect(empty.status).toBe(200);
+      expect((await empty.json()).grand_total_subtotal).toBe(97.25);
+
+      const partial = await post({ widget_quantity: 4 });
+      expect(partial.status).toBe(200);
+      expect((await partial.json()).grand_total_subtotal).toBeCloseTo(107.75, 9);
+
+      const unknown = await post({ widget_qty: 4 });
+      expect(unknown.status).toBe(400);
+      expect((await unknown.json()).error).toContain('widget_qty');
+
+      const spec = await (await fetch(`http://localhost:${port}/openapi.json`)).json();
+      const schema = spec.paths['/compute'].post.requestBody.content['application/json'].schema;
+      expect(schema.required).toEqual([]);
+      expect(schema.properties.widget_quantity.default).toBe(3);
+    } finally {
+      serverProc.kill('SIGKILL');
+    }
+  }, 60000);
+});

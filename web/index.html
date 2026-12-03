@@ -1,331 +1,509 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Reanimator - Turn Your Spreadsheet into Owned, Documented API Code</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reanimator: turn your spreadsheet into working software</title>
     <meta
       name="description"
-      content="Turn your spreadsheet into owned, documented API code, with proof it matches Excel. Upload an .xlsx file, get TypeScript code that's been verified against Excel's saved values."
+      content="Turn the spreadsheet your business runs on into working software, and see that the numbers still match. Plain-English explanation, health check, calculator and TypeScript code, checked against Excel."
     />
+    <meta name="theme-color" content="#FBFAF7" />
     <link rel="icon" type="image/png" sizes="32x32" href="/reanimator-favicons/favicon-32.png" />
     <link rel="icon" href="/reanimator-favicons/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/reanimator-favicons/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="/fonts/inter-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/space-grotesk-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="container">
-      <!-- Nav -->
-      <nav class="nav">
-        <a href="/" class="nav__logo"> <span class="nav__bolt">⚡</span> Reanimator </a>
-        <div class="nav__links">
-          <a href="/" class="nav__link nav__link--active">Home</a>
-          <a href="/app" class="nav__link">App</a>
-          <a href="/guide" class="nav__link">Guide</a>
-          <a href="/docs" class="nav__link">Docs</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="nav__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-        </div>
-      </nav>
-
-      <!-- Hero -->
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="logo" href="/"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+          ><span>Reanimator</span></a
+        >
+        <nav class="site-nav" aria-label="Main">
+          <a href="/" aria-current="page">Home</a><a href="/app">App</a><a href="/guide">Guide</a
+          ><a href="/docs">Docs</a><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+        </nav>
+        <details class="site-menu">
+          <summary>Menu</summary>
+          <nav aria-label="Main">
+            <a href="/" aria-current="page">Home</a><a href="/app">App</a><a href="/guide">Guide</a
+            ><a href="/docs">Docs</a
+            ><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main id="main">
       <section class="hero">
-        <h1 class="hero__headline">
-          Turn your spreadsheet into owned, documented API code, with proof it matches Excel.
-        </h1>
-        <p class="hero__sub">
-          Rewriting spreadsheet logic by hand is slow and error-prone. Reanimator converts your
-          formulas to TypeScript, verifies the code against Excel's saved values, and tells you
-          exactly what it couldn't convert.
-        </p>
-        <div class="hero__paths">
-          <a href="/app" class="hero__path hero__path--primary">
-            <div class="hero__path-icon">📊</div>
-            <div class="hero__path-label">Understand my spreadsheet</div>
-            <div class="hero__path-desc">See what your formulas do in plain English</div>
-          </a>
-          <a href="/app?mode=developer" class="hero__path hero__path--secondary">
-            <div class="hero__path-icon">👩‍💻</div>
-            <div class="hero__path-label">I'm a developer: get the code</div>
-            <div class="hero__path-desc">Download TypeScript with proof it matches Excel</div>
-          </a>
-        </div>
-        <p class="hero__sample-hint">
-          Or <a href="/app?sample=GOLD-01-pricing.xlsx">try it with a sample file</a>
-        </p>
-      </section>
-
-      <!-- How it works -->
-      <section class="section">
-        <h2 class="section__title">How it works</h2>
-        <div class="grid grid--3">
-          <div class="how-step">
-            <div class="how-step__icon">📤</div>
-            <h3 class="how-step__title">Upload</h3>
-            <p class="how-step__text">
-              Drop your .xlsx file. We read formulas, find inputs and outputs, and build a
-              dependency graph.
+        <div class="wrap hero__grid">
+          <div class="hero__copy">
+            <p class="eyebrow">
+              For the people who run on spreadsheets, and the developers they hand them to
+            </p>
+            <h1>
+              Turn the spreadsheet your business runs on into working software,
+              <span class="quiet">and see that the numbers still match.</span>
+            </h1>
+            <p class="lede">
+              Upload an Excel file. Reanimator explains what it works out in plain English, flags
+              likely errors, lets you try what-ifs, and gives developers TypeScript code that is
+              checked against the values Excel saved.
+            </p>
+            <div class="actions">
+              <a class="btn btn--primary" href="/app">Understand my spreadsheet</a>
+              <a class="btn btn--ghost" href="/app?mode=developer">I'm a developer: get the code</a>
+            </div>
+            <p class="note">
+              Free. No sign-up. Your file is kept in memory, never written to disk, and cleared
+              within 24 hours.
             </p>
           </div>
-          <div class="how-step">
-            <div class="how-step__icon">🔬</div>
-            <h3 class="how-step__title">We check it two ways</h3>
-            <p class="how-step__text">
-              Generated code is compared against the values Excel saved in your file, then tested
-              across realistic what-if scenarios with an independent engine.
-            </p>
-          </div>
-          <div class="how-step">
-            <div class="how-step__icon">📦</div>
-            <h3 class="how-step__title">Download your code</h3>
-            <p class="how-step__text">
-              Get a complete TypeScript package with your converted formulas, tests, and a ready-to-
-              run API server.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Why trust it -->
-      <section class="section section--alt">
-        <h2 class="section__title">Why trust it</h2>
-        <div class="container container--narrow">
-          <div class="card mb-lg">
-            <h3 class="card__title">Matches the values Excel saved in your file</h3>
-            <p class="card__text">
-              Every formula cell is compared against the exact value Excel stored. If there's a
-              mismatch, you'll know which cell and why.
-            </p>
-          </div>
-          <div class="card mb-lg">
-            <h3 class="card__title">Consistent with an independent engine across scenarios</h3>
-            <p class="card__text">
-              We generate realistic input variations and check that our code agrees with
-              HyperFormula across the scenarios. This catches edge cases Excel's saved values alone
-              wouldn't reveal.
-            </p>
-          </div>
-          <div class="card">
-            <h3 class="card__title">We tell you exactly what we couldn't convert</h3>
-            <p class="card__text">
-              Unsupported functions are listed with their cell addresses. You'll never wonder if
-              something was silently skipped.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Who it's for -->
-      <section class="section">
-        <h2 class="section__title">Who it's for</h2>
-        <div class="grid grid--2">
-          <div class="who-card who-card--featured">
-            <div class="who-card__icon">📊</div>
-            <h3 class="who-card__title">Spreadsheet owners</h3>
-            <p class="who-card__subtitle">Finance, ops, analysts</p>
-            <p class="who-card__text">
-              Understand what your spreadsheet actually does. See formulas explained in plain
-              English, check for likely errors, and save a PDF report to share with your team.
-            </p>
-            <a href="/app" class="btn btn--primary mt-md">Understand my spreadsheet</a>
-          </div>
-          <div class="who-card who-card--featured">
-            <div class="who-card__icon">👩‍💻</div>
-            <h3 class="who-card__title">Developers</h3>
-            <p class="who-card__subtitle">Handed a critical spreadsheet?</p>
-            <p class="who-card__text">
-              Skip weeks of hand-translating formulas. Get owned, tested TypeScript you can deploy,
-              extend, and version control. Every claim comes with proof.
-            </p>
-            <a href="/app?mode=developer" class="btn btn--secondary mt-md">Get the code</a>
-          </div>
-        </div>
-      </section>
-
-      <!-- Plans -->
-      <section class="section section--alt">
-        <h2 class="section__title">Plans</h2>
-        <div class="plans">
-          <div class="plan plan--featured">
-            <h3 class="plan__name">Free</h3>
-            <div class="plan__price">$0</div>
-            <ul class="plan__features">
-              <li class="plan__feature">Open source (GPL-3.0)</li>
-              <li class="plan__feature">Self-host anywhere</li>
-              <li class="plan__feature">Demo server: up to 1,000 formulas</li>
-              <li class="plan__feature">10 MB file size limit</li>
-              <li class="plan__feature">Full proof report</li>
-            </ul>
-            <a href="/app" class="btn btn--primary" style="width: 100%">Get started</a>
-          </div>
-          <div class="plan">
-            <h3 class="plan__name">Starter</h3>
+          <div class="hero__card">
             <div
-              class="plan__price"
-              style="font-size: var(--text-xl); color: var(--text-secondary)"
+              class="pcard"
+              role="figure"
+              aria-label="Example result for the Federal leases sample"
             >
-              Coming soon
+              <div class="pcard__head">
+                <div class="pcard__file">
+                  wa-federal-leases.xlsx<small>186 leases · 759 formulas</small>
+                </div>
+                <span class="pill"
+                  ><svg viewBox="0 0 12 12" aria-hidden="true">
+                    <path
+                      d="M2.5 6.2 5 8.5l4.5-5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    /></svg
+                  >759 of 759 match Excel</span
+                >
+              </div>
+              <div class="pcard__body">
+                <p class="text-muted">
+                  It uses 4 settings and a table of 186 leases, and works out 11 results.
+                </p>
+                <ul class="rows">
+                  <li>
+                    <span class="label">Leases expiring soon</span><span class="value">26</span
+                    ><span class="how">Count where Expiring soon is "Yes"</span>
+                  </li>
+                  <li>
+                    <span class="label">Rent up for renewal soon</span
+                    ><span class="value">$7,884,695</span
+                    ><span class="how"
+                      >Add up Estimated annual rent where Expiring soon is "Yes"</span
+                    >
+                  </li>
+                  <li>
+                    <span class="label">Share of space expiring soon</span
+                    ><span class="value">4.5%</span
+                    ><span class="how">Sq ft expiring soon ÷ Total rentable sq ft</span>
+                  </li>
+                </ul>
+                <p class="perrow">
+                  <b>For each lease:</b> Months remaining = (Lease end − Report date) ÷ 30.4375,
+                  rounded
+                </p>
+              </div>
+              <div class="whatif">
+                <span class="k">What if · Calculator</span>
+                <span class="q">Expiring within 24 months instead of 12</span>
+                <span class="a"><s>26 →</s><em>38 leases</em></span>
+              </div>
             </div>
-            <ul class="plan__features">
-              <li class="plan__feature">Larger files</li>
-              <li class="plan__feature">Saved conversion history</li>
-              <li class="plan__feature">Printable proof reports</li>
-              <li class="plan__feature">Priority support</li>
-            </ul>
-            <button id="waitlistBtn" class="btn btn--secondary hidden" style="width: 100%">
-              Join the waitlist
-            </button>
+            <p class="source">
+              Real output for the Federal leases sample, run on this site on Dec 3, 2026. Data: GSA
+              Inventory of Owned and Leased Properties; the rent per square foot is an assumption
+              you can change.
+            </p>
           </div>
         </div>
       </section>
 
-      <!-- FAQ -->
-      <section class="section">
-        <h2 class="section__title">FAQ</h2>
-        <div class="faq">
-          <div class="faq__item">
-            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
-              What file formats work?
-            </div>
-            <div class="faq__answer">
-              Reanimator supports <code>.xlsx</code> files (Excel 2007 and later). Legacy
-              <code>.xls</code> files can be uploaded but have limited support. We recommend saving
-              your spreadsheet as <code>.xlsx</code> for best results.
-            </div>
+      <section class="section" aria-labelledby="how">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 id="how"><span class="kicker">How it works</span>Three steps, about a minute.</h2>
+            <p>
+              No account and nothing to install. The free demo server takes files up to 10 MB with
+              up to 1,000 formulas.
+            </p>
           </div>
-          <div class="faq__item">
-            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
-              Which Excel functions are supported?
-            </div>
-            <div class="faq__answer">
-              Reanimator supports 35 functions covering the most common business logic: SUM, IF,
-              VLOOKUP, SUMIFS, COUNTIFS, INDEX/MATCH, financial functions (NPV, IRR, PMT, PV), date
-              functions (DATE, EDATE, YEAR, MONTH, DAY), text functions (LEFT, RIGHT, LEN, FIND,
-              CONCAT), and more. See the
-              <a href="/guide#supported-functions">full list in the Guide</a>.
-            </div>
+          <ol class="steps">
+            <li>
+              <h3>Upload your workbook</h3>
+              <p>
+                Drop in an .xlsx file or start from a sample. Reanimator reads every formula and
+                finds the cells you type into and the results they produce.
+              </p>
+            </li>
+            <li>
+              <h3>Review what it found</h3>
+              <p>
+                The settings you can change, the data tables, the results, and whether every formula
+                is supported, in plain words.
+              </p>
+            </li>
+            <li>
+              <h3>Convert and check</h3>
+              <p>
+                It writes the code, then checks it twice before showing you anything: against the
+                values Excel saved, and against an independent engine across what-if scenarios.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="get">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 id="get">
+              <span class="kicker">What you get</span>An explanation, a health check, a calculator
+              and the code.
+            </h2>
+            <p>Everything below is real output from the samples on this site, not a mock-up.</p>
           </div>
-          <div class="faq__item">
-            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
-              Is my data stored?
+          <div class="features">
+            <div class="feature">
+              <div class="feature__text">
+                <h3>What it works out, in plain English</h3>
+                <p>
+                  One sentence on what the whole workbook does, then each result and how it is
+                  worked out. A formula repeated down a table is explained once.
+                </p>
+                <ul>
+                  <li>Your own labels, not cell addresses</li>
+                  <li>Dates, money and percentages formatted as in Excel</li>
+                  <li>The raw formula is one click away when you want it</li>
+                </ul>
+              </div>
+              <div class="feature__demo">
+                <div class="fragment">
+                  <p class="fragment__title">Explanation · Federal leases</p>
+                  <ul class="rows">
+                    <li>
+                      <span class="label">Leases in focus city</span><span class="value">28</span
+                      ><span class="how">Count where City is Focus city ("SEATTLE")</span>
+                    </li>
+                    <li>
+                      <span class="label">Next lease to end</span><span class="value">LWA07147</span
+                      ><span class="how"
+                        >The Lease number where Lease end is Next lease end date, or "None" if
+                        error</span
+                      >
+                    </li>
+                  </ul>
+                  <p class="perrow">
+                    <b>For each lease:</b> Expiring soon = if Lease end ≥ Report date and Lease end
+                    ≤ Report date + Expiring within (months) months, then "Yes", otherwise "No"
+                  </p>
+                </div>
+              </div>
             </div>
-            <div class="faq__answer">
-              Your file is held in server memory for up to 24 hours so you can download results
-              without re-uploading. It is not written to disk and not logged. After 24 hours (or
-              when the server restarts), it's gone. For sensitive data, self-host using the
-              open-source code.
+            <div class="feature feature--flip">
+              <div class="feature__text">
+                <h3>Likely errors, with the rule that flagged them</h3>
+                <p>
+                  Reanimator looks for patterns that usually mean a mistake, such as a number typed
+                  into one formula where its neighbours point at an input cell. It says which rule
+                  fired and where, so you can decide.
+                </p>
+              </div>
+              <div class="feature__demo">
+                <div class="fragment">
+                  <p class="fragment__title">Health check · Planted error sample</p>
+                  <div class="flag">
+                    <b>Worth checking: EdgeCases!C3</b>10 is typed into the formula while
+                    neighbouring formulas reference B1.<small>Rule: hard-coded constant</small>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="faq__item">
-            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
-              How accurate is it?
+            <div class="feature">
+              <div class="feature__text">
+                <h3>A calculator for what-ifs</h3>
+                <p>
+                  Change a setting and every result is worked out again by the converted code.
+                  Changed results show what they were, and your original file is never touched.
+                </p>
+              </div>
+              <div class="feature__demo">
+                <div class="fragment">
+                  <p class="fragment__title">Calculator · Expiring within 12 → 24 months</p>
+                  <ul class="rows">
+                    <li>
+                      <span class="label">Leases expiring soon</span><span class="value">38</span
+                      ><span class="how">was 26</span>
+                    </li>
+                    <li>
+                      <span class="label">Rent up for renewal soon</span
+                      ><span class="value">$41,373,995</span><span class="how">was $7,884,695</span>
+                    </li>
+                    <li>
+                      <span class="label">Share of space expiring soon</span
+                      ><span class="value">23.7%</span><span class="how">was 4.5%</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </div>
-            <div class="faq__answer">
-              The generated code is checked two ways: first against the exact values Excel saved in
-              your file, then against an independent spreadsheet engine (HyperFormula) across
-              generated scenarios. The proof report shows exactly how many cells matched and any
-              discrepancies.
-            </div>
-          </div>
-          <div class="faq__item">
-            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
-              What happens to unsupported formulas?
-            </div>
-            <div class="faq__answer">
-              Unsupported formulas are listed in the analysis with their cell addresses and function
-              names. The generated code skips those cells and notes them in the README. You can
-              handle them manually or wait for support to be added.
-            </div>
-          </div>
-          <div class="faq__item">
-            <div class="faq__question" tabindex="0" role="button" aria-expanded="false">
-              Is it free / open source?
-            </div>
-            <div class="faq__answer">
-              Yes. Reanimator is open source under GPL-3.0. You can use the demo server for free, or
-              self-host for unlimited usage. The code is on
-              <a href="https://github.com/alsoknownaszac/reanimator" target="_blank" rel="noopener"
-                >GitHub</a
-              >.
+            <div class="feature feature--flip">
+              <div class="feature__text">
+                <h3>Code you own, with its tests</h3>
+                <p>
+                  Download a zip with <code>model.ts</code>, a ready-to-run API server, tests built
+                  from the checks, the proof and health reports, and a README. No runtime
+                  dependencies on Reanimator.
+                </p>
+                <ul>
+                  <li>TypeScript that compiles under <code>--strict</code></li>
+                  <li>The generated code is MIT-licensed</li>
+                </ul>
+              </div>
+              <div class="feature__demo">
+                <pre
+                  class="code"
+                  aria-label="Commands to run the downloaded package"
+                ><span class="c"># in the unzipped folder</span>
+<span class="k">npm</span> install
+<span class="k">npm</span> test      <span class="c"># the proof scenarios, as tests</span>
+<span class="k">npm</span> start     <span class="c"># POST /compute with your inputs</span></pre>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Footer -->
-      <footer class="footer">
-        <div class="footer__links">
-          <a href="/privacy" class="footer__link">Privacy</a>
-          <a href="/terms" class="footer__link">Terms</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-          <a
-            href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GPL-3.0</a
-          >
+      <section class="band" aria-labelledby="check">
+        <div class="wrap">
+          <h2 id="check">
+            Other converters say "trust me." <span class="quiet">Reanimator says "check me."</span>
+          </h2>
+          <div class="band__grid">
+            <div class="check">
+              <div class="n">759 / 759</div>
+              <h3>Matches the values Excel saved in your file</h3>
+              <p>
+                The converted code is run with your file's own inputs and compared with the value
+                Excel stored, cell by cell. A cell only counts as reproduced if it matches.
+              </p>
+            </div>
+            <div class="check">
+              <div class="n">7,590 / 7,590</div>
+              <h3>Consistent with an independent engine</h3>
+              <p>
+                Each input is varied around its real value to make what-if scenarios, and the code
+                is compared with HyperFormula, a separate spreadsheet engine. Cells it can't check
+                independently are listed, not hidden.
+              </p>
+            </div>
+          </div>
+          <p class="band__foot">
+            Numbers: Federal leases sample on this site, Dec 3, 2026 (10 scenarios fit the free
+            server's time budget). The checks show the code reproduces your spreadsheet; they can't
+            tell you the spreadsheet itself is right. That's what the health check is for.
+          </p>
         </div>
-        <p class="footer__copy">
-          Built with <a href="https://kiro.dev" target="_blank" rel="noopener">Kiro</a> for Kiroween
-          2026
-        </p>
-      </footer>
-    </div>
+      </section>
 
-    <script>
-      // FAQ toggle
-      document.querySelectorAll('.faq__question').forEach((q) => {
-        q.addEventListener('click', () => {
-          const item = q.parentElement;
-          const isOpen = item.classList.contains('faq__item--open');
-          // Close all
-          document
-            .querySelectorAll('.faq__item--open')
-            .forEach((i) => i.classList.remove('faq__item--open'));
-          // Toggle current
-          if (!isOpen) {
-            item.classList.add('faq__item--open');
-            q.setAttribute('aria-expanded', 'true');
-          } else {
-            q.setAttribute('aria-expanded', 'false');
-          }
-        });
-        q.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            q.click();
-          }
-        });
-      });
+      <section class="section" aria-labelledby="who">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 id="who">
+              <span class="kicker">Who it's for</span>Built for two kinds of people, and the people
+              who review their work.
+            </h2>
+          </div>
+          <div class="who">
+            <div class="who__row">
+              <h3>People who run on a spreadsheet</h3>
+              <p>
+                Business owners, finance and ops managers. Find out what that important workbook
+                actually does, check it for likely mistakes, and try what-ifs without breaking the
+                original.
+              </p>
+              <a href="/app">Understand my spreadsheet →</a>
+            </div>
+            <div class="who__row">
+              <h3>Developers</h3>
+              <p>
+                Your boss said "put it in our app." Get typed TypeScript, an API server and tests,
+                instead of weeks of retyping formulas by hand.
+              </p>
+              <a href="/app?mode=developer">Get the code →</a>
+            </div>
+            <div class="who__row">
+              <h3>Auditors and reviewers</h3>
+              <p>
+                A plain-English record of every result, the likely errors, and exactly what was and
+                wasn't checked, saved as a PDF report.
+              </p>
+              <a href="/app?sample=wa-federal-leases.xlsx">See a sample report →</a>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      // Waitlist button - only show if WAITLIST_URL is set
-      // This is handled server-side; for now, the button stays hidden
-      // If you want to enable it, add: window.WAITLIST_URL = 'https://your-form-url';
-      if (typeof window.WAITLIST_URL !== 'undefined' && window.WAITLIST_URL) {
-        const btn = document.getElementById('waitlistBtn');
-        btn.classList.remove('hidden');
-        btn.addEventListener('click', () => {
-          window.open(window.WAITLIST_URL, '_blank', 'noopener');
-        });
-      }
-    </script>
+      <section class="section" aria-labelledby="try">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 id="try"><span class="kicker">Try it</span>Start with a real file.</h2>
+            <p>Each sample opens in the app, ready to convert.</p>
+          </div>
+          <div class="samples">
+            <a class="sample" href="/app?sample=wa-federal-leases.xlsx"
+              ><b>Federal leases</b
+              ><span
+                >186 real US government leases in Washington: what's expiring and what it costs. 759
+                formulas.</span
+              ><i>Open sample →</i></a
+            >
+            <a class="sample" href="/app?sample=GOLD-01-pricing.xlsx"
+              ><b>Pricing</b
+              ><span>A small invoice with quantities, tax and totals. 12 formulas.</span
+              ><i>Open sample →</i></a
+            >
+            <a class="sample" href="/app?sample=GOLD-02-loan.xlsx"
+              ><b>Loan</b
+              ><span>A loan with a PMT payment and a 12-month schedule. 26 formulas.</span
+              ><i>Open sample →</i></a
+            >
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="faq">
+        <div class="wrap wrap--narrow">
+          <h2 id="faq">Questions</h2>
+          <div class="faq mt-lg">
+            <details>
+              <summary>What files work?</summary>
+              <div class="answer">
+                <p>
+                  Excel workbooks (.xlsx, and older .xls) up to 10 MB. The free demo server converts
+                  workbooks with up to 1,000 formulas; for bigger ones, run Reanimator yourself.
+                </p>
+                <p>
+                  CSV files can't be converted: they keep only the numbers, not the formulas behind
+                  them. Upload the original Excel file instead. From Google Sheets: File → Download
+                  → Microsoft Excel.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Which formulas are supported?</summary>
+              <div class="answer">
+                <p>
+                  82 Excel functions, including SUMIFS, COUNTIFS, XLOOKUP, INDEX and MATCH, IFERROR,
+                  PMT, NPV, EDATE and ROUND, plus all the usual operators. The full list is in the
+                  <a href="/guide#supported">guide</a>.
+                </p>
+                <p>
+                  Deliberately not supported: TODAY, NOW, RAND and RANDBETWEEN (they change every
+                  time), OFFSET and INDIRECT, TEXT, spilling array formulas, macros, pivot tables
+                  and charts.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Is my data stored?</summary>
+              <div class="answer">
+                <p>
+                  Your file is held in the server's memory only. It is never written to disk, and it
+                  is cleared within 24 hours or whenever the server restarts. File contents are not
+                  logged; the server logs request details such as time, path and status.
+                </p>
+                <p>
+                  There are no cookies, no analytics and no third-party scripts or fonts. For
+                  confidential files, run Reanimator on your own machine: it's open source.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>How accurate is it?</summary>
+              <div class="answer">
+                <p>
+                  Every conversion shows two numbers: how many results match the values Excel saved
+                  in your file, and how many what-if checks agreed with an independent engine. On
+                  the samples on this site, every converted cell matches.
+                </p>
+                <p>
+                  On 47 of 50 real Enron spreadsheets, the generated code reproduced 59,246 of
+                  59,545 supported formula cells (99.5%) against Excel's saved values, measured on
+                  Dec 1, 2026 with an earlier, smaller set of supported functions.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>What happens to formulas it can't convert?</summary>
+              <div class="answer">
+                <p>
+                  They aren't converted, and neither is anything that depends on them. Reanimator
+                  names the function and the cells, so nothing is skipped silently. The rest of the
+                  workbook still converts and is still checked.
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>Is it free and open source?</summary>
+              <div class="answer">
+                <p>
+                  Yes. Reanimator is open source under GPL-3.0 on
+                  <a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>. The code it
+                  generates for you is MIT-licensed, so you can use it anywhere, including in
+                  closed-source products.
+                </p>
+              </div>
+            </details>
+          </div>
+          <p class="note mt-lg hidden" id="waitlist">
+            Need larger files or saved history? <a id="waitlistLink" href="#">Join the waitlist</a>.
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <div class="site-footer__brand">
+          <a class="logo" href="/"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+            ><span>Reanimator</span></a
+          >
+          <p>Open source under GPL-3.0. The code it generates for you is MIT-licensed.</p>
+        </div>
+        <nav aria-label="Footer">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          <a href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE">GPL-3.0</a>
+        </nav>
+        <p class="site-footer__note">Built with Kiro for Kiroween 2026</p>
+      </div>
+    </footer>
+    <script src="/site-config.js"></script>
+    <script src="/site.js"></script>
   </body>
 </html>

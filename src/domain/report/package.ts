@@ -165,7 +165,15 @@ export async function buildPackage(
     scenarios: proof.scenario!,
   });
 
-  const serverTs = buildServerTs(ir);
+  const serverTs = buildServerTs(
+    ir,
+    Object.fromEntries(
+      ir.inputs.map((input) => {
+        const [sheetName = '', cellRef = ''] = input.ref.split('!');
+        return [input.id, workbook.sheets.get(sheetName)?.cells.get(cellRef)?.value ?? null];
+      }),
+    ),
+  );
   const packageJson = buildPackageJson(fileName);
   recordStage('reports', stageStart);
 

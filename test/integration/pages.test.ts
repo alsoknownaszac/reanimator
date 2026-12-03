@@ -34,9 +34,10 @@ describe('TC-PAGES-01: Static pages smoke tests', () => {
     const res = await request.get('/');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/text\/html/);
-    // Exact headline from product.md
-    expect(res.text).toContain(
-      'Turn your spreadsheet into owned, documented API code, with proof it matches Excel.',
+    // Exact one-liner (owner decision 2026-12-03, docs/plan.md §10); whitespace-normalised
+    const text = res.text.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(text).toContain(
+      'Turn the spreadsheet your business runs on into working software, and see that the numbers still match.',
     );
     // Hero should have two clear paths: one for non-technical, one for developers
     expect(res.text).toContain('Understand my spreadsheet');

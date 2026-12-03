@@ -1,107 +1,106 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Terms of Service - Reanimator</title>
-    <link rel="icon" type="image/svg+xml" href="/reanimator-favicons/favicon.svg" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Terms · Reanimator</title>
+    <meta name="description" content="Terms of use for the Reanimator demo server." />
+    <meta name="theme-color" content="#FBFAF7" />
     <link rel="icon" type="image/png" sizes="32x32" href="/reanimator-favicons/favicon-32.png" />
     <link rel="icon" href="/reanimator-favicons/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/reanimator-favicons/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/inter-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/space-grotesk-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="container container--narrow">
-      <!-- Nav -->
-      <nav class="nav">
-        <a href="/" class="nav__logo"> <span class="nav__bolt">⚡</span> Reanimator </a>
-        <div class="nav__links">
-          <a href="/" class="nav__link">Home</a>
-          <a href="/app" class="nav__link">App</a>
-          <a href="/guide" class="nav__link">Guide</a>
-          <a href="/docs" class="nav__link">Docs</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="nav__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-        </div>
-      </nav>
-
-      <h1 class="mb-lg">Terms of Service</h1>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">The demo server</h2>
-        <p class="card__text">
-          The demo server at reanimator.dev is provided for convenience. It runs on free-tier
-          hosting and may be slow, unavailable, or reset without notice. For production use,
-          self-host Reanimator.
-        </p>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="logo" href="/"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+          ><span>Reanimator</span></a
+        >
+        <nav class="site-nav" aria-label="Main">
+          <a href="/">Home</a><a href="/app">App</a><a href="/guide">Guide</a
+          ><a href="/docs">Docs</a><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+        </nav>
+        <details class="site-menu">
+          <summary>Menu</summary>
+          <nav aria-label="Main">
+            <a href="/">Home</a><a href="/app">App</a><a href="/guide">Guide</a
+            ><a href="/docs">Docs</a
+            ><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          </nav>
+        </details>
       </div>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">No warranty</h2>
-        <p class="card__text">
-          Reanimator is provided "as is" without warranty of any kind. The generated code may not
-          perfectly match your spreadsheet in all cases. Always verify results before relying on
-          them for business decisions.
+    </header>
+    <main id="main" class="wrap page">
+      <h1>Terms</h1>
+      <p class="lede">Short and plain. Please read them before uploading a file.</p>
+      <div class="prose">
+        <h2>The demo server</h2>
+        <p>
+          The demo server at reanimator.onrender.com is provided free, for convenience. It runs on
+          free hosting and may be slow, unavailable, or restarted without notice. For production
+          use, run Reanimator yourself.
         </p>
-      </div>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">Your responsibility</h2>
-        <ul style="padding-left: var(--space-lg); color: var(--text-secondary); line-height: 1.8">
-          <li>You own your spreadsheets and are responsible for what you upload.</li>
-          <li>Don't upload files you don't have rights to process.</li>
-          <li>Don't use the service to attack, overload, or abuse our servers.</li>
+        <h2>No warranty</h2>
+        <p>
+          Reanimator is provided "as is", without warranty of any kind. Each conversion reports
+          exactly what was checked and what wasn't. Review the results before relying on them for
+          business decisions.
+        </p>
+        <h2>Your responsibilities</h2>
+        <ul>
+          <li>Only upload files you have the right to process.</li>
+          <li>Don't use the service to attack, overload or abuse the server.</li>
         </ul>
-      </div>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">Generated code license</h2>
-        <p class="card__text">
-          Code generated by Reanimator is licensed under the MIT License. You can use it
-          commercially, modify it, and distribute it. The Reanimator software itself is GPL-3.0.
+        <h2>Licences</h2>
+        <p>
+          Reanimator itself is open source under GPL-3.0. The code it generates from your
+          spreadsheet is licensed under the MIT License: you can use, change and distribute it,
+          including commercially.
         </p>
-      </div>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">Rate limits</h2>
-        <p class="card__text">
-          The demo server has rate limits to ensure fair access. Exceeding them will result in
-          temporary blocking. For unlimited usage, self-host.
+        <h2>Limits</h2>
+        <p>
+          The demo server limits uploads to 10 MB and 1,000 formulas, and applies rate limits so
+          everyone gets a fair turn. Self-host for more.
         </p>
+        <p class="text-muted">Last updated: December 3, 2026</p>
       </div>
-
-      <p class="text-muted" style="font-size: var(--text-sm)">Last updated: December 2026</p>
-
-      <!-- Footer -->
-      <footer class="footer">
-        <div class="footer__links">
-          <a href="/privacy" class="footer__link">Privacy</a>
-          <a href="/terms" class="footer__link">Terms</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
+    </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <div class="site-footer__brand">
+          <a class="logo" href="/"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+            ><span>Reanimator</span></a
           >
-          <a
-            href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GPL-3.0</a
-          >
+          <p>Open source under GPL-3.0. The code it generates for you is MIT-licensed.</p>
         </div>
-        <p class="footer__copy">
-          Built with <a href="https://kiro.dev" target="_blank" rel="noopener">Kiro</a> for Kiroween
-          2026
-        </p>
-      </footer>
-    </div>
+        <nav aria-label="Footer">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          <a href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE">GPL-3.0</a>
+        </nav>
+        <p class="site-footer__note">Built with Kiro for Kiroween 2026</p>
+      </div>
+    </footer>
   </body>
 </html>

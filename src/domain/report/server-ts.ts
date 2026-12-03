@@ -4,7 +4,11 @@
  */
 import type { CodegenIR } from '../codegen/types.js';
 
-export function buildServerTs(ir: CodegenIR): string {
+/**
+ * @param defaults the workbook's own value for each input id; missing inputs in a
+ *   request fall back to these (same behaviour as the hosted /compute endpoint)
+ */
+export function buildServerTs(ir: CodegenIR, defaults: Record<string, unknown> = {}): string {
   const lines: string[] = [];
 
   // MIT Header
@@ -18,6 +22,10 @@ export function buildServerTs(ir: CodegenIR): string {
   // Imports
   lines.push("import { createServer } from 'node:http';");
   lines.push("import { compute } from './model.ts';");
+  lines.push('');
+
+  // The workbook's own input values: used for any input a request leaves out
+  lines.push(`const DEFAULTS: Record<string, unknown> = ${JSON.stringify(defaults, null, 2)};`);
   lines.push('');
 
   // OpenAPI spec builder
@@ -34,6 +42,9 @@ export function buildServerTs(ir: CodegenIR): string {
     lines.push(`  inputProps['${input.id}'] = {`);
     lines.push(`    type: '${type}',`);
     lines.push(`    description: '${description.replace(/'/g, "\\'")}',`);
+    if (input.id in defaults) {
+      lines.push(`    default: DEFAULTS[${JSON.stringify(input.id)}],`);
+    }
     lines.push('  };');
   }
 
@@ -71,7 +82,7 @@ export function buildServerTs(ir: CodegenIR): string {
   lines.push('                schema: {');
   lines.push("                  type: 'object',");
   lines.push('                  properties: inputProps,');
-  lines.push('                  required: Object.keys(inputProps),');
+  lines.push('                  required: [],');
   lines.push('                },');
   lines.push('              },');
   lines.push('            },');
@@ -105,8 +116,17 @@ export function buildServerTs(ir: CodegenIR): string {
   lines.push("    req.on('data', (chunk) => { body += chunk; });");
   lines.push("    req.on('end', () => {");
   lines.push('      try {');
-  lines.push('        const inputs = JSON.parse(body);');
-  lines.push('        const outputs = compute(inputs);');
+  lines.push("        const given = JSON.parse(body || '{}');");
+  lines.push("        if (given === null || typeof given !== 'object' || Array.isArray(given)) {");
+  lines.push("          throw new Error('Send a JSON object of input values');");
+  lines.push('        }');
+  lines.push('        const unknown = Object.keys(given).filter((k) => !(k in DEFAULTS));');
+  lines.push('        if (unknown.length > 0) {');
+  lines.push("          throw new Error(`Unknown input: ${unknown.join(', ')}`);");
+  lines.push('        }');
+  lines.push(
+    '        const outputs = compute({ ...DEFAULTS, ...given } as Parameters<typeof compute>[0]);',
+  );
   lines.push("        res.writeHead(200, { 'Content-Type': 'application/json' });");
   lines.push('        res.end(JSON.stringify(outputs));');
   lines.push('      } catch (err) {');

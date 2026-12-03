@@ -30,7 +30,7 @@ const ERROR_MESSAGES = {
     "CSV files only keep the numbers, not the formulas behind them, so there's nothing to convert. Upload the original Excel file (.xlsx). From Google Sheets: File → Download → Microsoft Excel.",
   INVALID_CELL_REF: 'Invalid cell reference.',
   NOTHING_TO_GENERATE: 'Nothing to generate.',
-  NOT_REANIMATED: 'Analysis not reanimated yet.',
+  NOT_REANIMATED: 'This file has not been converted yet. Press Convert and check first.',
   INVALID_INPUT: 'Invalid input value.',
   PROOF_TIMEOUT: 'The computation took too long. Try a simpler spreadsheet.',
   COMPUTATION_ERROR: 'Failed to compute outputs. Please try again.',
@@ -55,14 +55,14 @@ const SAMPLE_INFO = {
   },
 };
 
-// Progress stages
+// Progress: we only know two things for sure, so we show only those, with an elapsed timer
 const PROGRESS_STAGES = [
-  { id: 'reading', label: 'Reading workbook' },
-  { id: 'analyzing', label: 'Finding inputs and results' },
-  { id: 'generating', label: 'Generating code' },
-  { id: 'checking', label: "Checking against Excel's saved values" },
-  { id: 'scenarios', label: 'Running what-if scenarios' },
-  { id: 'packaging', label: 'Packaging' },
+  { id: 'reading', label: 'Read your file and found its inputs and results' },
+  {
+    id: 'converting',
+    label:
+      "Writing the code and checking it against Excel's saved values and an independent engine",
+  },
 ];
 
 // Cold-start check - improved to dismiss banners immediately
@@ -178,20 +178,34 @@ function setStep(stepNumber) {
 }
 
 // Tab management
+function selectTab(tab, focus) {
+  const tabId = tab.dataset.tab;
+  document.querySelectorAll('.tab').forEach((t) => {
+    const active = t === tab;
+    t.classList.toggle('tab--active', active);
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+    t.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll('.tab-content').forEach((content) => {
+    content.classList.toggle('tab-content--active', content.id === `tab-${tabId}`);
+  });
+  if (focus) tab.focus();
+}
+
 function setupTabs() {
-  document.querySelectorAll('.tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const tabId = tab.dataset.tab;
-
-      document.querySelectorAll('.tab').forEach((t) => {
-        t.classList.toggle('tab--active', t === tab);
-        t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
-      });
-
-      document.querySelectorAll('.tab-content').forEach((content) => {
-        const isActive = content.id === `tab-${tabId}`;
-        content.classList.toggle('tab-content--active', isActive);
-      });
+  const tabs = [...document.querySelectorAll('.tab')];
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => selectTab(tab, false));
+    tab.addEventListener('keydown', (e) => {
+      let next = null;
+      if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+      if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (e.key === 'Home') next = tabs[0];
+      if (e.key === 'End') next = tabs[tabs.length - 1];
+      if (next) {
+        e.preventDefault();
+        selectTab(next, true);
+      }
     });
   });
 }
@@ -665,14 +679,20 @@ function showProgress() {
     }
   }
 
+  const progressNote = document.getElementById('progressNote');
   if (progressTimer) {
+    progressTimer.textContent = '0s';
     progressInterval = setInterval(() => {
       const elapsed = Math.floor((Date.now() - progressStartTime) / 1000);
       progressTimer.textContent = `${elapsed}s`;
-    }, 100);
+      if (progressNote && elapsed >= 30) {
+        progressNote.textContent =
+          'Still working. Large workbooks can take up to a minute on the free server.';
+      }
+    }, 250);
   }
 
-  activateProgressStage('reading');
+  activateProgressStage('converting');
 }
 
 function activateProgressStage(stageId) {
@@ -721,21 +741,16 @@ function showReanimateError(message) {
 
 function resetReanimateButton() {
   reanimateBtn.disabled = false;
-  reanimateBtn.innerHTML = '<span class="nav__bolt">⚡</span> Convert and check';
+  reanimateBtn.textContent = 'Convert and check';
 }
 
 const reanimateBtn = document.getElementById('reanimateBtn');
 if (reanimateBtn) {
   reanimateBtn.addEventListener('click', async () => {
     reanimateBtn.disabled = true;
-    reanimateBtn.innerHTML = '<span class="spinner"></span> Converting...';
+    reanimateBtn.textContent = 'Converting…';
     showReanimateError('');
     showProgress();
-
-    setTimeout(() => activateProgressStage('analyzing'), 500);
-    setTimeout(() => activateProgressStage('generating'), 1500);
-    setTimeout(() => activateProgressStage('checking'), 2500);
-    setTimeout(() => activateProgressStage('scenarios'), 4000);
 
     try {
       const res = await withRecovery(postReanimate);
@@ -928,7 +943,8 @@ function showExplanation(result) {
 
       // Formula (hidden by default)
       const formulaToggle = document.createElement('button');
-      formulaToggle.className = 'btn btn--ghost btn--sm';
+      formulaToggle.className = 'link-btn';
+      formulaToggle.type = 'button';
       formulaToggle.textContent = 'Show formula';
 
       const formulaDiv = document.createElement('div');
@@ -1184,7 +1200,50 @@ function createCalculatorInput(input, setting) {
 }
 
 // Show results (developer tab)
+function showVerdict(result) {
+  const verdict = document.getElementById('verdict');
+  const title = document.getElementById('verdictTitle');
+  if (!verdict || !title) return;
+  const unsupported = currentAnalysis?.unsupported || [];
+  const allMatched = result.proof.reproduced.cells === result.proof.reproduced.of;
+  const bolt =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="currentColor"/></svg>';
+  if (unsupported.length === 0 && allMatched) {
+    verdict.classList.remove('verdict--warn');
+    title.innerHTML = `${bolt}<span>It's alive!</span>`;
+    return;
+  }
+  verdict.classList.add('verdict--warn');
+  const fns = (currentAnalysis?.functions || []).filter((f) => !f.supported).map((f) => f.name);
+  const cells = unsupported.slice(0, 3).map((u) => u.cell);
+  const more = unsupported.length > 3 ? ` and ${unsupported.length - 3} more` : '';
+  title.textContent =
+    unsupported.length > 0
+      ? `Mostly converted. ${fns.length > 0 ? fns.join(', ') : 'Some formulas'} not supported yet (${cells.join(', ')}${more}).`
+      : 'Converted, with cells that did not match. See the details below.';
+}
+
+function setPrintHeader() {
+  const printHeader = document.querySelector('.print-filename');
+  if (!printHeader) return;
+  const date = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  printHeader.textContent = `Reanimator report · ${currentAnalysis?.fileName || 'Spreadsheet'} · ${date}`;
+}
+
+const startOverBtn = document.getElementById('startOverBtn');
+if (startOverBtn) {
+  startOverBtn.addEventListener('click', () => {
+    window.location.href = checkDeveloperMode() ? '/app?mode=developer' : '/app';
+  });
+}
+
 function showResults(result) {
+  showVerdict(result);
+  setPrintHeader();
   // Summary
   const summaryEl = document.getElementById('summaryText');
   if (summaryEl) {
@@ -1315,11 +1374,11 @@ function showResults(result) {
   const proofDetailsEl = document.getElementById('proofDetails');
 
   if (proofCachedEl) {
-    proofCachedEl.textContent = `${result.proof.reproduced.cells}/${result.proof.reproduced.of}`;
+    proofCachedEl.textContent = `${result.proof.reproduced.cells.toLocaleString('en-US')} of ${result.proof.reproduced.of.toLocaleString('en-US')}`;
   }
 
   if (proofScenariosEl && result.proof.scenario) {
-    proofScenariosEl.textContent = `${result.proof.scenario.scenarios}`;
+    proofScenariosEl.textContent = result.proof.scenario.scenarios.toLocaleString('en-US');
   }
 
   if (proofDetailsEl) {
@@ -1376,7 +1435,7 @@ function showResults(result) {
 function formatFindingTitle(finding) {
   switch (finding.rule) {
     case 'HARDCODED_CONSTANT':
-      return 'Hardcoded constant';
+      return 'Hard-coded constant';
     case 'CIRCULAR_REF':
       return 'Circular reference';
     case 'VOLATILE_FUNCTION':
@@ -1393,7 +1452,7 @@ function formatFindingPlainEnglish(finding) {
   switch (rule) {
     case 'HARDCODED_CONSTANT':
       if (details && details.constant !== undefined && details.nearbyRef) {
-        return `Uses ${details.constant} directly, while nearby formulas use ${details.nearbyRef}. Consider whether this should reference ${details.nearbyRef}.`;
+        return `${details.constant} is typed into this formula, while the formulas next to it use ${details.nearbyRef}. If it should follow ${details.nearbyRef}, it won't update when ${details.nearbyRef} changes.`;
       }
       return message || 'Contains a hardcoded constant that may need to be a cell reference.';
 
@@ -1421,7 +1480,7 @@ if (copyCodeBtn) {
         copyCodeBtn.textContent = 'Copy';
       }, 2000);
     } catch {
-      alert('Failed to copy to clipboard');
+      copyCodeBtn.textContent = 'Copy failed: select the code instead';
     }
   });
 }
@@ -1566,16 +1625,6 @@ if (savePdfBtn) {
     document.querySelectorAll('.expandable').forEach((exp) => {
       exp.classList.add('expandable--open');
     });
-    // Add print filename
-    let printFilename = document.querySelector('.print-filename');
-    if (!printFilename) {
-      printFilename = document.createElement('p');
-      printFilename.className = 'print-filename';
-      const step3 = document.getElementById('step3');
-      if (step3) step3.insertBefore(printFilename, step3.firstChild);
-    }
-    printFilename.textContent = `File: ${currentAnalysis?.fileName || 'Unknown'}`;
-    // Trigger print
     window.print();
   });
 }
@@ -1616,13 +1665,18 @@ function populateHealthCheck(result) {
     for (const finding of result.health.findings) {
       const item = document.createElement('div');
       item.className = 'health-item health-item--warning';
-      item.innerHTML = `<strong>${escapeHtml(finding.type)}</strong>: ${escapeHtml(finding.message)} (${escapeHtml(finding.cell)})`;
+      const head = el('strong', '', `Worth checking: ${finding.cell}`);
+      item.appendChild(head);
+      item.appendChild(el('div', '', formatFindingPlainEnglish(finding)));
+      item.appendChild(
+        el('div', 'finding__cell', `Rule: ${formatFindingTitle(finding).toLowerCase()}`),
+      );
       container.appendChild(item);
     }
   } else {
     const item = document.createElement('div');
     item.className = 'health-item health-item--ok';
-    item.textContent = '✓ No likely errors detected';
+    item.textContent = 'No likely errors flagged by the health check rules.';
     container.appendChild(item);
   }
 }
@@ -1644,7 +1698,7 @@ function populateHowWeChecked(result) {
   const cachedOf = result.proof?.reproduced?.of || 0;
   cachedItem.innerHTML = `
     <div class="proof-summary__label">Matched Excel's saved values</div>
-    <div class="proof-summary__value">${cachedCells} of ${cachedOf} cells</div>
+    <div class="proof-summary__value">${cachedCells.toLocaleString('en-US')} of ${cachedOf.toLocaleString('en-US')} cells</div>
   `;
   summary.appendChild(cachedItem);
 
@@ -1657,7 +1711,7 @@ function populateHowWeChecked(result) {
     const scenarios = result.proof.scenario.scenarios || 0;
     scenarioItem.innerHTML = `
       <div class="proof-summary__label">Agreed with independent engine</div>
-      <div class="proof-summary__value">${agreed} of ${checked} checks (${scenarios} scenarios)</div>
+      <div class="proof-summary__value">${agreed.toLocaleString('en-US')} of ${checked.toLocaleString('en-US')} checks (${scenarios} scenarios)</div>
     `;
     summary.appendChild(scenarioItem);
   }

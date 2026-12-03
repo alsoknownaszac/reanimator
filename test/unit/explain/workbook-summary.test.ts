@@ -96,3 +96,11 @@ describe('TC-SUM-03: every sample produces a summary without snake_case labels',
     });
   }
 });
+
+describe('TC-SUM-04: GOLD-02 Loan start date is a date setting even without a date format', () => {
+  it('formats it as a date', () => {
+    const s = summaryFor('GOLD-02-loan.xlsx');
+    const date = s.settings.find((x) => x.cell === 'Loan!B9');
+    expect(date).toMatchObject({ label: 'Date', kind: 'date', display: 'Jan 1, 2024' });
+  });
+});

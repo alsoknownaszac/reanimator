@@ -155,3 +155,18 @@ describe('TC-EXPL-16: generic column headers fall back to the row label', () => 
     expect(report.results[0]?.explanation).toBe('Total = Price × Quantity');
   });
 });
+
+describe('TC-EXPL-18: a table whose header row is not row 1, with unformatted dates (GOLD-02 Loan)', () => {
+  const r = reportFor('GOLD-02-loan.xlsx');
+
+  it('labels results from the header row and the row number column, never a cell address', () => {
+    for (const e of [...r.results, ...r.steps]) {
+      expect(e.explanation, e.explanation).not.toMatch(/^[A-Z]{1,2}\d+ = /);
+    }
+    expect(find(r, 'Payment # 2 date').explanation).toBe('Payment # 2 date = Date + 1 months');
+  });
+
+  it('shows dates produced by EDATE as dates even without a date format', () => {
+    expect(find(r, 'Payment # 2 date').value).toBe('Feb 1, 2024');
+  });
+});

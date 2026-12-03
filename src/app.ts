@@ -13,6 +13,7 @@ import fastifyStatic from '@fastify/static';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
+import { readFileSync } from 'fs';
 import { type Env } from './config/env.js';
 import { createWorkerPool, type WorkerPoolService } from './services/worker-pool.js';
 import { errorHandler } from './http/plugins/error-handler.js';
@@ -23,12 +24,26 @@ import { analysesRoutes } from './http/routes/analyses.js';
 import { reanimateRoutes } from './http/routes/reanimate.js';
 import { downloadRoutes } from './http/routes/download.js';
 import { computeRoutes } from './http/routes/compute.js';
+import { siteChromeCss, siteChromeJs } from './http/docs-theme.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const require = createRequire(import.meta.url);
 // Zip library for the in-browser code preview, served same-origin so the CSP allows it
 const jszipDir = dirname(require.resolve('jszip/dist/jszip.min.js'));
+// Self-hosted fonts (no third-party font CDN)
+const fontDirs = [
+  dirname(require.resolve('@fontsource/inter/files/inter-latin-400-normal.woff2')),
+  dirname(require.resolve('@fontsource/space-grotesk/files/space-grotesk-latin-600-normal.woff2')),
+];
+const FONT_FILES = new Set([
+  '/inter-latin-400-normal.woff2',
+  '/inter-latin-500-normal.woff2',
+  '/inter-latin-600-normal.woff2',
+  '/space-grotesk-latin-500-normal.woff2',
+  '/space-grotesk-latin-600-normal.woff2',
+]);
+const webRoot = join(__dirname, '../web');
 
 export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
   // Create worker pool if not provided (tests can inject a mock)
@@ -67,9 +82,10 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        scriptSrc: ["'self'", "'unsafe-inline'"],
+        // Inline style attributes are set by the app's DOM code; scripts stay file-only
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'"],
+        scriptSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
       },
     },
@@ -107,18 +123,24 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
         title: 'Reanimator API',
         version: '0.1.0',
         description:
-          'Turn your spreadsheet into owned, documented API code, with proof it matches Excel.',
+          'Turn the spreadsheet your business runs on into working software, and see that the numbers still match.',
       },
-      servers: [{ url: 'http://localhost:3000' }],
+      // Relative, so "Try it out" calls the server the page was loaded from
+      servers: [{ url: '/' }],
     },
   });
   fastify.register(swaggerUI, {
     routePrefix: '/docs',
+    theme: {
+      title: 'API reference · Reanimator',
+      css: [{ filename: 'site-chrome.css', content: siteChromeCss }],
+      js: [{ filename: 'site-chrome.js', content: siteChromeJs }],
+    },
   });
 
   // Static files (web/)
   fastify.register(fastifyStatic, {
-    root: join(__dirname, '../web'),
+    root: webRoot,
     prefix: '/',
     extensions: ['html'],
     index: ['index.html'],
@@ -131,6 +153,23 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
     allowedPath: (pathName) => pathName === '/jszip.min.js',
   });
 
+  fastify.register(fastifyStatic, {
+    root: fontDirs,
+    prefix: '/fonts/',
+    decorateReply: false,
+    allowedPath: (pathName) => FONT_FILES.has(pathName),
+    maxAge: '30d',
+    immutable: true,
+  });
+
+  // Site config for the static pages (waitlist link only when configured)
+  const siteConfig = `window.REANIMATOR_CONFIG = ${JSON.stringify({
+    waitlistUrl: env.WAITLIST_URL ?? null,
+  })};\n`;
+  fastify.get('/site-config.js', { schema: { hide: true } }, async (_request, reply) => {
+    return reply.type('application/javascript; charset=utf-8').send(siteConfig);
+  });
+
   // Static files (demo/ samples)
   fastify.register(fastifyStatic, {
     root: join(__dirname, '../demo'),
@@ -140,6 +179,26 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
 
   // Error handling
   fastify.setErrorHandler(errorHandler);
+
+  // Unknown routes: a real page for people, the error envelope for API clients
+  const notFoundPage = readFileSync(join(webRoot, '404.html'), 'utf-8');
+  fastify.setNotFoundHandler((request, reply) => {
+    const wantsHtml =
+      request.method === 'GET' &&
+      !request.url.startsWith('/v1/') &&
+      (request.headers.accept ?? '').includes('text/html');
+    if (wantsHtml) {
+      return reply.code(404).type('text/html; charset=utf-8').send(notFoundPage);
+    }
+    return reply.code(404).send({
+      error: {
+        code: 'NOT_FOUND',
+        message: `No route for ${request.method} ${request.url.split('?')[0]}`,
+        details: {},
+        requestId: request.id,
+      },
+    });
+  });
 
   // Global request body validation (prototype pollution defense)
   fastify.addHook('preHandler', validateRequestBody);

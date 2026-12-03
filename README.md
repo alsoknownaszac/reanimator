@@ -1,6 +1,6 @@
 # Reanimator
 
-**Turn your spreadsheet into owned, documented API code, with proof it matches Excel.**
+**Turn the spreadsheet your business runs on into working software, and see that the numbers still match.**
 
 🔗 **Live:** [https://reanimator.onrender.com](https://reanimator.onrender.com)  
 📄 **API:** [/docs](https://reanimator.onrender.com/docs) (OpenAPI)  

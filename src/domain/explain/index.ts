@@ -128,6 +128,36 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
   const numberFormats = new Map<string, string>();
   const settingsNames = new Map<string, string>();
 
+  // Header rows: two or more text cells and no numbers or formulas (not only row 1)
+  const headerRowsBySheet = new Map<string, number[]>();
+  for (const [sheetName, sheet] of workbook.sheets) {
+    const byRow = new Map<number, { text: number; other: number }>();
+    for (const [cellAddr, cell] of sheet.cells) {
+      const r = parseInt(cellAddr.match(/\d+$/)?.[0] ?? '0', 10);
+      const tally = byRow.get(r) ?? { text: 0, other: 0 };
+      if (cell.formula) tally.other++;
+      else if (typeof cell.value === 'string') {
+        if (cell.value.trim() !== '') tally.text++;
+      } else if (cell.value !== null && cell.value !== undefined) tally.other++;
+      byRow.set(r, tally);
+    }
+    const headerRows = [...byRow.entries()]
+      .filter(([, t]) => t.text >= 2 && t.other === 0)
+      .map(([r]) => r)
+      .sort((a, b) => a - b);
+    headerRowsBySheet.set(sheetName, headerRows);
+    for (const r of headerRows) {
+      for (const [cellAddr, cell] of sheet.cells) {
+        if (parseInt(cellAddr.match(/\d+$/)?.[0] ?? '0', 10) !== r) continue;
+        const col = cellAddr.match(/^[A-Z]+/)?.[0] ?? '';
+        const key = `${sheetName}!${col}`;
+        if (typeof cell.value === 'string' && cell.value.trim() && !columnLabels.has(key)) {
+          columnLabels.set(key, cell.value.trim());
+        }
+      }
+    }
+  }
+
   for (const [sheetName, sheet] of workbook.sheets) {
     // Check if this is a settings sheet
     const isSettingsSheet =
@@ -184,11 +214,12 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
         }
       }
 
-      // Store column headers (row 1)
+      // Row 1 text fills in any column without a detected header row
       if (row === 1 && cell.valueType === 'string' && typeof cell.value === 'string') {
         const trimmed = cell.value.trim();
-        if (trimmed) {
-          columnLabels.set(`${sheetName}!${col}`, trimmed);
+        const key = `${sheetName}!${col}`;
+        if (trimmed && !columnLabels.has(key)) {
+          columnLabels.set(key, trimmed);
         }
       }
 
@@ -199,7 +230,51 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
     }
   }
 
+  // Rows numbered in column A under a header ("Payment #": 1, 2, 3…) get "Payment # 2" as their label
+  for (const [sheetName, sheet] of workbook.sheets) {
+    const headerA = columnLabels.get(`${sheetName}!A`);
+    const headerRows = headerRowsBySheet.get(sheetName) ?? [];
+    if (!headerA || headerRows.length === 0) continue;
+    for (const [cellAddr, cell] of sheet.cells) {
+      if (!cellAddr.startsWith('A') || /^A[A-Z]/.test(cellAddr)) continue;
+      const row = parseInt(cellAddr.slice(1), 10);
+      if (!headerRows.some((h) => h < row)) continue;
+      if (
+        typeof cell.value === 'number' &&
+        !cell.formula &&
+        !rowLabels.has(`${sheetName}!${row}`)
+      ) {
+        rowLabels.set(`${sheetName}!${row}`, `${headerA} ${cell.value}`);
+      }
+    }
+  }
+
   return { workbook, labels, columnLabels, rowLabels, numberFormats, settingsNames };
+}
+
+const DATE_RESULT_FUNCTIONS = new Set(['EDATE', 'EOMONTH', 'DATE']);
+const DEFAULT_DATE_FORMAT = 'mmm d, yyyy';
+
+/**
+ * Cells with no number format that clearly hold dates: results of EDATE/EOMONTH/DATE,
+ * and the start-date argument of EDATE/EOMONTH. They are shown as dates.
+ */
+export function inferDateFormats(ctx: ExplanationContext, graph: Graph): void {
+  const mark = (address: string) => {
+    if (!ctx.numberFormats.has(address)) ctx.numberFormats.set(address, DEFAULT_DATE_FORMAT);
+  };
+  for (const [address, cell] of graph.cells) {
+    const ast = cell.ast;
+    if (cell.type !== 'formula' || !ast || ast.kind !== 'function') continue;
+    const fn = ast.name.toUpperCase();
+    if (!DATE_RESULT_FUNCTIONS.has(fn)) continue;
+    mark(address);
+    const start = ast.args[0];
+    if ((fn === 'EDATE' || fn === 'EOMONTH') && start?.kind === 'cell') {
+      const sheet = start.ref.sheet ?? address.split('!')[0] ?? '';
+      mark(`${sheet}!${start.ref.col}${start.ref.row}`);
+    }
+  }
 }
 
 /**
@@ -947,6 +1022,7 @@ export function generateExplanationReport(
   inputsInfo?: Array<{ id: string; ref: string; label?: string }>,
 ): ExplanationReport {
   const ctx = buildExplanationContext(workbook);
+  inferDateFormats(ctx, graph);
   const outputSet = new Set(outputAddresses);
 
   // Build input info - separate "settings" (from Settings/Config sheets or single values)

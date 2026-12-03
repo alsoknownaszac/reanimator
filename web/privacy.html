@@ -1,113 +1,108 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Privacy - Reanimator</title>
-    <link rel="icon" type="image/svg+xml" href="/reanimator-favicons/favicon.svg" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · Reanimator</title>
+    <meta name="description" content="How Reanimator handles your uploaded spreadsheet." />
+    <meta name="theme-color" content="#FBFAF7" />
     <link rel="icon" type="image/png" sizes="32x32" href="/reanimator-favicons/favicon-32.png" />
     <link rel="icon" href="/reanimator-favicons/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/reanimator-favicons/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/fonts/inter-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/space-grotesk-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="container container--narrow">
-      <!-- Nav -->
-      <nav class="nav">
-        <a href="/" class="nav__logo"> <span class="nav__bolt">⚡</span> Reanimator </a>
-        <div class="nav__links">
-          <a href="/" class="nav__link">Home</a>
-          <a href="/app" class="nav__link">App</a>
-          <a href="/guide" class="nav__link">Guide</a>
-          <a href="/docs" class="nav__link">Docs</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="nav__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-        </div>
-      </nav>
-
-      <h1 class="mb-lg">Privacy</h1>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">Your uploaded files</h2>
-        <ul style="padding-left: var(--space-lg); color: var(--text-secondary); line-height: 1.8">
-          <li>Files are held <strong>in server memory only</strong>—not written to disk.</li>
-          <li>
-            Files are automatically deleted after <strong>24 hours</strong> or when the server
-            restarts, whichever comes first.
-          </li>
-          <li>
-            File contents are <strong>not logged</strong>. Server logs record request metadata
-            (timestamps, response codes, file hashes) but not your data.
-          </li>
-        </ul>
-      </div>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">What we collect</h2>
-        <ul style="padding-left: var(--space-lg); color: var(--text-secondary); line-height: 1.8">
-          <li>
-            <strong>Request logs:</strong> IP address, request path, response code, timing. Used for
-            debugging and abuse prevention.
-          </li>
-          <li>
-            <strong>File hash:</strong> A SHA-256 hash of your file is used as an identifier. This
-            doesn't reveal file contents.
-          </li>
-          <li>
-            <strong>No cookies, no tracking:</strong> We don't use analytics, tracking pixels, or
-            third-party services.
-          </li>
-        </ul>
-      </div>
-
-      <div class="card mb-lg">
-        <h2 class="card__title">Self-hosting</h2>
-        <p class="card__text">
-          Reanimator is open source. If you're working with sensitive data, run your own instance.
-          The demo server is for convenience, not for production use with confidential files.
-        </p>
-        <a
-          href="https://github.com/alsoknownaszac/reanimator"
-          class="btn btn--secondary mt-md"
-          target="_blank"
-          rel="noopener"
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="logo" href="/"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+          ><span>Reanimator</span></a
         >
-          View on GitHub
-        </a>
+        <nav class="site-nav" aria-label="Main">
+          <a href="/">Home</a><a href="/app">App</a><a href="/guide">Guide</a
+          ><a href="/docs">Docs</a><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+        </nav>
+        <details class="site-menu">
+          <summary>Menu</summary>
+          <nav aria-label="Main">
+            <a href="/">Home</a><a href="/app">App</a><a href="/guide">Guide</a
+            ><a href="/docs">Docs</a
+            ><a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          </nav>
+        </details>
       </div>
-
-      <p class="text-muted" style="font-size: var(--text-sm)">Last updated: December 2026</p>
-
-      <!-- Footer -->
-      <footer class="footer">
-        <div class="footer__links">
-          <a href="/privacy" class="footer__link">Privacy</a>
-          <a href="/terms" class="footer__link">Terms</a>
-          <a
-            href="https://github.com/alsoknownaszac/reanimator"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-          <a
-            href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE"
-            class="footer__link"
-            target="_blank"
-            rel="noopener"
-            >GPL-3.0</a
-          >
-        </div>
-        <p class="footer__copy">
-          Built with <a href="https://kiro.dev" target="_blank" rel="noopener">Kiro</a> for Kiroween
-          2026
+    </header>
+    <main id="main" class="wrap page">
+      <h1>Privacy</h1>
+      <p class="lede">What happens to your spreadsheet on the demo server, in plain words.</p>
+      <div class="prose">
+        <h2>Your uploaded file</h2>
+        <ul>
+          <li>Your file is held in the server's memory only. It is never written to disk.</li>
+          <li>It is cleared within 24 hours, or sooner whenever the server restarts.</li>
+          <li>File contents are never logged.</li>
+          <li>
+            Files are identified by a SHA-256 hash of their bytes. The hash doesn't reveal what's
+            inside.
+          </li>
+        </ul>
+        <h2>What the server records</h2>
+        <p>
+          Request logs: time, path, response status, duration and IP address. They are used to debug
+          problems and prevent abuse.
         </p>
-      </footer>
-    </div>
+        <h2>What we don't use</h2>
+        <p>
+          No accounts, no cookies, no analytics, no tracking pixels. Fonts and scripts are served
+          from this site, not from third parties.
+        </p>
+        <h2>Confidential files</h2>
+        <p>
+          Reanimator is open source. If your spreadsheet is confidential, run it on your own
+          machine: the demo server is for trying it out, not for production use with sensitive data.
+        </p>
+        <p>
+          <a class="btn btn--ghost" href="https://github.com/alsoknownaszac/reanimator"
+            >View the source on GitHub</a
+          >
+        </p>
+        <p class="text-muted">Last updated: December 3, 2026</p>
+      </div>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <div class="site-footer__brand">
+          <a class="logo" href="/"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z" fill="#0E7A47" /></svg
+            ><span>Reanimator</span></a
+          >
+          <p>Open source under GPL-3.0. The code it generates for you is MIT-licensed.</p>
+        </div>
+        <nav aria-label="Footer">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="https://github.com/alsoknownaszac/reanimator">GitHub</a>
+          <a href="https://github.com/alsoknownaszac/reanimator/blob/master/LICENSE">GPL-3.0</a>
+        </nav>
+        <p class="site-footer__note">Built with Kiro for Kiroween 2026</p>
+      </div>
+    </footer>
   </body>
 </html>
