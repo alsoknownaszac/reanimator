@@ -59,7 +59,17 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
 
   // Plugins (order matters)
   fastify.register(requestId);
-  fastify.register(helmet);
+  fastify.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+      },
+    },
+  });
   fastify.register(cors, {
     origin: env.CORS_ORIGINS,
   });

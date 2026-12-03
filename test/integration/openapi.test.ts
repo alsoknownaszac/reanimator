@@ -75,5 +75,5 @@ describe('TC-OPENAPI-01: OpenAPI drift detection', () => {
     const committedHash = createHash('sha256').update(committedSpec).digest('hex');
 
     expect(currentHash).toBe(committedHash);
-  }, 10000); // 10s timeout for Prettier execution
+  }, 30000); // 30s timeout for Prettier execution
 });

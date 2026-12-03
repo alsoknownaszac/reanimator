@@ -1,8 +1,8 @@
 /**
  * Store types
  */
-import type { ProofResult } from '../../domain/prove/types.js';
 import type { Finding } from '../../domain/detect/types.js';
+import type { ExplanationReport } from '../../domain/explain/index.js';
 
 export interface CellRef {
   id?: string; // IR input/output identifier
@@ -83,4 +83,6 @@ export interface ReanimationResult {
   generatedSource: string;
   inputsWithValues: Array<{ id: string; value: unknown }>;
   outputIds: string[];
+  // Plain-English explanation
+  explanation: ExplanationReport;
 }

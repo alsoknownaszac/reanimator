@@ -96,6 +96,68 @@ export async function reanimateRoutes(
                   findings: { type: 'array' },
                 },
               },
+              explanation: {
+                type: 'object',
+                properties: {
+                  overview: { type: 'string' },
+                  inputs: {
+                    type: 'object',
+                    properties: {
+                      settings: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'string' },
+                            cell: { type: 'string' },
+                            label: { type: 'string' },
+                            value: {},
+                            isSettings: { type: 'boolean' },
+                          },
+                        },
+                      },
+                      tableInputs: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            tableName: { type: 'string' },
+                            count: { type: 'number' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  results: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        cell: { type: 'string' },
+                        label: { type: 'string' },
+                        formula: { type: 'string' },
+                        explanation: { type: 'string' },
+                        value: { type: 'string' },
+                        isOutput: { type: 'boolean' },
+                      },
+                    },
+                  },
+                  steps: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        cell: { type: 'string' },
+                        label: { type: 'string' },
+                        formula: { type: 'string' },
+                        explanation: { type: 'string' },
+                        value: { type: 'string' },
+                        isOutput: { type: 'boolean' },
+                      },
+                    },
+                  },
+                },
+              },
               notReproduced: {
                 type: 'array',
                 items: {
@@ -203,6 +265,7 @@ export async function reanimateRoutes(
         generatedSource: packageResult.generatedSource,
         inputsWithValues: packageResult.inputsWithValues,
         outputIds: packageResult.outputIds,
+        explanation: packageResult.explanation,
       };
 
       // Store result

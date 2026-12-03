@@ -50,17 +50,24 @@ describe('TC-WEB-01: Web UI', () => {
     expect(res.headers['content-type']).toMatch(/javascript/);
   });
 
-  it('should have strict CSP (no external sources)', async () => {
+  it('should have strict CSP allowing only Google Fonts', async () => {
     const res = await request.get('/');
     expect(res.status).toBe(200);
 
     const csp = res.headers['content-security-policy'];
     expect(csp).toBeDefined();
 
-    // Helmet's default CSP should not allow external sources
-    // Check that there are no CDN references
+    // Helmet's CSP should not allow external sources except Google Fonts
     expect(csp).not.toContain('cdn');
     expect(csp).not.toContain('http://');
-    expect(csp).not.toContain('https://');
+    // Google Fonts is allowed
+    expect(csp).toContain('https://fonts.googleapis.com');
+    expect(csp).toContain('https://fonts.gstatic.com');
+    // No other https sources
+    const httpsMatches = csp.match(/https:\/\/[^\s;']+/g) || [];
+    const allowedDomains = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
+    for (const match of httpsMatches) {
+      expect(allowedDomains).toContain(match);
+    }
   });
 });

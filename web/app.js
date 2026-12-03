@@ -8,28 +8,33 @@ const API_BASE = '';
 // State
 let currentAnalysisId = null;
 let currentAnalysis = null;
+let currentResult = null;
 let generatedCode = null;
 let previousOutputs = null;
 
 // Error messages
 const ERROR_MESSAGES = {
-  FILE_MISSING: 'No file provided',
+  FILE_MISSING: 'No file provided. Please select an Excel spreadsheet.',
   FILE_TOO_LARGE:
-    'File exceeds 10 MB limit. Reanimator is open source—run it yourself for larger workbooks.',
-  UNSUPPORTED_FILE_TYPE: 'File type not supported (use .xlsx or .xls)',
-  WORKBOOK_UNREADABLE: 'Failed to parse spreadsheet. Make sure it is a valid Excel file.',
-  NO_FORMULAS: 'Spreadsheet contains no formulas. Upload a file with formulas to convert.',
-  ANALYSIS_NOT_FOUND: 'Analysis not found. Try uploading again.',
-  INVALID_CELL_REF: 'Invalid cell reference',
-  NOTHING_TO_GENERATE: 'Nothing to generate',
-  NOT_REANIMATED: 'Analysis not reanimated yet',
-  INVALID_INPUT: 'Invalid input',
-  PROOF_TIMEOUT: 'Computation exceeded timeout',
-  COMPUTATION_ERROR: 'Failed to compute outputs',
+    'This file is larger than 10 MB. Reanimator is open source—you can run it yourself for larger workbooks.',
+  UNSUPPORTED_FILE_TYPE:
+    "This file type isn't supported. Please use .xlsx or .xls format. If this is a CSV file, CSV files only keep the numbers, not the formulas behind them—try opening it in Excel and saving as .xlsx.",
+  WORKBOOK_UNREADABLE:
+    "We couldn't read this spreadsheet. Make sure it's a valid Excel file and try again.",
+  NO_FORMULAS:
+    "This spreadsheet doesn't contain any formulas. Upload a file with formulas to convert to code.",
+  ANALYSIS_NOT_FOUND: 'Analysis not found. Please try uploading again.',
+  INVALID_CELL_REF: 'Invalid cell reference.',
+  NOTHING_TO_GENERATE: 'Nothing to generate.',
+  NOT_REANIMATED: 'Analysis not reanimated yet.',
+  INVALID_INPUT: 'Invalid input value.',
+  PROOF_TIMEOUT: 'The computation took too long. Try a simpler spreadsheet.',
+  COMPUTATION_ERROR: 'Failed to compute outputs. Please try again.',
   RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
   WORKBOOK_TOO_COMPLEX:
-    'This workbook is too complex for the demo server (over 1,000 formulas). Reanimator is open source—run it yourself for larger workbooks.',
-  SERVER_BUSY: 'Server is busy. Please try again in a moment.',
+    'This workbook has too many formulas for the demo server (over 1,000). Reanimator is open source—run it yourself for larger workbooks.',
+  SERVER_BUSY: 'The server is busy right now. Please try again in a moment.',
+  SERVER_WAKING: 'The server is waking up (free tier, may take up to a minute). Please wait…',
 };
 
 // Sample descriptions
@@ -40,6 +45,10 @@ const SAMPLE_INFO = {
   'GOLD-04-errors.xlsx': { title: 'Planted Error', desc: 'Demonstrates error detection' },
   'GOLD-06-modern.xlsx': { title: 'Sales Commission', desc: 'XLOOKUP and modern functions' },
   'GOLD-07-schedule.xlsx': { title: 'Loan Schedule', desc: 'Amortization with 30 rows' },
+  'wa-federal-leases.xlsx': {
+    title: 'Federal leases (real data)',
+    desc: "186 real US government leases in Washington: what's expiring and what it costs",
+  },
 };
 
 // Progress stages
@@ -127,6 +136,27 @@ function setStep(stepNumber) {
   if (step2) step2.classList.toggle('hidden', stepNumber !== 2);
   if (step3) step3.classList.toggle('hidden', stepNumber !== 3);
   if (progressSection) progressSection.classList.add('hidden');
+}
+
+// Tab management
+function setupTabs() {
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const tabId = tab.dataset.tab;
+
+      // Update tab buttons
+      document.querySelectorAll('.tab').forEach((t) => {
+        t.classList.toggle('tab--active', t === tab);
+        t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+      });
+
+      // Update tab content
+      document.querySelectorAll('.tab-content').forEach((content) => {
+        const isActive = content.id === `tab-${tabId}`;
+        content.classList.toggle('tab-content--active', isActive);
+      });
+    });
+  });
 }
 
 // File upload: drop zone
@@ -315,11 +345,11 @@ function showAnalysis(analysis) {
     if (unsupportedFunctionsEl) {
       if (unsupportedFns.length > 0) {
         unsupportedFunctionsEl.innerHTML = `
-          <p class="text-muted mb-sm" style="font-size: var(--text-sm); color: var(--warning-border);">
+          <p class="text-muted mb-sm" style="font-size: var(--text-sm); color: var(--warning-text);">
             Unsupported (will be skipped):
           </p>
           <div class="functions-list">
-            ${unsupportedFns.map((f) => `<code style="border-color: var(--warning-border);">${escapeHtml(f.name)} (${f.cells})</code>`).join('')}
+            ${unsupportedFns.map((f) => `<code style="background: var(--warning-bg); color: var(--warning-text);">${escapeHtml(f.name)} (${f.cells})</code>`).join('')}
           </div>
         `;
       } else {
@@ -369,7 +399,7 @@ function showAnalysis(analysis) {
       const valueTd = row.insertCell();
       valueTd.textContent = formatValue(output.value);
       valueTd.style.fontFamily = "'SF Mono', monospace";
-      valueTd.style.color = 'var(--accent)';
+      valueTd.style.color = 'var(--brand)';
     }
   }
 }
@@ -472,9 +502,11 @@ if (reanimateBtn) {
       }
 
       const result = await res.json();
+      currentResult = result;
       generatedCode = result.code;
       showResults(result);
-      showTryItLive();
+      showExplanation(result);
+      showCalculator();
       setStep(3);
 
       const step3 = document.getElementById('step3');
@@ -489,7 +521,211 @@ if (reanimateBtn) {
   });
 }
 
-// Show results
+// Show explanation tab content
+function showExplanation(result) {
+  const overviewEl = document.getElementById('explanationOverview');
+  const resultsEl = document.getElementById('explanationResults');
+  const stepsEl = document.getElementById('explanationSteps');
+  const stepsSectionEl = document.getElementById('stepsSection');
+
+  if (!result.explanation) {
+    // Fallback if no explanation available
+    if (overviewEl) overviewEl.textContent = 'Formula explanation is being generated...';
+    return;
+  }
+
+  const { overview, results, steps } = result.explanation;
+
+  // Overview
+  if (overviewEl) {
+    overviewEl.textContent = overview;
+  }
+
+  // Main results
+  if (resultsEl) {
+    resultsEl.innerHTML = '';
+    for (const item of results) {
+      const card = document.createElement('div');
+      card.className = 'explanation-card';
+
+      card.innerHTML = `
+        <div class="explanation-card__header">
+          <div>
+            <div class="explanation-card__label">${escapeHtml(item.label || item.cell)}</div>
+            <div class="explanation-card__cell">${escapeHtml(item.cell)}</div>
+          </div>
+          <div class="explanation-card__value">${escapeHtml(item.value)}</div>
+        </div>
+        <p class="explanation-card__text">${escapeHtml(capitalizeFirst(item.explanation))}</p>
+        <div class="explanation-card__formula">${escapeHtml(item.formula)}</div>
+      `;
+
+      resultsEl.appendChild(card);
+    }
+  }
+
+  // Steps
+  if (stepsEl && stepsSectionEl) {
+    if (steps && steps.length > 0) {
+      stepsSectionEl.classList.remove('hidden');
+      stepsEl.innerHTML = '';
+
+      for (const step of steps) {
+        const div = document.createElement('div');
+        div.className = 'step-item';
+        div.innerHTML = `
+          <span class="step-item__cell">${escapeHtml(step.cell.split('!')[1] || step.cell)}</span>
+          <span class="step-item__text">${escapeHtml(capitalizeFirst(step.explanation))}</span>
+          <span class="step-item__value">${escapeHtml(step.value)}</span>
+        `;
+        stepsEl.appendChild(div);
+      }
+    } else {
+      stepsSectionEl.classList.add('hidden');
+    }
+  }
+}
+
+// Capitalize first letter
+function capitalizeFirst(str) {
+  if (!str) return str;
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+// Show calculator tab content
+function showCalculator() {
+  const container = document.getElementById('calculatorInputs');
+  if (!container || !currentAnalysis) return;
+
+  container.innerHTML = '';
+  previousOutputs = null;
+
+  // Separate settings (single-cell inputs) from table inputs
+  const settingsInputs = [];
+  const tableInputs = [];
+
+  for (const input of currentAnalysis.inputs) {
+    // Check if this is a settings input (from explanation.inputs.settings)
+    const isSettings =
+      currentResult?.explanation?.inputs?.settings?.some(
+        (s) => s.cell === input.cell || s.id === input.id,
+      ) ?? true; // Default to settings if no explanation
+
+    if (isSettings) {
+      settingsInputs.push(input);
+    } else {
+      tableInputs.push(input);
+    }
+  }
+
+  // Show settings section (always open)
+  if (settingsInputs.length > 0) {
+    const settingsSection = document.createElement('div');
+    settingsSection.className = 'calculator-section';
+
+    const settingsHeader = document.createElement('h3');
+    settingsHeader.className = 'calculator-section__title';
+    settingsHeader.textContent = 'Settings';
+    settingsSection.appendChild(settingsHeader);
+
+    const settingsGrid = document.createElement('div');
+    settingsGrid.className = 'calculator-inputs__grid';
+
+    for (const input of settingsInputs) {
+      const div = createCalculatorInput(input);
+      settingsGrid.appendChild(div);
+    }
+
+    settingsSection.appendChild(settingsGrid);
+    container.appendChild(settingsSection);
+  }
+
+  // Show table inputs section (collapsed by default if many)
+  if (tableInputs.length > 0) {
+    const tableSection = document.createElement('div');
+    tableSection.className = 'calculator-section expandable';
+
+    // Find table names from explanation if available
+    const tableInfo = currentResult?.explanation?.inputs?.tableInputs || [];
+    let tableSummary = '';
+    if (tableInfo.length > 0) {
+      const totalCount = tableInfo.reduce((sum, t) => sum + t.count, 0);
+      const tableNames = tableInfo.map((t) => t.tableName).join(', ');
+      tableSummary = `${totalCount} values from the ${tableNames} table${tableInfo.length > 1 ? 's' : ''}`;
+    } else {
+      tableSummary = `${tableInputs.length} table values`;
+    }
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'expandable__toggle';
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.innerHTML = `<span class="expandable__icon">+</span> ${escapeHtml(tableSummary)} <span class="expandable__action">(show)</span>`;
+    tableSection.appendChild(toggleBtn);
+
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'expandable__content';
+
+    const tableGrid = document.createElement('div');
+    tableGrid.className = 'calculator-inputs__grid';
+
+    for (const input of tableInputs) {
+      const div = createCalculatorInput(input);
+      tableGrid.appendChild(div);
+    }
+
+    contentDiv.appendChild(tableGrid);
+    tableSection.appendChild(contentDiv);
+    container.appendChild(tableSection);
+
+    // Set up toggle
+    toggleBtn.addEventListener('click', () => {
+      const isOpen = tableSection.classList.contains('expandable--open');
+      tableSection.classList.toggle('expandable--open', !isOpen);
+      toggleBtn.setAttribute('aria-expanded', !isOpen);
+      const actionSpan = toggleBtn.querySelector('.expandable__action');
+      const iconSpan = toggleBtn.querySelector('.expandable__icon');
+      if (actionSpan) actionSpan.textContent = isOpen ? '(show)' : '(hide)';
+      if (iconSpan) iconSpan.textContent = isOpen ? '+' : '−';
+    });
+  }
+}
+
+// Create a single calculator input element
+function createCalculatorInput(input) {
+  const div = document.createElement('div');
+  div.className = 'calculator-input';
+
+  const label = document.createElement('label');
+  label.className = 'calculator-input__label';
+  label.textContent = input.label || input.id || input.cell;
+  label.htmlFor = `calc-input-${input.id || input.cell}`;
+
+  const fieldDiv = document.createElement('div');
+  fieldDiv.className = 'calculator-input__field';
+
+  const inputEl = document.createElement('input');
+  inputEl.id = `calc-input-${input.id || input.cell}`;
+  inputEl.type = input.type === 'number' || input.type === 'date' ? 'number' : 'text';
+  inputEl.name = input.id || input.cell;
+  inputEl.dataset.id = input.id || input.cell;
+
+  if (input.value !== undefined && input.value !== null) {
+    inputEl.value = formatValue(input.value);
+  }
+  inputEl.placeholder = input.cell;
+  inputEl.setAttribute('aria-label', input.label || input.id || input.cell);
+
+  if (inputEl.type === 'number') {
+    inputEl.step = 'any';
+  }
+
+  fieldDiv.appendChild(inputEl);
+  div.appendChild(label);
+  div.appendChild(fieldDiv);
+  return div;
+}
+
+// Show results (developer tab)
 function showResults(result) {
   // Summary
   const summaryEl = document.getElementById('summaryText');
@@ -504,19 +740,6 @@ function showResults(result) {
         summaryText += ` ${scenario.scenarios} scenarios checked${disagreed > 0 ? ` (${scenario.cellsAgreed} of ${scenario.cellsChecked} agreed)` : ', all agreed'}.`;
       }
       summaryEl.textContent = summaryText;
-    }
-  }
-
-  // "It's alive!" message
-  const aliveEl = document.getElementById('aliveMessage');
-  if (aliveEl) {
-    if (
-      result.proof.reproduced.cells === result.proof.reproduced.of &&
-      result.proof.reproduced.cells > 0
-    ) {
-      aliveEl.classList.remove('hidden');
-    } else {
-      aliveEl.classList.add('hidden');
     }
   }
 
@@ -716,52 +939,6 @@ if (downloadBtn) {
   });
 }
 
-// Try it live
-function showTryItLive() {
-  const form = document.getElementById('inputsForm');
-  if (!form || !currentAnalysis) return;
-
-  form.innerHTML = '';
-  previousOutputs = null;
-
-  for (const input of currentAnalysis.inputs) {
-    const div = document.createElement('div');
-    div.className = 'form-group';
-    div.style.display = 'flex';
-    div.style.gap = 'var(--space-md)';
-    div.style.alignItems = 'center';
-
-    const label = document.createElement('label');
-    label.className = 'form-label';
-    label.style.flex = '1';
-    label.style.marginBottom = '0';
-    label.textContent = formatDisplayName(input);
-    label.htmlFor = `input-${input.id || input.cell}`;
-
-    const inputEl = document.createElement('input');
-    inputEl.className = 'form-input';
-    inputEl.style.flex = '1';
-    inputEl.id = `input-${input.id || input.cell}`;
-    inputEl.type = input.type === 'number' || input.type === 'date' ? 'number' : 'text';
-    inputEl.name = input.id || input.cell;
-    inputEl.dataset.id = input.id || input.cell;
-
-    if (input.value !== undefined && input.value !== null) {
-      inputEl.value = formatValue(input.value);
-    }
-    inputEl.placeholder = input.cell;
-    inputEl.setAttribute('aria-label', formatDisplayName(input));
-
-    if (inputEl.type === 'number') {
-      inputEl.step = 'any';
-    }
-
-    div.appendChild(label);
-    div.appendChild(inputEl);
-    form.appendChild(div);
-  }
-}
-
 // Compute button with debounce
 let computeDebounce = null;
 const computeBtn = document.getElementById('computeBtn');
@@ -808,52 +985,47 @@ async function doCompute() {
 
 // Show outputs with change highlighting
 function showOutputs(outputs) {
-  const container = document.getElementById('outputsContainer');
+  const container = document.getElementById('calculatorOutputs');
   if (!container) return;
 
   container.classList.remove('hidden');
   container.innerHTML = '';
 
   for (const [key, value] of Object.entries(outputs)) {
-    const div = document.createElement('div');
-    div.className = 'output-item';
-
     const outputInfo = currentAnalysis.outputs.find((o) => o.id === key || o.cell === key);
 
-    const label = document.createElement('span');
-    label.className = 'output-item__label';
-    label.textContent = outputInfo ? formatDisplayName(outputInfo) : key;
+    const div = document.createElement('div');
+    div.className = 'calculator-output';
 
-    const valueContainer = document.createElement('span');
-    valueContainer.className = 'output-item__value';
+    const label = document.createElement('div');
+    label.className = 'calculator-output__label';
+    label.textContent = outputInfo?.label || outputInfo?.id || key;
+
+    const valueEl = document.createElement('div');
+    valueEl.className = 'calculator-output__value';
 
     const formattedValue = formatOutputValue(value);
 
     if (typeof value === 'object' && value !== null && 'error' in value) {
-      valueContainer.textContent = value.error;
-      valueContainer.style.color = 'var(--error-text)';
+      valueEl.textContent = value.error;
+      valueEl.style.color = 'var(--error-text)';
     } else {
-      valueContainer.textContent = formattedValue;
+      valueEl.textContent = formattedValue;
 
       // Check if value changed
       if (previousOutputs && previousOutputs[key] !== undefined) {
         const prevValue = formatOutputValue(previousOutputs[key]);
         if (prevValue !== formattedValue) {
-          valueContainer.classList.add('output-item__value--changed');
-          valueContainer.style.background = 'var(--success-bg)';
-          valueContainer.style.padding = '0 var(--space-xs)';
-          valueContainer.style.borderRadius = 'var(--radius-sm)';
-
-          const originalSpan = document.createElement('span');
-          originalSpan.className = 'output-item__original';
-          originalSpan.textContent = prevValue;
-          valueContainer.appendChild(originalSpan);
+          valueEl.style.background = 'var(--success-bg)';
+          valueEl.style.padding = 'var(--space-xs) var(--space-sm)';
+          valueEl.style.borderRadius = 'var(--radius-sm)';
+          valueEl.style.display = 'inline-block';
         }
       }
     }
 
     div.appendChild(label);
-    div.appendChild(valueContainer);
+    div.appendChild(valueEl);
     container.appendChild(div);
   }
 
@@ -894,5 +1066,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Initialize step
+// Initialize
+setupTabs();
 setStep(1);

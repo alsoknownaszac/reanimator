@@ -17,6 +17,8 @@ import { buildServerTs } from './server-ts.js';
 import { buildPackageJson } from './package-json.js';
 import { buildZip } from './zip.js';
 import { MIT_LICENSE } from './mit-licence.js';
+import { generateExplanationReport } from '../explain/index.js';
+import type { ExplanationReport } from '../explain/index.js';
 import type { Analysis } from '../graph/types.js';
 import type { ProofResult } from '../prove/types.js';
 import type { Finding } from '../detect/types.js';
@@ -35,6 +37,7 @@ export interface BuildPackageResult {
   generatedSource: string;
   inputsWithValues: Array<{ id: string; value: unknown }>;
   outputIds: string[];
+  explanation: ExplanationReport;
   profiling?: {
     stages: Array<{
       stage: string;
@@ -113,6 +116,25 @@ export async function buildPackage(
   const health = { findings };
   recordStage('detect', stageStart);
 
+  // Generate explanation
+  stageStart = Date.now();
+  const outputAddresses = ir.outputs.map((o) => o.ref);
+  const inputsInfo = ir.inputs.map((i) => {
+    const info: { id: string; ref: string; label?: string } = { id: i.id, ref: i.ref };
+    if (i.label !== undefined) {
+      info.label = i.label;
+    }
+    return info;
+  });
+  const explanation = generateExplanationReport(
+    workbook,
+    graph,
+    analysis,
+    outputAddresses,
+    inputsInfo,
+  );
+  recordStage('explain', stageStart);
+
   // Build unsupported list
   const unsupported: Array<{ cell: string; reason: string }> = [];
   for (const cell of analysis.unsupportedFormulas) {
@@ -187,6 +209,7 @@ export async function buildPackage(
     generatedSource: modelTs,
     inputsWithValues,
     outputIds,
+    explanation,
     ...(enableProfiling
       ? {
           profiling: {

@@ -351,6 +351,106 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "explanation": {
+                      "properties": {
+                        "inputs": {
+                          "properties": {
+                            "settings": {
+                              "items": {
+                                "properties": {
+                                  "cell": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "isSettings": {
+                                    "type": "boolean"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "value": {}
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "tableInputs": {
+                              "items": {
+                                "properties": {
+                                  "count": {
+                                    "type": "number"
+                                  },
+                                  "tableName": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "overview": {
+                          "type": "string"
+                        },
+                        "results": {
+                          "items": {
+                            "properties": {
+                              "cell": {
+                                "type": "string"
+                              },
+                              "explanation": {
+                                "type": "string"
+                              },
+                              "formula": {
+                                "type": "string"
+                              },
+                              "isOutput": {
+                                "type": "boolean"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "cell": {
+                                "type": "string"
+                              },
+                              "explanation": {
+                                "type": "string"
+                              },
+                              "formula": {
+                                "type": "string"
+                              },
+                              "isOutput": {
+                                "type": "boolean"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
                     "generated": {
                       "properties": {
                         "files": {
