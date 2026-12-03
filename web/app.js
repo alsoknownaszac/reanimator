@@ -836,7 +836,11 @@ function showExplanation(result) {
       for (const setting of inputs.settings.slice(0, 10)) {
         const item = document.createElement('div');
         item.className = 'io-panel__item';
-        item.textContent = formatFriendlyLabel(setting.label) || setting.id;
+        const fromSummary = currentAnalysis?.summary?.settings?.find(
+          (x) => x.cell === setting.cell,
+        );
+        item.textContent =
+          fromSummary?.label || formatFriendlyLabel(setting.label) || `Cell ${setting.cell}`;
         inputSide.appendChild(item);
       }
       if (inputs.settings.length > 10) {

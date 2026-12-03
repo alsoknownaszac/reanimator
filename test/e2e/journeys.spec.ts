@@ -249,3 +249,19 @@ test('E2E-A-05: a CSV file gets the plain-English explanation, not an upload', a
   });
   await expect(page.locator('#uploadError')).toContainText('CSV files only keep the numbers');
 });
+
+test('E2E-A-06: every sample explanation is free of snake_case ids and date serials', async ({
+  page,
+}) => {
+  for (const sample of [
+    'GOLD-02-loan.xlsx',
+    'GOLD-03-payroll.xlsx',
+    'GOLD-04-errors.xlsx',
+    'GOLD-06-modern.xlsx',
+    'GOLD-07-schedule.xlsx',
+  ]) {
+    await convertSample(page, sample);
+    const text = await page.locator('#inputsOutputsPanel').innerText();
+    expect(text.match(/\b[a-z]+_[a-zA-Z0-9_]+\b/g) ?? [], sample).toEqual([]);
+  }
+});

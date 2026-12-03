@@ -97,7 +97,7 @@ export function summarizeWorkbook(
     } else kind = 'text';
     const item: SummarySetting = {
       cell: s.cell,
-      label: s.label ?? s.cell.split('!')[1] ?? s.cell,
+      label: s.label ?? `Cell ${s.cell.split('!')[1] ?? s.cell}`,
       value: s.value,
       display: kind === 'text' ? String(s.value ?? '') : formatValue(s.value, format),
       kind,
