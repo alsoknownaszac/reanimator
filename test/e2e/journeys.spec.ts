@@ -47,6 +47,7 @@ test('E2E-A-01: Story A on Federal leases: readable review, explanation, calcula
   await page.goto(`${base()}/`);
   await page.click('text=Understand my spreadsheet');
   await expect(page).toHaveURL(/\/app$/);
+  await page.waitForLoadState('load'); // app.js binds its handlers on load
   await page.click('.sample-card[data-sample="wa-federal-leases.xlsx"]');
   await expect(page.locator('#step2')).toBeVisible({ timeout: 90_000 });
 
@@ -134,6 +135,7 @@ for (const [sample, input, output] of [
     await page.goto(`${base()}/`);
     await page.click("text=I'm a developer: get the code");
     await expect(page).toHaveURL(/mode=developer/);
+    await page.waitForLoadState('load');
     await page.click(`.sample-card[data-sample="${sample}"]`);
     await page.click('#reanimateBtn');
     await expect(page.locator('#tab-developer')).toBeVisible({ timeout: 150_000 });
