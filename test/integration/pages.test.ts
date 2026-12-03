@@ -38,9 +38,9 @@ describe('TC-PAGES-01: Static pages smoke tests', () => {
     expect(res.text).toContain(
       'Turn your spreadsheet into owned, documented API code, with proof it matches Excel.',
     );
-    // Hero should have try sample and upload buttons
-    expect(res.text).toContain('Try it with a sample');
-    expect(res.text).toContain('Upload your spreadsheet');
+    // Hero should have two clear paths: one for non-technical, one for developers
+    expect(res.text).toContain('Understand my spreadsheet');
+    expect(res.text).toContain("I'm a developer: get the code");
   });
 
   it('GET /app returns 200 with app page content', async () => {

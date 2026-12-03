@@ -18,6 +18,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   </head>
   <body>
     <div class="container">
@@ -43,6 +44,17 @@
       <div id="wakeupBanner" class="banner banner--warning hidden" role="status" aria-live="polite">
         <div class="spinner"></div>
         <span>Waking up the lab… (free server, up to a minute)</span>
+      </div>
+
+      <!-- Slow server banner -->
+      <div id="slowBanner" class="banner banner--warning hidden" role="status" aria-live="polite">
+        <span>Server is taking longer than expected…</span>
+      </div>
+
+      <!-- Re-checking banner (after server restart) -->
+      <div id="recheckBanner" class="banner banner--info hidden" role="status" aria-live="polite">
+        <div class="spinner"></div>
+        <span>The server restarted. Re-checking your file…</span>
       </div>
 
       <!-- Step bar -->
@@ -143,60 +155,12 @@
             <div class="info-item__label">Formulas</div>
             <div class="info-item__value" id="formulaCells">-</div>
           </div>
-          <div class="info-item">
-            <div class="info-item__label">Supported</div>
-            <div class="info-item__value" id="supportedCount">-</div>
-          </div>
-          <div class="info-item">
-            <div class="info-item__label">Unsupported</div>
-            <div class="info-item__value" id="unsupportedCount" style="color: var(--warning-text)">
-              -
-            </div>
-          </div>
         </div>
 
-        <!-- Functions breakdown -->
-        <div id="functionsSection" class="mb-lg hidden">
-          <h3 class="section-title">Functions used</h3>
-          <div id="supportedFunctions" class="mb-md"></div>
-          <div id="unsupportedFunctions"></div>
-        </div>
+        <!-- Dynamic review content -->
+        <div id="reviewContent" class="review-content"></div>
 
-        <!-- Inputs -->
-        <div class="mb-lg">
-          <h3 class="section-title">Inputs</h3>
-          <div class="table-wrapper">
-            <table id="inputsTable">
-              <thead>
-                <tr>
-                  <th>Cell</th>
-                  <th>Name</th>
-                  <th>Current Value</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Outputs -->
-        <div class="mb-lg">
-          <h3 class="section-title">Results (outputs)</h3>
-          <div class="table-wrapper">
-            <table id="outputsTable">
-              <thead>
-                <tr>
-                  <th>Cell</th>
-                  <th>Name</th>
-                  <th>Current Value</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-
-        <button class="btn btn--primary btn--lg" id="reanimateBtn" style="width: 100%">
+        <button class="btn btn--primary btn--lg mt-lg" id="reanimateBtn" style="width: 100%">
           <span class="nav__bolt">⚡</span> Convert and check
         </button>
       </section>
@@ -245,10 +209,19 @@
 
         <!-- Tab: Explanation -->
         <div id="tab-explanation" class="tab-content tab-content--active">
-          <p class="lead mb-lg" id="explanationOverview"></p>
+          <div class="tab-header">
+            <p class="lead" id="explanationOverview"></p>
+            <button class="btn btn--secondary btn--sm" id="savePdfBtn">
+              <span>📄</span> Save as PDF report
+            </button>
+          </div>
+
+          <!-- What you type in → What it works out -->
+          <div id="inputsOutputsPanel" class="mb-lg"></div>
 
           <!-- Main results -->
-          <div id="explanationResults"></div>
+          <h3 class="section-title">Results</h3>
+          <div id="explanationResults" class="mb-lg"></div>
 
           <!-- Steps breakdown -->
           <div class="steps-section" id="stepsSection">
@@ -257,11 +230,25 @@
               <div class="expandable__content" id="explanationSteps"></div>
             </div>
           </div>
+
+          <!-- Health check (for PDF) -->
+          <div id="healthCheckSection" class="health-check-section mt-lg">
+            <h3 class="section-title">Health check</h3>
+            <div id="healthCheckContent"></div>
+          </div>
+
+          <!-- How we checked this (for PDF) -->
+          <div id="howWeCheckedSection" class="how-we-checked-section mt-lg">
+            <h3 class="section-title">How we checked this</h3>
+            <div id="howWeCheckedContent"></div>
+          </div>
         </div>
 
         <!-- Tab: Calculator -->
         <div id="tab-calculator" class="tab-content">
-          <p class="text-muted mb-lg">Adjust the inputs to see how the outputs change:</p>
+          <p class="text-muted mb-lg">
+            Change the inputs below and click Compute to see how the results change:
+          </p>
 
           <div class="calculator-inputs" id="calculatorInputs"></div>
 
@@ -269,7 +256,7 @@
 
           <div id="computeError" class="alert alert--error hidden mt-md" role="alert"></div>
 
-          <div id="calculatorOutputs" class="mt-lg hidden"></div>
+          <div id="calculatorOutputs" class="calculator-outputs mt-lg"></div>
         </div>
 
         <!-- Tab: For developers -->
@@ -297,6 +284,20 @@
               <pre id="codeContent"></pre>
             </div>
             <div id="codeToggle" class="text-center mt-md"></div>
+          </div>
+
+          <!-- API Example -->
+          <div class="card mb-lg">
+            <h3 class="mb-md">Use the API</h3>
+            <p class="text-muted mb-md" style="font-size: var(--text-sm)">
+              Call the compute endpoint with your input values:
+            </p>
+            <div class="code-block">
+              <div class="code-block__header">
+                <span class="code-block__title">curl example</span>
+              </div>
+              <pre id="curlExample" style="white-space: pre-wrap; word-break: break-all"></pre>
+            </div>
           </div>
 
           <!-- Proof details -->

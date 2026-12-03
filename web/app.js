@@ -1,5 +1,6 @@
 /**
  * Reanimator web client
+ * Non-technical friendly version
  */
 
 // API base (empty for same-origin)
@@ -9,6 +10,7 @@ const API_BASE = '';
 let currentAnalysisId = null;
 let currentAnalysis = null;
 let currentResult = null;
+let currentFile = null; // Keep the file for re-upload on 404
 let generatedCode = null;
 let previousOutputs = null;
 
@@ -61,39 +63,72 @@ const PROGRESS_STAGES = [
   { id: 'packaging', label: 'Packaging' },
 ];
 
-// Cold-start check
-(async function checkHealth() {
-  const banner = document.getElementById('wakeupBanner');
-  if (!banner) return;
+// Cold-start check - improved to dismiss banners immediately
+let healthCheckInterval = null;
+let serverReady = false;
 
-  const startTime = Date.now();
-
+async function checkServerHealth() {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
-
-    await fetch(`${API_BASE}/health/live`, { signal: controller.signal });
-    clearTimeout(timeout);
+    const res = await fetch(`${API_BASE}/health/ready`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (res.ok) {
+      serverReady = true;
+      hideBanners();
+      if (healthCheckInterval) {
+        clearInterval(healthCheckInterval);
+        healthCheckInterval = null;
+      }
+      return true;
+    }
   } catch {
-    // Server didn't respond within 3 seconds - show wake-up banner
-    banner.classList.remove('hidden');
+    // Server not ready
+  }
+  return false;
+}
 
-    // Poll until live
-    const pollInterval = setInterval(async () => {
-      try {
-        await fetch(`${API_BASE}/health/live`);
-        clearInterval(pollInterval);
-        banner.classList.add('hidden');
-      } catch {
-        // Keep polling
+function hideBanners() {
+  const wakeupBanner = document.getElementById('wakeupBanner');
+  const slowBanner = document.getElementById('slowBanner');
+  if (wakeupBanner) wakeupBanner.classList.add('hidden');
+  if (slowBanner) slowBanner.classList.add('hidden');
+}
+
+function showWakeupBanner() {
+  const banner = document.getElementById('wakeupBanner');
+  if (banner) banner.classList.remove('hidden');
+}
+
+function showSlowBanner() {
+  const banner = document.getElementById('slowBanner');
+  if (banner) banner.classList.remove('hidden');
+}
+
+(async function initHealthCheck() {
+  const isReady = await checkServerHealth();
+  if (!isReady) {
+    showWakeupBanner();
+    const startTime = Date.now();
+
+    healthCheckInterval = setInterval(async () => {
+      const ready = await checkServerHealth();
+      if (ready) return;
+
+      // After 30 seconds, show "taking longer" message
+      if (Date.now() - startTime > 30000) {
+        showSlowBanner();
       }
 
       // Give up after 90 seconds
       if (Date.now() - startTime > 90000) {
-        clearInterval(pollInterval);
-        banner.innerHTML = '<span>Server is taking longer than expected. Please refresh.</span>';
+        clearInterval(healthCheckInterval);
+        healthCheckInterval = null;
+        const banner = document.getElementById('wakeupBanner');
+        if (banner) {
+          banner.innerHTML = '<span>Server is taking longer than expected. Please refresh.</span>';
+        }
       }
-    }, 5000);
+    }, 3000);
   }
 })();
 
@@ -102,7 +137,6 @@ const PROGRESS_STAGES = [
   const params = new URLSearchParams(window.location.search);
   const sample = params.get('sample');
   if (sample && SAMPLE_INFO[sample]) {
-    // Auto-load sample after a brief delay to let the page render
     setTimeout(() => loadSample(sample), 100);
   }
 })();
@@ -115,7 +149,6 @@ const sampleCards = document.getElementById('sampleCards');
 
 // Step management
 function setStep(stepNumber) {
-  // Update step bar
   document.querySelectorAll('.step-bar__item').forEach((item) => {
     const itemStep = parseInt(item.dataset.step, 10);
     item.classList.remove('step-bar__item--active', 'step-bar__item--complete');
@@ -126,7 +159,6 @@ function setStep(stepNumber) {
     }
   });
 
-  // Show/hide sections
   const step1 = document.getElementById('step1');
   const step2 = document.getElementById('step2');
   const step3 = document.getElementById('step3');
@@ -144,13 +176,11 @@ function setupTabs() {
     tab.addEventListener('click', () => {
       const tabId = tab.dataset.tab;
 
-      // Update tab buttons
       document.querySelectorAll('.tab').forEach((t) => {
         t.classList.toggle('tab--active', t === tab);
         t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
       });
 
-      // Update tab content
       document.querySelectorAll('.tab-content').forEach((content) => {
         const isActive = content.id === `tab-${tabId}`;
         content.classList.toggle('tab-content--active', isActive);
@@ -208,7 +238,6 @@ if (sampleCards) {
 async function loadSample(sample) {
   if (uploadError) uploadError.classList.add('hidden');
 
-  // Disable all sample buttons
   const buttons = sampleCards ? sampleCards.querySelectorAll('.sample-card') : [];
   buttons.forEach((b) => (b.disabled = true));
 
@@ -234,6 +263,9 @@ async function handleFile(file) {
   if (uploadError) uploadError.classList.add('hidden');
   if (dropZone) dropZone.classList.add('loading');
 
+  // Store file for potential re-upload
+  currentFile = file;
+
   const formData = new FormData();
   formData.append('file', file);
 
@@ -242,6 +274,9 @@ async function handleFile(file) {
       method: 'POST',
       body: formData,
     });
+
+    // Hide banners on successful request
+    hideBanners();
 
     if (!res.ok) {
       const error = await res.json();
@@ -262,13 +297,46 @@ async function handleFile(file) {
     showAnalysis(analysis);
     setStep(2);
 
-    // Scroll to step 2
     const step2 = document.getElementById('step2');
     if (step2) step2.scrollIntoView({ behavior: 'smooth' });
   } catch (_err) {
     showError(uploadError, 'Network error or server unavailable');
   } finally {
     if (dropZone) dropZone.classList.remove('loading');
+  }
+}
+
+// Re-upload file and retry operation (for 404 after server restart)
+async function reuploadAndRetry(operation) {
+  if (!currentFile) {
+    throw new Error('No file to re-upload');
+  }
+
+  // Show re-checking message
+  const banner = document.getElementById('recheckBanner');
+  if (banner) banner.classList.remove('hidden');
+
+  try {
+    const formData = new FormData();
+    formData.append('file', currentFile);
+
+    const res = await fetch(`${API_BASE}/v1/analyses`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!res.ok) {
+      throw new Error('Re-upload failed');
+    }
+
+    const analysis = await res.json();
+    currentAnalysisId = analysis.id;
+    currentAnalysis = analysis;
+
+    // Now retry the operation
+    return await operation();
+  } finally {
+    if (banner) banner.classList.add('hidden');
   }
 }
 
@@ -280,128 +348,298 @@ function showError(element, codeOrMessage) {
   element.classList.remove('hidden');
 }
 
-// Format input/output name with cell address
-function formatDisplayName(item) {
-  const cell = item.cell;
-  const id = item.id || cell.replace('!', '_');
-
-  if (item.label) {
-    const displayLabel = item.label.replace(/_/g, ' ');
-    return `${displayLabel} (${cell})`;
-  }
-  return `${id} (${cell})`;
+// Format a friendly label (remove _Value suffix, underscores to spaces)
+function formatFriendlyLabel(label) {
+  if (!label) return label;
+  return label
+    .replace(/_Value$/i, '')
+    .replace(/_/g, ' ')
+    .trim();
 }
 
-// Format value for display
-function formatValue(value) {
-  if (value === undefined || value === null) return '(empty)';
+// Format value for display (non-technical)
+function formatDisplayValue(value, format) {
+  if (value === undefined || value === null) return '(blank)';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+
   if (typeof value === 'number') {
+    // Check if this looks like an Excel date serial (between 1900 and 2200 as dates)
+    if (value > 25569 && value < 109574 && (!format || !format.includes('%'))) {
+      // Could be a date - check if format suggests date
+      if (format && (format.includes('d') || format.includes('m') || format.includes('y'))) {
+        return formatDateSerial(value);
+      }
+      // If value is > 40000, it's likely a date (after 2009)
+      if (value > 40000 && value < 60000) {
+        return formatDateSerial(value);
+      }
+    }
+
+    // Format with currency if format suggests it
+    if (format && format.includes('$')) {
+      return (
+        '$' + value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+      );
+    }
+
+    // Format as percentage if format suggests it
+    if (format && format.includes('%')) {
+      return (value * 100).toFixed(1) + '%';
+    }
+
+    // Large numbers with commas
+    if (Math.abs(value) >= 1000) {
+      return value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+
     if (Number.isInteger(value)) return String(value);
-    const formatted = value.toPrecision(6);
-    return parseFloat(formatted).toString();
+    return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+
   return String(value);
 }
 
-// Show analysis
+// Convert Excel serial date to readable date
+function formatDateSerial(serial) {
+  // Excel dates: days since Dec 30, 1899
+  const date = new Date((serial - 25569) * 86400 * 1000);
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+// Check if a value is likely a date serial
+function isLikelyDateSerial(value) {
+  return typeof value === 'number' && value > 40000 && value < 60000;
+}
+
+// Show analysis (Review step) - Non-technical friendly
 function showAnalysis(analysis) {
   const fileNameEl = document.getElementById('fileName');
   const sheetCountEl = document.getElementById('sheetCount');
   const formulaCellsEl = document.getElementById('formulaCells');
-  const supportedCountEl = document.getElementById('supportedCount');
-  const unsupportedCountEl = document.getElementById('unsupportedCount');
 
   if (fileNameEl) fileNameEl.textContent = analysis.fileName;
   if (sheetCountEl) sheetCountEl.textContent = analysis.sheets.length;
   if (formulaCellsEl) formulaCellsEl.textContent = analysis.formulaCells;
 
-  const supported = analysis.formulaCells - analysis.unsupported.length;
-  if (supportedCountEl) supportedCountEl.textContent = supported;
-  if (unsupportedCountEl) unsupportedCountEl.textContent = analysis.unsupported.length;
+  // Build the review content
+  const reviewContent = document.getElementById('reviewContent');
+  if (!reviewContent) return;
 
-  // Functions breakdown
-  const functionsSection = document.getElementById('functionsSection');
-  const supportedFunctionsEl = document.getElementById('supportedFunctions');
-  const unsupportedFunctionsEl = document.getElementById('unsupportedFunctions');
+  reviewContent.innerHTML = '';
 
-  if (analysis.functions && analysis.functions.length > 0 && functionsSection) {
-    functionsSection.classList.remove('hidden');
+  // 1. Settings you can change (single-cell inputs - detect from explanation later, for now use heuristics)
+  const settingsSection = document.createElement('div');
+  settingsSection.className = 'review-section';
 
-    const supportedFns = analysis.functions.filter((f) => f.supported);
-    const unsupportedFns = analysis.functions.filter((f) => !f.supported);
+  // Detect settings vs table data by looking for patterns
+  const settingsInputs = [];
+  const tableInputs = new Map(); // sheet -> inputs
 
-    if (supportedFunctionsEl) {
-      if (supportedFns.length > 0) {
-        supportedFunctionsEl.innerHTML = `
-          <div class="functions-list">
-            ${supportedFns.map((f) => `<code>${escapeHtml(f.name)} (${f.cells})</code>`).join('')}
-          </div>
-        `;
-      } else {
-        supportedFunctionsEl.innerHTML = '';
+  for (const input of analysis.inputs) {
+    const sheetName = input.cell.split('!')[0];
+    // Heuristic: Settings sheet or first row of a sheet with few cells = settings
+    const isSettings =
+      sheetName.toLowerCase().includes('setting') ||
+      sheetName.toLowerCase().includes('config') ||
+      (input.label && !input.label.match(/^[A-Z]{2,}/)); // Not a lease-like ID
+
+    if (isSettings) {
+      settingsInputs.push(input);
+    } else {
+      if (!tableInputs.has(sheetName)) {
+        tableInputs.set(sheetName, []);
       }
-    }
-
-    if (unsupportedFunctionsEl) {
-      if (unsupportedFns.length > 0) {
-        unsupportedFunctionsEl.innerHTML = `
-          <p class="text-muted mb-sm" style="font-size: var(--text-sm); color: var(--warning-text);">
-            Unsupported (will be skipped):
-          </p>
-          <div class="functions-list">
-            ${unsupportedFns.map((f) => `<code style="background: var(--warning-bg); color: var(--warning-text);">${escapeHtml(f.name)} (${f.cells})</code>`).join('')}
-          </div>
-        `;
-      } else {
-        unsupportedFunctionsEl.innerHTML = '';
-      }
+      tableInputs.get(sheetName).push(input);
     }
   }
 
-  // Inputs table
-  const inputsTableBody = document.querySelector('#inputsTable tbody');
-  if (inputsTableBody) {
-    inputsTableBody.innerHTML = '';
-    for (const input of analysis.inputs) {
-      const row = inputsTableBody.insertRow();
+  // Show settings
+  if (settingsInputs.length > 0) {
+    const settingsHeader = document.createElement('h3');
+    settingsHeader.className = 'review-section__title';
+    settingsHeader.textContent = 'Settings you can change';
+    settingsSection.appendChild(settingsHeader);
 
-      const cellTd = row.insertCell();
-      const cellCode = document.createElement('code');
-      cellCode.textContent = input.cell;
-      cellTd.appendChild(cellCode);
+    const settingsList = document.createElement('div');
+    settingsList.className = 'settings-list';
 
-      const nameTd = row.insertCell();
-      nameTd.textContent = input.id || input.cell.replace('!', '_');
+    for (const input of settingsInputs) {
+      const item = document.createElement('div');
+      item.className = 'settings-item';
 
-      const valueTd = row.insertCell();
-      valueTd.textContent = formatValue(input.value);
-      if (input.value === undefined || input.value === null) {
-        valueTd.style.color = 'var(--text-secondary)';
-      }
+      const label = document.createElement('span');
+      label.className = 'settings-item__label';
+      label.textContent = formatFriendlyLabel(input.label) || input.id;
+
+      const value = document.createElement('span');
+      value.className = 'settings-item__value';
+      value.textContent = formatDisplayValue(input.value);
+
+      item.appendChild(label);
+      item.appendChild(value);
+      settingsList.appendChild(item);
     }
+
+    settingsSection.appendChild(settingsList);
+    reviewContent.appendChild(settingsSection);
   }
 
-  // Outputs table
-  const outputsTableBody = document.querySelector('#outputsTable tbody');
-  if (outputsTableBody) {
-    outputsTableBody.innerHTML = '';
-    for (const output of analysis.outputs) {
-      const row = outputsTableBody.insertRow();
+  // 2. Data tables
+  if (tableInputs.size > 0) {
+    const tableSection = document.createElement('div');
+    tableSection.className = 'review-section';
 
-      const cellTd = row.insertCell();
-      const cellCode = document.createElement('code');
-      cellCode.textContent = output.cell;
-      cellTd.appendChild(cellCode);
+    const tableHeader = document.createElement('h3');
+    tableHeader.className = 'review-section__title';
+    tableHeader.textContent = 'Data tables';
+    tableSection.appendChild(tableHeader);
 
-      const nameTd = row.insertCell();
-      nameTd.textContent = output.id || output.cell.replace('!', '_');
+    for (const [sheetName, inputs] of tableInputs) {
+      // Count unique rows
+      const rows = new Set(inputs.map((i) => i.cell.match(/\d+$/)?.[0])).size;
+      // Get column headers
+      const cols = [
+        ...new Set(
+          inputs.map((i) => {
+            const label = formatFriendlyLabel(i.label);
+            if (label) {
+              // Extract just the column part (after the row ID)
+              const parts = label.split(' ');
+              return parts.length > 1 ? parts.slice(1).join(' ') : label;
+            }
+            return i.cell.match(/[A-Z]+/)?.[0];
+          }),
+        ),
+      ].slice(0, 7);
 
-      const valueTd = row.insertCell();
-      valueTd.textContent = formatValue(output.value);
-      valueTd.style.fontFamily = "'SF Mono', monospace";
-      valueTd.style.color = 'var(--brand)';
+      const tableInfo = document.createElement('div');
+      tableInfo.className = 'table-info';
+      tableInfo.innerHTML = `
+        <strong>${escapeHtml(sheetName)}</strong>: ${rows} rows × ${cols.length} columns
+        <span class="text-muted">(${cols.join(', ')}${cols.length < inputs.length / rows ? ', …' : ''})</span>
+      `;
+
+      // Add "Show first 10 rows" toggle
+      const toggleBtn = document.createElement('button');
+      toggleBtn.className = 'btn btn--ghost btn--sm';
+      toggleBtn.textContent = 'Show first 10 rows';
+      toggleBtn.addEventListener('click', () => {
+        const preview = tableInfo.querySelector('.table-preview');
+        if (preview) {
+          preview.classList.toggle('hidden');
+          toggleBtn.textContent = preview.classList.contains('hidden')
+            ? 'Show first 10 rows'
+            : 'Hide rows';
+        }
+      });
+
+      const preview = document.createElement('div');
+      preview.className = 'table-preview hidden';
+      // Show first 10 unique rows worth of data
+      const first10 = inputs.slice(0, Math.min(50, inputs.length));
+      preview.innerHTML = first10
+        .map(
+          (i) =>
+            `<div class="table-preview__row">${escapeHtml(formatFriendlyLabel(i.label) || i.id)}: ${escapeHtml(formatDisplayValue(i.value))}</div>`,
+        )
+        .join('');
+
+      tableInfo.appendChild(toggleBtn);
+      tableInfo.appendChild(preview);
+      tableSection.appendChild(tableInfo);
     }
+
+    reviewContent.appendChild(tableSection);
   }
+
+  // 3. Results
+  const resultsSection = document.createElement('div');
+  resultsSection.className = 'review-section';
+
+  const resultsHeader = document.createElement('h3');
+  resultsHeader.className = 'review-section__title';
+  resultsHeader.textContent = 'Results';
+  resultsSection.appendChild(resultsHeader);
+
+  // Group outputs by sheet
+  const outputsBySheet = new Map();
+  for (const output of analysis.outputs) {
+    const sheetName = output.cell.split('!')[0];
+    if (!outputsBySheet.has(sheetName)) {
+      outputsBySheet.set(sheetName, []);
+    }
+    outputsBySheet.get(sheetName).push(output);
+  }
+
+  for (const [sheetName, outputs] of outputsBySheet) {
+    const resultsInfo = document.createElement('div');
+    resultsInfo.className = 'results-info';
+
+    // Check if this looks like per-row calculations (many outputs in a data sheet)
+    const isPerRow = outputs.length > 20 && !sheetName.toLowerCase().includes('summary');
+
+    if (isPerRow) {
+      // Count unique formula patterns (columns)
+      const cols = new Set(outputs.map((o) => o.cell.match(/[A-Z]+/)?.[0])).size;
+      const rows = new Set(outputs.map((o) => o.cell.match(/\d+$/)?.[0])).size;
+      resultsInfo.innerHTML = `<strong>${cols} values calculated for each row</strong> in ${escapeHtml(sheetName)} (${rows} rows)`;
+    } else {
+      resultsInfo.innerHTML = `<strong>${outputs.length} results</strong> on the ${escapeHtml(sheetName)} sheet`;
+    }
+
+    resultsSection.appendChild(resultsInfo);
+  }
+
+  reviewContent.appendChild(resultsSection);
+
+  // 4. Formulas used
+  const functionsSection = document.createElement('div');
+  functionsSection.className = 'review-section';
+
+  const functionsHeader = document.createElement('h3');
+  functionsHeader.className = 'review-section__title';
+  functionsHeader.textContent = 'Formulas';
+  functionsSection.appendChild(functionsHeader);
+
+  const supportedFns = analysis.functions.filter((f) => f.supported);
+  const unsupportedFns = analysis.functions.filter((f) => !f.supported);
+
+  const functionsInfo = document.createElement('div');
+  functionsInfo.className = 'functions-info';
+
+  if (unsupportedFns.length === 0) {
+    functionsInfo.innerHTML = `Uses ${supportedFns.length} kinds of formula, all supported ✓`;
+  } else {
+    functionsInfo.innerHTML = `
+      Uses ${supportedFns.length + unsupportedFns.length} kinds of formula. 
+      <span style="color: var(--warning-text);">${unsupportedFns.length} not supported: ${unsupportedFns.map((f) => f.name).join(', ')}</span>
+    `;
+  }
+
+  // "See which" toggle
+  if (supportedFns.length > 0) {
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'btn btn--ghost btn--sm';
+    toggleBtn.textContent = 'See which';
+
+    const functionsList = document.createElement('div');
+    functionsList.className = 'functions-list hidden';
+    functionsList.innerHTML = supportedFns
+      .map((f) => `<code class="function-chip">${escapeHtml(f.name)}</code>`)
+      .join(' ');
+
+    toggleBtn.addEventListener('click', () => {
+      functionsList.classList.toggle('hidden');
+      toggleBtn.textContent = functionsList.classList.contains('hidden') ? 'See which' : 'Hide';
+    });
+
+    functionsInfo.appendChild(document.createElement('br'));
+    functionsInfo.appendChild(toggleBtn);
+    functionsInfo.appendChild(functionsList);
+  }
+
+  functionsSection.appendChild(functionsInfo);
+  reviewContent.appendChild(functionsSection);
 }
 
 // Progress UI
@@ -468,7 +706,7 @@ function hideProgress() {
   }
 }
 
-// Reanimate button
+// Reanimate button with auto-retry on 404
 const reanimateBtn = document.getElementById('reanimateBtn');
 if (reanimateBtn) {
   reanimateBtn.addEventListener('click', async () => {
@@ -477,20 +715,63 @@ if (reanimateBtn) {
 
     showProgress();
 
-    // Simulate progress stages
     setTimeout(() => activateProgressStage('analyzing'), 500);
     setTimeout(() => activateProgressStage('generating'), 1500);
     setTimeout(() => activateProgressStage('checking'), 2500);
     setTimeout(() => activateProgressStage('scenarios'), 4000);
 
     try {
-      const res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
+      let res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scenarios: 100 }),
       });
 
+      // Handle 404 (server restarted, lost analysis) - auto re-upload
+      if (res.status === 404 && currentFile) {
+        hideProgress();
+        const result = await reuploadAndRetry(async () => {
+          showProgress();
+          setTimeout(() => activateProgressStage('analyzing'), 300);
+          setTimeout(() => activateProgressStage('generating'), 1000);
+
+          const retryRes = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scenarios: 100 }),
+          });
+
+          if (!retryRes.ok) {
+            const error = await retryRes.json();
+            throw new Error(error.error?.message || 'Conversion failed');
+          }
+
+          return retryRes.json();
+        });
+
+        hideProgress();
+        hideBanners();
+        currentResult = result;
+        generatedCode = result.code;
+        showResults(result);
+        showExplanation(result);
+        populateHealthCheck(result);
+        populateHowWeChecked(result);
+        showCalculator();
+        setStep(3);
+
+        // Switch to developer tab if mode=developer
+        if (checkDeveloperMode()) {
+          switchToDeveloperTab();
+        }
+
+        const step3 = document.getElementById('step3');
+        if (step3) step3.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
       hideProgress();
+      hideBanners();
 
       if (!res.ok) {
         const error = await res.json();
@@ -506,77 +787,237 @@ if (reanimateBtn) {
       generatedCode = result.code;
       showResults(result);
       showExplanation(result);
+      populateHealthCheck(result);
+      populateHowWeChecked(result);
       showCalculator();
       setStep(3);
 
+      // Switch to developer tab if mode=developer
+      if (checkDeveloperMode()) {
+        switchToDeveloperTab();
+      }
+
       const step3 = document.getElementById('step3');
       if (step3) step3.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (_err) {
+    } catch (err) {
       hideProgress();
       setStep(2);
-      alert('Network error or server unavailable');
+      alert(err.message || 'Network error or server unavailable');
       reanimateBtn.disabled = false;
       reanimateBtn.innerHTML = '<span class="nav__bolt">⚡</span> Convert and check';
     }
   });
 }
 
-// Show explanation tab content
+// Show explanation tab content - Non-technical friendly
 function showExplanation(result) {
   const overviewEl = document.getElementById('explanationOverview');
+  const inputsOutputsEl = document.getElementById('inputsOutputsPanel');
   const resultsEl = document.getElementById('explanationResults');
   const stepsEl = document.getElementById('explanationSteps');
   const stepsSectionEl = document.getElementById('stepsSection');
 
   if (!result.explanation) {
-    // Fallback if no explanation available
     if (overviewEl) overviewEl.textContent = 'Formula explanation is being generated...';
     return;
   }
 
-  const { overview, results, steps } = result.explanation;
+  const { overview, inputs, results, steps } = result.explanation;
 
   // Overview
   if (overviewEl) {
     overviewEl.textContent = overview;
   }
 
-  // Main results
+  // Build "What you type in → What it works out" panel
+  if (inputsOutputsEl) {
+    inputsOutputsEl.innerHTML = '';
+
+    const panel = document.createElement('div');
+    panel.className = 'io-panel';
+
+    // Left side: What you type in
+    const inputSide = document.createElement('div');
+    inputSide.className = 'io-panel__side io-panel__inputs';
+    inputSide.innerHTML = '<h4>What you type in</h4>';
+
+    // Show settings
+    if (inputs.settings && inputs.settings.length > 0) {
+      const settingsLabel = document.createElement('div');
+      settingsLabel.className = 'io-panel__group-label';
+      settingsLabel.textContent = `${inputs.settings.length} settings`;
+      inputSide.appendChild(settingsLabel);
+
+      for (const setting of inputs.settings.slice(0, 10)) {
+        const item = document.createElement('div');
+        item.className = 'io-panel__item';
+        item.textContent = formatFriendlyLabel(setting.label) || setting.id;
+        inputSide.appendChild(item);
+      }
+      if (inputs.settings.length > 10) {
+        const more = document.createElement('div');
+        more.className = 'io-panel__more';
+        more.textContent = `+ ${inputs.settings.length - 10} more`;
+        inputSide.appendChild(more);
+      }
+    }
+
+    // Show table inputs
+    if (inputs.tableInputs && inputs.tableInputs.length > 0) {
+      for (const table of inputs.tableInputs) {
+        const tableLabel = document.createElement('div');
+        tableLabel.className = 'io-panel__group-label';
+        tableLabel.textContent = `${table.tableName}: ${table.count} rows`;
+        inputSide.appendChild(tableLabel);
+      }
+    }
+
+    panel.appendChild(inputSide);
+
+    // Arrow
+    const arrow = document.createElement('div');
+    arrow.className = 'io-panel__arrow';
+    arrow.innerHTML = '→';
+    panel.appendChild(arrow);
+
+    // Right side: What it works out
+    const outputSide = document.createElement('div');
+    outputSide.className = 'io-panel__side io-panel__outputs';
+    outputSide.innerHTML = '<h4>What it works out</h4>';
+
+    // Count main results vs per-row calculations
+    const mainResults = results.filter((r) => r.isOutput);
+    const perRowSteps = steps.filter((s) => s.explanation && s.explanation.startsWith('For each'));
+
+    if (mainResults.length > 0) {
+      const resultsLabel = document.createElement('div');
+      resultsLabel.className = 'io-panel__group-label';
+      resultsLabel.textContent = `${mainResults.length} results`;
+      outputSide.appendChild(resultsLabel);
+
+      for (const r of mainResults.slice(0, 10)) {
+        const item = document.createElement('div');
+        item.className = 'io-panel__item';
+        item.textContent = formatFriendlyLabel(r.label) || r.cell;
+        outputSide.appendChild(item);
+      }
+      if (mainResults.length > 10) {
+        const more = document.createElement('div');
+        more.className = 'io-panel__more';
+        more.textContent = `+ ${mainResults.length - 10} more`;
+        outputSide.appendChild(more);
+      }
+    }
+
+    if (perRowSteps.length > 0) {
+      const perRowLabel = document.createElement('div');
+      perRowLabel.className = 'io-panel__group-label';
+      perRowLabel.textContent = `${perRowSteps.length} per-row calculations`;
+      outputSide.appendChild(perRowLabel);
+    }
+
+    panel.appendChild(outputSide);
+    inputsOutputsEl.appendChild(panel);
+  }
+
+  // Main results - only top-level (outputs not referenced by other formulas)
   if (resultsEl) {
     resultsEl.innerHTML = '';
-    for (const item of results) {
+
+    // Filter to true top-level results
+    const topLevelResults = results.filter((r) => r.isOutput);
+
+    for (const item of topLevelResults) {
       const card = document.createElement('div');
       card.className = 'explanation-card';
 
-      card.innerHTML = `
-        <div class="explanation-card__header">
-          <div>
-            <div class="explanation-card__label">${escapeHtml(item.label || item.cell)}</div>
-            <div class="explanation-card__cell">${escapeHtml(item.cell)}</div>
-          </div>
-          <div class="explanation-card__value">${escapeHtml(item.value)}</div>
-        </div>
-        <p class="explanation-card__text">${escapeHtml(capitalizeFirst(item.explanation))}</p>
-        <div class="explanation-card__formula">${escapeHtml(item.formula)}</div>
-      `;
+      const header = document.createElement('div');
+      header.className = 'explanation-card__header';
+
+      const labelDiv = document.createElement('div');
+      const label = document.createElement('div');
+      label.className = 'explanation-card__label';
+      label.textContent = formatFriendlyLabel(item.label) || item.cell;
+      labelDiv.appendChild(label);
+
+      const valueDiv = document.createElement('div');
+      valueDiv.className = 'explanation-card__value';
+      valueDiv.textContent = formatDisplayValue(parseFloat(item.value) || item.value);
+
+      header.appendChild(labelDiv);
+      header.appendChild(valueDiv);
+      card.appendChild(header);
+
+      // Plain English explanation (without label prefix since it's in the header)
+      const text = document.createElement('p');
+      text.className = 'explanation-card__text';
+      // Remove the "Label = " prefix if present
+      let explanation = item.explanation;
+      if (explanation.includes(' = ')) {
+        explanation = explanation.split(' = ').slice(1).join(' = ');
+      }
+      text.textContent = capitalizeFirst(explanation);
+      card.appendChild(text);
+
+      // Formula (hidden by default)
+      const formulaToggle = document.createElement('button');
+      formulaToggle.className = 'btn btn--ghost btn--sm';
+      formulaToggle.textContent = 'Show formula';
+
+      const formulaDiv = document.createElement('div');
+      formulaDiv.className = 'explanation-card__formula hidden';
+      formulaDiv.textContent = item.formula;
+
+      formulaToggle.addEventListener('click', () => {
+        formulaDiv.classList.toggle('hidden');
+        formulaToggle.textContent = formulaDiv.classList.contains('hidden')
+          ? 'Show formula'
+          : 'Hide formula';
+      });
+
+      card.appendChild(formulaToggle);
+      card.appendChild(formulaDiv);
 
       resultsEl.appendChild(card);
     }
   }
 
-  // Steps
+  // Steps - group repeated patterns into single "For each" lines
   if (stepsEl && stepsSectionEl) {
-    if (steps && steps.length > 0) {
+    // Filter to unique step patterns (already grouped in backend)
+    const uniqueSteps = [];
+    const seenPatterns = new Set();
+
+    for (const step of steps) {
+      // Skip if this is a duplicate pattern
+      const pattern = step.explanation.replace(/\([^)]+\)/g, '(...)');
+      if (seenPatterns.has(pattern)) continue;
+      seenPatterns.add(pattern);
+      uniqueSteps.push(step);
+    }
+
+    if (uniqueSteps.length > 0) {
       stepsSectionEl.classList.remove('hidden');
       stepsEl.innerHTML = '';
 
-      for (const step of steps) {
+      for (const step of uniqueSteps) {
         const div = document.createElement('div');
         div.className = 'step-item';
+
+        // Clean up the explanation - format nicely
+        let explanation = step.explanation;
+
+        // Remove excessive detail from "For each" lines
+        if (explanation.startsWith('For each')) {
+          // Keep just "For each X: ..." not all the IDs
+          const match = explanation.match(/^For each ([^(]+)\([^)]+\): (.+)$/);
+          if (match) {
+            explanation = `For each ${match[1].trim()}: ${match[2]}`;
+          }
+        }
+
         div.innerHTML = `
-          <span class="step-item__cell">${escapeHtml(step.cell.split('!')[1] || step.cell)}</span>
-          <span class="step-item__text">${escapeHtml(capitalizeFirst(step.explanation))}</span>
-          <span class="step-item__value">${escapeHtml(step.value)}</span>
+          <span class="step-item__text">${escapeHtml(capitalizeFirst(explanation))}</span>
         `;
         stepsEl.appendChild(div);
       }
@@ -592,33 +1033,33 @@ function capitalizeFirst(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-// Show calculator tab content
+// Show calculator tab content - Non-technical friendly
 function showCalculator() {
   const container = document.getElementById('calculatorInputs');
+  const outputsContainer = document.getElementById('calculatorOutputs');
   if (!container || !currentAnalysis) return;
 
   container.innerHTML = '';
+  if (outputsContainer) outputsContainer.innerHTML = '';
   previousOutputs = null;
 
-  // Separate settings (single-cell inputs) from table inputs
+  // Separate settings from table inputs based on explanation
+  const explanationSettings = currentResult?.explanation?.inputs?.settings || [];
+  const settingsIds = new Set(explanationSettings.map((s) => s.id || s.cell));
+
   const settingsInputs = [];
   const tableInputs = [];
 
   for (const input of currentAnalysis.inputs) {
-    // Check if this is a settings input (from explanation.inputs.settings)
-    const isSettings =
-      currentResult?.explanation?.inputs?.settings?.some(
-        (s) => s.cell === input.cell || s.id === input.id,
-      ) ?? true; // Default to settings if no explanation
-
-    if (isSettings) {
+    const id = input.id || input.cell;
+    if (settingsIds.has(id) || settingsIds.has(input.cell)) {
       settingsInputs.push(input);
     } else {
       tableInputs.push(input);
     }
   }
 
-  // Show settings section (always open)
+  // Show settings section
   if (settingsInputs.length > 0) {
     const settingsSection = document.createElement('div');
     settingsSection.className = 'calculator-section';
@@ -640,18 +1081,18 @@ function showCalculator() {
     container.appendChild(settingsSection);
   }
 
-  // Show table inputs section (collapsed by default if many)
+  // Show table inputs section (collapsed)
   if (tableInputs.length > 0) {
     const tableSection = document.createElement('div');
     tableSection.className = 'calculator-section expandable';
 
-    // Find table names from explanation if available
+    // Find table names from explanation
     const tableInfo = currentResult?.explanation?.inputs?.tableInputs || [];
     let tableSummary = '';
     if (tableInfo.length > 0) {
       const totalCount = tableInfo.reduce((sum, t) => sum + t.count, 0);
       const tableNames = tableInfo.map((t) => t.tableName).join(', ');
-      tableSummary = `${totalCount} values from the ${tableNames} table${tableInfo.length > 1 ? 's' : ''}`;
+      tableSummary = `${tableNames} table: ${totalCount} rows`;
     } else {
       tableSummary = `${tableInputs.length} table values`;
     }
@@ -659,7 +1100,7 @@ function showCalculator() {
     const toggleBtn = document.createElement('button');
     toggleBtn.className = 'expandable__toggle';
     toggleBtn.setAttribute('aria-expanded', 'false');
-    toggleBtn.innerHTML = `<span class="expandable__icon">+</span> ${escapeHtml(tableSummary)} <span class="expandable__action">(show)</span>`;
+    toggleBtn.innerHTML = `<span class="expandable__icon">+</span> ${escapeHtml(tableSummary)} <span class="expandable__action">(show/edit)</span>`;
     tableSection.appendChild(toggleBtn);
 
     const contentDiv = document.createElement('div');
@@ -677,16 +1118,57 @@ function showCalculator() {
     tableSection.appendChild(contentDiv);
     container.appendChild(tableSection);
 
-    // Set up toggle
     toggleBtn.addEventListener('click', () => {
       const isOpen = tableSection.classList.contains('expandable--open');
       tableSection.classList.toggle('expandable--open', !isOpen);
       toggleBtn.setAttribute('aria-expanded', !isOpen);
       const actionSpan = toggleBtn.querySelector('.expandable__action');
       const iconSpan = toggleBtn.querySelector('.expandable__icon');
-      if (actionSpan) actionSpan.textContent = isOpen ? '(show)' : '(hide)';
+      if (actionSpan) actionSpan.textContent = isOpen ? '(show/edit)' : '(hide)';
       if (iconSpan) iconSpan.textContent = isOpen ? '+' : '−';
     });
+  }
+
+  // Show results section
+  showCalculatorResults();
+}
+
+// Show calculator results (the outputs)
+function showCalculatorResults() {
+  const outputsContainer = document.getElementById('calculatorOutputs');
+  if (!outputsContainer || !currentResult) return;
+
+  outputsContainer.classList.remove('hidden');
+  outputsContainer.innerHTML = '';
+
+  const header = document.createElement('h3');
+  header.className = 'calculator-section__title';
+  header.textContent = 'Results';
+  outputsContainer.appendChild(header);
+
+  // Get top-level results from explanation
+  const results = currentResult.explanation?.results || [];
+  const topLevelResults = results.filter((r) => r.isOutput);
+
+  for (const result of topLevelResults) {
+    const outputInfo = currentAnalysis.outputs.find((o) => o.cell === result.cell);
+
+    const div = document.createElement('div');
+    div.className = 'calculator-output';
+    div.dataset.cell = result.cell;
+
+    const label = document.createElement('div');
+    label.className = 'calculator-output__label';
+    label.textContent =
+      formatFriendlyLabel(result.label) || formatFriendlyLabel(outputInfo?.label) || result.cell;
+
+    const valueEl = document.createElement('div');
+    valueEl.className = 'calculator-output__value';
+    valueEl.textContent = formatDisplayValue(parseFloat(result.value) || result.value);
+
+    div.appendChild(label);
+    div.appendChild(valueEl);
+    outputsContainer.appendChild(div);
   }
 }
 
@@ -697,7 +1179,7 @@ function createCalculatorInput(input) {
 
   const label = document.createElement('label');
   label.className = 'calculator-input__label';
-  label.textContent = input.label || input.id || input.cell;
+  label.textContent = formatFriendlyLabel(input.label) || input.id || input.cell;
   label.htmlFor = `calc-input-${input.id || input.cell}`;
 
   const fieldDiv = document.createElement('div');
@@ -705,19 +1187,27 @@ function createCalculatorInput(input) {
 
   const inputEl = document.createElement('input');
   inputEl.id = `calc-input-${input.id || input.cell}`;
-  inputEl.type = input.type === 'number' || input.type === 'date' ? 'number' : 'text';
   inputEl.name = input.id || input.cell;
   inputEl.dataset.id = input.id || input.cell;
 
-  if (input.value !== undefined && input.value !== null) {
-    inputEl.value = formatValue(input.value);
-  }
-  inputEl.placeholder = input.cell;
-  inputEl.setAttribute('aria-label', input.label || input.id || input.cell);
-
-  if (inputEl.type === 'number') {
+  // Detect if this is a date value
+  if (isLikelyDateSerial(input.value)) {
+    inputEl.type = 'date';
+    // Convert serial to date string
+    const date = new Date((input.value - 25569) * 86400 * 1000);
+    inputEl.value = date.toISOString().split('T')[0];
+  } else if (typeof input.value === 'number') {
+    inputEl.type = 'number';
     inputEl.step = 'any';
+    inputEl.value = input.value;
+  } else {
+    inputEl.type = 'text';
+    if (input.value !== undefined && input.value !== null) {
+      inputEl.value = String(input.value);
+    }
   }
+
+  inputEl.setAttribute('aria-label', formatFriendlyLabel(input.label) || input.id || input.cell);
 
   fieldDiv.appendChild(inputEl);
   div.appendChild(label);
@@ -743,7 +1233,7 @@ function showResults(result) {
     }
   }
 
-  // Health findings (likely errors)
+  // Health findings
   const errorsSection = document.getElementById('errorsSection');
   const errorsContainer = document.getElementById('errorsContainer');
   if (errorsSection && errorsContainer) {
@@ -777,38 +1267,75 @@ function showResults(result) {
     }
   }
 
-  // Code preview
+  // Code preview - show first 40 lines
   const codeContent = document.getElementById('codeContent');
   const codeToggle = document.getElementById('codeToggle');
-  if (codeContent && result.code) {
-    const lines = result.code.split('\n');
-    const previewLines = 40;
-    const preview = lines.slice(0, previewLines).join('\n');
-    codeContent.textContent = preview;
+  const curlExample = document.getElementById('curlExample');
 
-    if (codeToggle) {
-      codeToggle.innerHTML = '';
-      if (lines.length > previewLines) {
-        const toggleBtn = document.createElement('button');
-        toggleBtn.className = 'btn btn--ghost';
-        toggleBtn.textContent = `Show all (${lines.length} lines)`;
-        toggleBtn.dataset.expanded = 'false';
+  // Fetch the code from download endpoint or generate it
+  if (codeContent && result.generated) {
+    // Show placeholder while loading
+    codeContent.textContent = 'Loading generated code...';
 
-        toggleBtn.addEventListener('click', () => {
-          if (toggleBtn.dataset.expanded === 'false') {
-            codeContent.textContent = result.code;
-            toggleBtn.textContent = 'Show less';
-            toggleBtn.dataset.expanded = 'true';
-          } else {
-            codeContent.textContent = preview;
-            toggleBtn.textContent = `Show all (${lines.length} lines)`;
-            toggleBtn.dataset.expanded = 'false';
+    // Fetch the zip and extract model.ts
+    fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/download`)
+      .then((res) => res.blob())
+      .then(async (blob) => {
+        const JSZip = window.JSZip;
+        if (!JSZip) {
+          codeContent.textContent = '// Code preview requires JSZip library';
+          return;
+        }
+        const zip = await JSZip.loadAsync(blob);
+        const modelTs = zip.file('model.ts');
+        if (modelTs) {
+          const code = await modelTs.async('string');
+          generatedCode = code;
+          const lines = code.split('\n');
+          const previewLines = 40;
+          const preview = lines.slice(0, previewLines).join('\n');
+          codeContent.textContent = preview;
+
+          if (codeToggle) {
+            codeToggle.innerHTML = '';
+            if (lines.length > previewLines) {
+              const toggleBtn = document.createElement('button');
+              toggleBtn.className = 'btn btn--ghost';
+              toggleBtn.textContent = `Show all (${lines.length} lines)`;
+              toggleBtn.dataset.expanded = 'false';
+
+              toggleBtn.addEventListener('click', () => {
+                if (toggleBtn.dataset.expanded === 'false') {
+                  codeContent.textContent = code;
+                  toggleBtn.textContent = 'Show less';
+                  toggleBtn.dataset.expanded = 'true';
+                } else {
+                  codeContent.textContent = preview;
+                  toggleBtn.textContent = `Show all (${lines.length} lines)`;
+                  toggleBtn.dataset.expanded = 'false';
+                }
+              });
+
+              codeToggle.appendChild(toggleBtn);
+            }
           }
-        });
+        }
+      })
+      .catch(() => {
+        codeContent.textContent = '// Unable to load code preview';
+      });
+  }
 
-        codeToggle.appendChild(toggleBtn);
-      }
-    }
+  // Show curl example
+  if (curlExample && currentAnalysis) {
+    const inputNames = currentAnalysis.inputs
+      .slice(0, 3)
+      .map((i) => `"${i.id}": ${typeof i.value === 'string' ? `"${i.value}"` : i.value}`)
+      .join(', ');
+
+    curlExample.textContent = `curl -X POST ${window.location.origin}/v1/analyses/${currentAnalysisId}/compute \\
+  -H "Content-Type: application/json" \\
+  -d '{"inputs": {${inputNames}}}'`;
   }
 
   // Proof details
@@ -928,18 +1455,55 @@ if (copyCodeBtn) {
   });
 }
 
-// Download button
+// Download button with auto-retry on 404
 const downloadBtn = document.getElementById('downloadBtn');
 if (downloadBtn) {
-  downloadBtn.addEventListener('click', () => {
-    const link = document.createElement('a');
-    link.href = `${API_BASE}/v1/analyses/${currentAnalysisId}/download`;
-    link.download = `${currentAnalysis.fileName.replace(/\.xlsx?$/i, '')}-reanimated.zip`;
-    link.click();
+  downloadBtn.addEventListener('click', async () => {
+    try {
+      const res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/download`);
+
+      // Handle 404 - re-upload and retry
+      if (res.status === 404 && currentFile) {
+        await reuploadAndRetry(async () => {
+          // Re-run reanimate
+          const reanimateRes = await fetch(
+            `${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ scenarios: 100 }),
+            },
+          );
+          if (!reanimateRes.ok) throw new Error('Re-conversion failed');
+
+          // Now download
+          const link = document.createElement('a');
+          link.href = `${API_BASE}/v1/analyses/${currentAnalysisId}/download`;
+          link.download = `${currentAnalysis.fileName.replace(/\.xlsx?$/i, '')}-reanimated.zip`;
+          link.click();
+        });
+        return;
+      }
+
+      if (!res.ok) {
+        alert('Download failed. Please try again.');
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${currentAnalysis.fileName.replace(/\.xlsx?$/i, '')}-reanimated.zip`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.message || 'Download failed');
+    }
   });
 }
 
-// Compute button with debounce
+// Compute button with debounce and auto-retry on 404
 let computeDebounce = null;
 const computeBtn = document.getElementById('computeBtn');
 if (computeBtn) {
@@ -958,17 +1522,54 @@ async function doCompute() {
     const inputEl = document.querySelector(`input[data-id="${input.id || input.cell}"]`);
     if (inputEl && inputEl.value !== '') {
       const id = input.id || input.cell;
-      const val = inputEl.value;
-      inputs[id] = inputEl.type === 'number' && !isNaN(parseFloat(val)) ? parseFloat(val) : val;
+      let val = inputEl.value;
+
+      // Convert date inputs back to serial
+      if (inputEl.type === 'date' && val) {
+        const date = new Date(val);
+        val = Math.floor(date.getTime() / 86400000) + 25569;
+      } else if (inputEl.type === 'number' && !isNaN(parseFloat(val))) {
+        val = parseFloat(val);
+      }
+
+      inputs[id] = val;
     }
   }
 
   try {
-    const res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/compute`, {
+    let res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/compute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ inputs }),
     });
+
+    // Handle 404 - re-upload and retry
+    if (res.status === 404 && currentFile) {
+      const result = await reuploadAndRetry(async () => {
+        // Re-run reanimate
+        const reanimateRes = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scenarios: 100 }),
+        });
+        if (!reanimateRes.ok) throw new Error('Re-conversion failed');
+        currentResult = await reanimateRes.json();
+
+        // Now compute
+        const computeRes = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/compute`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ inputs }),
+        });
+        if (!computeRes.ok) throw new Error('Compute failed');
+        return computeRes.json();
+      });
+
+      showOutputs(result.outputs);
+      return;
+    }
+
+    hideBanners();
 
     if (!res.ok) {
       const error = await res.json();
@@ -978,8 +1579,8 @@ async function doCompute() {
 
     const result = await res.json();
     showOutputs(result.outputs);
-  } catch (_err) {
-    showError(computeError, 'Network error or server unavailable');
+  } catch (err) {
+    showError(computeError, err.message || 'Network error or server unavailable');
   }
 }
 
@@ -989,60 +1590,34 @@ function showOutputs(outputs) {
   if (!container) return;
 
   container.classList.remove('hidden');
-  container.innerHTML = '';
 
+  // Update existing output elements
   for (const [key, value] of Object.entries(outputs)) {
-    const outputInfo = currentAnalysis.outputs.find((o) => o.id === key || o.cell === key);
+    const outputDiv = container.querySelector(`[data-cell="${key}"], [data-id="${key}"]`);
+    if (outputDiv) {
+      const valueEl = outputDiv.querySelector('.calculator-output__value');
+      if (valueEl) {
+        const formattedValue = formatDisplayValue(value);
+        const prevValue = valueEl.textContent;
 
-    const div = document.createElement('div');
-    div.className = 'calculator-output';
-
-    const label = document.createElement('div');
-    label.className = 'calculator-output__label';
-    label.textContent = outputInfo?.label || outputInfo?.id || key;
-
-    const valueEl = document.createElement('div');
-    valueEl.className = 'calculator-output__value';
-
-    const formattedValue = formatOutputValue(value);
-
-    if (typeof value === 'object' && value !== null && 'error' in value) {
-      valueEl.textContent = value.error;
-      valueEl.style.color = 'var(--error-text)';
-    } else {
-      valueEl.textContent = formattedValue;
-
-      // Check if value changed
-      if (previousOutputs && previousOutputs[key] !== undefined) {
-        const prevValue = formatOutputValue(previousOutputs[key]);
         if (prevValue !== formattedValue) {
-          valueEl.style.background = 'var(--success-bg)';
-          valueEl.style.padding = 'var(--space-xs) var(--space-sm)';
-          valueEl.style.borderRadius = 'var(--radius-sm)';
-          valueEl.style.display = 'inline-block';
+          valueEl.textContent = formattedValue;
+          valueEl.classList.add('calculator-output__value--changed');
+
+          // Show "was X" indicator
+          let wasEl = outputDiv.querySelector('.calculator-output__was');
+          if (!wasEl) {
+            wasEl = document.createElement('div');
+            wasEl.className = 'calculator-output__was';
+            outputDiv.appendChild(wasEl);
+          }
+          wasEl.textContent = `was ${prevValue}`;
         }
       }
     }
-
-    div.appendChild(label);
-    div.appendChild(valueEl);
-    container.appendChild(div);
   }
 
   previousOutputs = { ...outputs };
-}
-
-// Format output value
-function formatOutputValue(value) {
-  if (typeof value !== 'number') return String(value);
-  if (Number.isInteger(value)) return value.toLocaleString();
-  if (Math.abs(value) >= 0.01) {
-    return value.toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  }
-  return value.toExponential(2);
 }
 
 // Expandable sections
@@ -1055,6 +1630,42 @@ document.querySelectorAll('.expandable__toggle').forEach((toggle) => {
   });
 });
 
+// Save as PDF button
+const savePdfBtn = document.getElementById('savePdfBtn');
+if (savePdfBtn) {
+  savePdfBtn.addEventListener('click', () => {
+    // Open expandable sections before printing
+    document.querySelectorAll('.expandable').forEach((exp) => {
+      exp.classList.add('expandable--open');
+    });
+    // Add print filename
+    let printFilename = document.querySelector('.print-filename');
+    if (!printFilename) {
+      printFilename = document.createElement('p');
+      printFilename.className = 'print-filename';
+      const step3 = document.getElementById('step3');
+      if (step3) step3.insertBefore(printFilename, step3.firstChild);
+    }
+    printFilename.textContent = `File: ${currentAnalysis?.fileName || 'Unknown'}`;
+    // Trigger print
+    window.print();
+  });
+}
+
+// Check for developer mode from URL
+function checkDeveloperMode() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('mode') === 'developer';
+}
+
+// Switch to developer tab after results
+function switchToDeveloperTab() {
+  const devTab = document.querySelector('[data-tab="developer"]');
+  if (devTab) {
+    devTab.click();
+  }
+}
+
 // Escape HTML
 function escapeHtml(str) {
   if (typeof str !== 'string') return str;
@@ -1064,6 +1675,78 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+// Populate health check section for PDF
+function populateHealthCheck(result) {
+  const container = document.getElementById('healthCheckContent');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  if (result.health && result.health.findings && result.health.findings.length > 0) {
+    for (const finding of result.health.findings) {
+      const item = document.createElement('div');
+      item.className = 'health-item health-item--warning';
+      item.innerHTML = `<strong>${escapeHtml(finding.type)}</strong>: ${escapeHtml(finding.message)} (${escapeHtml(finding.cell)})`;
+      container.appendChild(item);
+    }
+  } else {
+    const item = document.createElement('div');
+    item.className = 'health-item health-item--ok';
+    item.textContent = '✓ No likely errors detected';
+    container.appendChild(item);
+  }
+}
+
+// Populate how we checked section for PDF
+function populateHowWeChecked(result) {
+  const container = document.getElementById('howWeCheckedContent');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  const summary = document.createElement('div');
+  summary.className = 'proof-summary';
+
+  // Cached value check
+  const cachedItem = document.createElement('div');
+  cachedItem.className = 'proof-summary__item';
+  const cachedCells = result.proof?.reproduced?.cells || 0;
+  const cachedOf = result.proof?.reproduced?.of || 0;
+  cachedItem.innerHTML = `
+    <div class="proof-summary__label">Matched Excel's saved values</div>
+    <div class="proof-summary__value">${cachedCells} of ${cachedOf} cells</div>
+  `;
+  summary.appendChild(cachedItem);
+
+  // Scenario check
+  if (result.proof?.scenario) {
+    const scenarioItem = document.createElement('div');
+    scenarioItem.className = 'proof-summary__item';
+    const agreed = result.proof.scenario.cellsAgreed || 0;
+    const checked = result.proof.scenario.cellsChecked || 0;
+    const scenarios = result.proof.scenario.scenarios || 0;
+    scenarioItem.innerHTML = `
+      <div class="proof-summary__label">Agreed with independent engine</div>
+      <div class="proof-summary__value">${agreed} of ${checked} checks (${scenarios} scenarios)</div>
+    `;
+    summary.appendChild(scenarioItem);
+  }
+
+  container.appendChild(summary);
+
+  // Not checked cells
+  if (result.notReproduced && result.notReproduced.length > 0) {
+    const notChecked = document.createElement('div');
+    notChecked.className = 'mt-md';
+    notChecked.innerHTML = `
+      <p class="text-muted" style="font-size: var(--text-sm);">
+        <strong>Not independently checked:</strong> ${result.notReproduced.map((c) => escapeHtml(c.cell)).join(', ')}
+      </p>
+    `;
+    container.appendChild(notChecked);
+  }
 }
 
 // Initialize

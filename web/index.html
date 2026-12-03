@@ -49,12 +49,21 @@
           formulas to TypeScript, verifies the code against Excel's saved values, and tells you
           exactly what it couldn't convert.
         </p>
-        <div class="hero__buttons">
-          <a href="/app?sample=GOLD-01-pricing.xlsx" class="btn btn--primary btn--lg">
-            Try it with a sample
+        <div class="hero__paths">
+          <a href="/app" class="hero__path hero__path--primary">
+            <div class="hero__path-icon">📊</div>
+            <div class="hero__path-label">Understand my spreadsheet</div>
+            <div class="hero__path-desc">See what your formulas do in plain English</div>
           </a>
-          <a href="/app" class="btn btn--secondary btn--lg"> Upload your spreadsheet </a>
+          <a href="/app?mode=developer" class="hero__path hero__path--secondary">
+            <div class="hero__path-icon">👩‍💻</div>
+            <div class="hero__path-label">I'm a developer: get the code</div>
+            <div class="hero__path-desc">Download TypeScript with proof it matches Excel</div>
+          </a>
         </div>
+        <p class="hero__sample-hint">
+          Or <a href="/app?sample=GOLD-01-pricing.xlsx">try it with a sample file</a>
+        </p>
       </section>
 
       <!-- How it works -->
@@ -120,30 +129,26 @@
       <!-- Who it's for -->
       <section class="section">
         <h2 class="section__title">Who it's for</h2>
-        <div class="grid grid--3">
-          <div class="who-card">
+        <div class="grid grid--2">
+          <div class="who-card who-card--featured">
+            <div class="who-card__icon">📊</div>
+            <h3 class="who-card__title">Spreadsheet owners</h3>
+            <p class="who-card__subtitle">Finance, ops, analysts</p>
+            <p class="who-card__text">
+              Understand what your spreadsheet actually does. See formulas explained in plain
+              English, check for likely errors, and save a PDF report to share with your team.
+            </p>
+            <a href="/app" class="btn btn--primary mt-md">Understand my spreadsheet</a>
+          </div>
+          <div class="who-card who-card--featured">
             <div class="who-card__icon">👩‍💻</div>
             <h3 class="who-card__title">Developers</h3>
+            <p class="who-card__subtitle">Handed a critical spreadsheet?</p>
             <p class="who-card__text">
               Skip weeks of hand-translating formulas. Get owned, tested TypeScript you can deploy,
-              extend, and version control.
+              extend, and version control. Every claim comes with proof.
             </p>
-          </div>
-          <div class="who-card">
-            <div class="who-card__icon">📊</div>
-            <h3 class="who-card__title">Finance & Ops</h3>
-            <p class="who-card__text">
-              Find likely errors before they cost you. The health report flags hardcoded constants,
-              circular references, and other issues.
-            </p>
-          </div>
-          <div class="who-card">
-            <div class="who-card__icon">🔍</div>
-            <h3 class="who-card__title">Auditors & Consultants</h3>
-            <p class="who-card__text">
-              Get verifiable, documented results. Every claim comes with proof, and the generated
-              code includes its own test suite.
-            </p>
+            <a href="/app?mode=developer" class="btn btn--secondary mt-md">Get the code</a>
           </div>
         </div>
       </section>
