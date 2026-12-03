@@ -624,7 +624,11 @@ function showAnalysis(analysis) {
     const byFn = new Map();
     for (const u of analysis.unsupported) {
       const fn = unsupportedFns.find((f) => u.reason && u.reason.includes(f.name));
-      const key = fn ? fn.name : u.reason;
+      const key = fn
+        ? fn.name
+        : /^depends on/i.test(u.reason || '')
+          ? "Uses a cell that can't be converted"
+          : u.reason;
       if (!byFn.has(key)) byFn.set(key, []);
       byFn.get(key).push(u.cell);
     }
@@ -1217,10 +1221,14 @@ function showVerdict(result) {
   const fns = (currentAnalysis?.functions || []).filter((f) => !f.supported).map((f) => f.name);
   const cells = unsupported.slice(0, 3).map((u) => u.cell);
   const more = unsupported.length > 3 ? ` and ${unsupported.length - 3} more` : '';
-  title.textContent =
-    unsupported.length > 0
-      ? `Mostly converted. ${fns.length > 0 ? fns.join(', ') : 'Some formulas'} not supported yet (${cells.join(', ')}${more}).`
-      : 'Converted, with cells that did not match. See the details below.';
+  const named = fns.length > 0 ? fns.join(', ') : 'Some formulas';
+  if ((result.proof.breakdown?.supported ?? result.proof.reproduced.cells) === 0) {
+    title.textContent = `Nothing could be converted. ${named} ${fns.length === 1 ? "isn't" : "aren't"} supported yet (${cells.join(', ')}${more}).`;
+  } else if (unsupported.length > 0) {
+    title.textContent = `Mostly converted. ${named} ${fns.length === 1 ? "isn't" : "aren't"} supported yet (${cells.join(', ')}${more}).`;
+  } else {
+    title.textContent = 'Converted, but some cells did not match Excel. See the details below.';
+  }
 }
 
 function setPrintHeader() {

@@ -8,6 +8,9 @@ import { LocalServer } from './server.js';
 
 const server = new LocalServer(3311);
 
+// Restarting a server is only possible locally
+test.skip(!!process.env.E2E_BASE_URL, 'local only');
+
 test.beforeAll(async () => {
   await server.start();
 });
