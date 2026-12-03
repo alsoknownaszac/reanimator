@@ -83,6 +83,7 @@ describe('explainNode', () => {
     labels: new Map<string, string>(),
     numberFormats: new Map<string, string>(),
     columnLabels: new Map<string, string>(),
+    rowLabels: new Map<string, string>(),
   };
 
   it('explains literals', () => {
@@ -98,6 +99,7 @@ describe('explainNode', () => {
       labels: new Map([['Sheet1!B2', 'Price']]),
       numberFormats: new Map<string, string>(),
       columnLabels: new Map<string, string>(),
+      rowLabels: new Map<string, string>(),
     };
     const node: ASTNode = {
       kind: 'cell',
@@ -144,7 +146,7 @@ describe('explainNode', () => {
         { kind: 'string', value: 'Low' },
       ],
     };
-    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe('if A1 > 100 then "High" else "Low"');
+    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe('if A1 > 100, then "High", otherwise "Low"');
   });
 
   it('explains VLOOKUP function', () => {
@@ -194,7 +196,7 @@ describe('explainNode', () => {
         { kind: 'number', value: 2 },
       ],
     };
-    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe('B2 rounded to 2 decimals');
+    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe('B2, rounded to 2 decimal places');
   });
 
   it('explains PMT function', () => {
