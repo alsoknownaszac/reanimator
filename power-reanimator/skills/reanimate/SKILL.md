@@ -106,7 +106,7 @@ After generation, suggest:
 ## Limitations
 
 - Maximum file size: 10 MB
-- Supported functions: Common Excel functions (ABS, AND, AVERAGE, AVERAGEIFS, CONCAT, COUNTIF, COUNTIFS, DATE, DAY, EDATE, FIND, IF, IFERROR, IFS, INDEX, IRR, LEFT, LEN, MATCH, MAX, MIN, MONTH, NPV, PMT, PV, RIGHT, ROUND, ROUNDDOWN, ROUNDUP, SUM, SUMIF, SUMIFS, VLOOKUP, XLOOKUP, YEAR)
+- Supported functions: Common Excel functions (ABS, AND, AVERAGE, AVERAGEIF, AVERAGEIFS, CEILING, CHOOSE, CONCAT, CONCATENATE, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, DATE, DAY, EDATE, EOMONTH, EXACT, EXP, FIND, FLOOR, HLOOKUP, IF, IFERROR, IFNA, IFS, INDEX, INT, IRR, ISBLANK, ISERROR, ISLOGICAL, ISNA, ISNUMBER, ISTEXT, LARGE, LEFT, LEN, LN, LOG, LOG10, LOWER, MATCH, MAX, MAXIFS, MEDIAN, MID, MIN, MINIFS, MOD, MONTH, NOT, NPV, OR, PMT, POWER, PRODUCT, PROPER, PV, REPLACE, REPT, RIGHT, ROUND, ROUNDDOWN, ROUNDUP, SEARCH, SIGN, SMALL, SQRT, SUBSTITUTE, SUM, SUMIF, SUMIFS, SUMPRODUCT, TRIM, TRUNC, UPPER, VALUE, VLOOKUP, XLOOKUP, YEAR)
 - VBA macros are detected but not converted
 - Array formulas, LAMBDA, external links, and volatile functions are not supported
 - The proof shows equivalence for the tested scenarios; it does not guarantee correctness of the original spreadsheet

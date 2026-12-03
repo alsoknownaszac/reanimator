@@ -96,7 +96,8 @@ function checkSupported(ast: ASTNode): UnsupportedReason | null {
       if (!SUPPORTED_FUNCTIONS_SET.has(node.name)) {
         unsupported = {
           code: 'UNSUPPORTED_FUNCTION',
-          message: `Function ${node.name} is not supported`,
+          function: node.name,
+          message: `uses ${node.name}, which isn't supported yet`,
         };
         return;
       }

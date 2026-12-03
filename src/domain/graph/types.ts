@@ -27,6 +27,7 @@ export interface UnsupportedReason {
     | 'UNSUPPORTED_XLOOKUP_BINARY_SEARCH'
     | 'UNSUPPORTED_XLOOKUP_NON_LITERAL_SEARCH_MODE';
   message?: string;
+  function?: string; // The unsupported function name, if applicable
 }
 
 export interface Graph {

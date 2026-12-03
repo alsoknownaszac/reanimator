@@ -1882,4 +1882,812 @@ function fn_IFS(...args: RuntimeValue[]): RuntimeValue {
   // No condition was true
   return { error: '#N/A' };
 }
+
+// ============================================================================
+// Functions: Group F (New batch - hackathon)
+// ============================================================================
+
+function fn_OR(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let hasLogical = false;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'boolean') {
+          hasLogical = true;
+          if (val) return true;
+        } else if (typeof val === 'number') {
+          hasLogical = true;
+          if (val !== 0) return true;
+        }
+      }
+    } else {
+      if (isError(arg)) return arg;
+      const b = toBoolean(arg);
+      if (isError(b)) return b;
+      hasLogical = true;
+      if (b) return true;
+    }
+  }
+  
+  if (!hasLogical) return { error: '#VALUE!' };
+  return false;
+}
+
+function fn_NOT(logical: RuntimeValue): RuntimeValue {
+  if (isError(logical)) return logical;
+  const b = toBoolean(logical);
+  if (isError(b)) return b;
+  return !b;
+}
+
+function fn_IFNA(value: RuntimeValue, value_if_na: RuntimeValue): RuntimeValue {
+  if (isError(value) && value.error === '#N/A') return value_if_na;
+  return value;
+}
+
+function fn_ISBLANK(value: RuntimeValue): RuntimeValue {
+  return value === null;
+}
+
+function fn_ISNUMBER(value: RuntimeValue): RuntimeValue {
+  return typeof value === 'number';
+}
+
+function fn_ISERROR(value: RuntimeValue): RuntimeValue {
+  return isError(value);
+}
+
+function fn_ISTEXT(value: RuntimeValue): RuntimeValue {
+  return typeof value === 'string';
+}
+
+function fn_ISLOGICAL(value: RuntimeValue): RuntimeValue {
+  return typeof value === 'boolean';
+}
+
+function fn_ISNA(value: RuntimeValue): RuntimeValue {
+  return isError(value) && value.error === '#N/A';
+}
+
+function fn_INT(value: RuntimeValue): RuntimeValue {
+  if (isError(value)) return value;
+  const n = toNumber(value);
+  if (isError(n)) return n;
+  // INT rounds down (toward negative infinity)
+  return Math.floor(n);
+}
+
+function fn_MOD(number: RuntimeValue, divisor: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  if (isError(divisor)) return divisor;
+  
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  const d = toNumber(divisor);
+  if (isError(d)) return d;
+  
+  if (d === 0) return { error: '#DIV/0!' };
+  
+  // Excel MOD: result has same sign as divisor
+  const result = n - d * Math.floor(n / d);
+  return result;
+}
+
+function fn_POWER(number: RuntimeValue, power: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  if (isError(power)) return power;
+  
+  const base = toNumber(number);
+  if (isError(base)) return base;
+  const exp = toNumber(power);
+  if (isError(exp)) return exp;
+  
+  const result = Math.pow(base, exp);
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
+}
+
+function fn_SQRT(number: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  if (n < 0) return { error: '#NUM!' };
+  return Math.sqrt(n);
+}
+
+function fn_EXP(number: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  const result = Math.exp(n);
+  if (!isFinite(result)) return { error: '#NUM!' };
+  return result;
+}
+
+function fn_LN(number: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  if (n <= 0) return { error: '#NUM!' };
+  return Math.log(n);
+}
+
+function fn_LOG(number: RuntimeValue, base: RuntimeValue = 10): RuntimeValue {
+  if (isError(number)) return number;
+  if (isError(base)) return base;
+  
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  const b = toNumber(base);
+  if (isError(b)) return b;
+  
+  if (n <= 0 || b <= 0 || b === 1) return { error: '#NUM!' };
+  return Math.log(n) / Math.log(b);
+}
+
+function fn_LOG10(number: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  if (n <= 0) return { error: '#NUM!' };
+  return Math.log10(n);
+}
+
+function fn_MID(text: RuntimeValue, start_num: RuntimeValue, num_chars: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  if (isError(start_num)) return start_num;
+  if (isError(num_chars)) return num_chars;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  
+  const start = toNumber(start_num);
+  if (isError(start)) return start;
+  const len = toNumber(num_chars);
+  if (isError(len)) return len;
+  
+  if (start < 1 || len < 0) return { error: '#VALUE!' };
+  
+  return str.substring(Math.floor(start) - 1, Math.floor(start) - 1 + Math.floor(len));
+}
+
+function fn_TRIM(text: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  const str = toString(text);
+  if (isError(str)) return str;
+  // Excel TRIM: removes leading/trailing spaces AND reduces multiple spaces to single
+  return str.trim().replace(/\\s+/g, ' ');
+}
+
+function fn_UPPER(text: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  const str = toString(text);
+  if (isError(str)) return str;
+  return str.toUpperCase();
+}
+
+function fn_LOWER(text: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  const str = toString(text);
+  if (isError(str)) return str;
+  return str.toLowerCase();
+}
+
+function fn_PROPER(text: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  const str = toString(text);
+  if (isError(str)) return str;
+  return str.toLowerCase().replace(/(?:^|\\s)\\S/g, c => c.toUpperCase());
+}
+
+function fn_CONCATENATE(...args: RuntimeValue[]): RuntimeValue {
+  let result = '';
+  for (const arg of args) {
+    if (isError(arg)) return arg;
+    const str = toString(arg);
+    if (isError(str)) return str;
+    result += str;
+  }
+  return result;
+}
+
+function fn_SUBSTITUTE(text: RuntimeValue, old_text: RuntimeValue, new_text: RuntimeValue, instance_num?: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  if (isError(old_text)) return old_text;
+  if (isError(new_text)) return new_text;
+  if (instance_num !== undefined && isError(instance_num)) return instance_num;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  const oldStr = toString(old_text);
+  if (isError(oldStr)) return oldStr;
+  const newStr = toString(new_text);
+  if (isError(newStr)) return newStr;
+  
+  if (oldStr === '') return str;
+  
+  if (instance_num === undefined) {
+    // Replace all occurrences
+    return str.split(oldStr).join(newStr);
+  }
+  
+  const inst = toNumber(instance_num);
+  if (isError(inst)) return inst;
+  const instInt = Math.floor(inst);
+  
+  if (instInt < 1) return { error: '#VALUE!' };
+  
+  // Replace only the nth occurrence
+  let count = 0;
+  let result = '';
+  let remaining = str;
+  
+  while (remaining.length > 0) {
+    const idx = remaining.indexOf(oldStr);
+    if (idx === -1) {
+      result += remaining;
+      break;
+    }
+    
+    count++;
+    if (count === instInt) {
+      result += remaining.substring(0, idx) + newStr + remaining.substring(idx + oldStr.length);
+      break;
+    } else {
+      result += remaining.substring(0, idx + oldStr.length);
+      remaining = remaining.substring(idx + oldStr.length);
+    }
+  }
+  
+  return result;
+}
+
+function fn_REPT(text: RuntimeValue, number_times: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  if (isError(number_times)) return number_times;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  const times = toNumber(number_times);
+  if (isError(times)) return times;
+  
+  if (times < 0) return { error: '#VALUE!' };
+  const timesInt = Math.floor(times);
+  
+  // Guard against excessive memory
+  if (str.length * timesInt > 32767) return { error: '#VALUE!' };
+  
+  return str.repeat(timesInt);
+}
+
+function fn_COUNT(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let count = 0;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      for (const val of flattenRange(arg)) {
+        if (typeof val === 'number') count++;
+      }
+    } else {
+      // Direct argument - coerce to see if it's numeric
+      if (typeof arg === 'number') {
+        count++;
+      } else if (typeof arg === 'string') {
+        const n = Number(arg);
+        if (!isNaN(n)) count++;
+      }
+    }
+  }
+  
+  return count;
+}
+
+function fn_COUNTA(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let count = 0;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      for (const val of flattenRange(arg)) {
+        if (val !== null) count++;
+      }
+    } else {
+      if (arg !== null) count++;
+    }
+  }
+  
+  return count;
+}
+
+function fn_COUNTBLANK(range: RuntimeValue[][]): RuntimeValue {
+  let count = 0;
+  
+  for (const row of range) {
+    for (const val of row) {
+      if (val === null || val === '') count++;
+    }
+  }
+  
+  return count;
+}
+
+function fn_SUMPRODUCT(...arrays: RuntimeValue[][][]): RuntimeValue {
+  if (arrays.length === 0) return { error: '#VALUE!' };
+  
+  // All arrays must have same dimensions
+  const rows = arrays[0].length;
+  const cols = arrays[0][0]?.length || 0;
+  
+  for (const arr of arrays) {
+    if (arr.length !== rows || (arr[0]?.length || 0) !== cols) {
+      return { error: '#VALUE!' };
+    }
+  }
+  
+  let sum = 0;
+  
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let product = 1;
+      let hasNumber = false;
+      
+      for (const arr of arrays) {
+        const val = arr[r][c];
+        if (isError(val)) return val;
+        
+        if (typeof val === 'number') {
+          product *= val;
+          hasNumber = true;
+        } else if (typeof val === 'boolean') {
+          product *= val ? 1 : 0;
+          hasNumber = true;
+        } else if (val === null || val === '') {
+          // Treat blank as 0 → product becomes 0
+          product = 0;
+          hasNumber = true;
+        } else {
+          // Text in SUMPRODUCT → treat as 0
+          product = 0;
+          hasNumber = true;
+        }
+      }
+      
+      if (hasNumber) {
+        sum += product;
+      }
+    }
+  }
+  
+  return sum;
+}
+
+function fn_AVERAGEIF(range: RuntimeValue[][], criteria: RuntimeValue, average_range?: RuntimeValue[][]): RuntimeValue {
+  if (isError(criteria)) return criteria;
+  
+  const avgRange = average_range || range;
+  const flatRange = flattenRange(range);
+  const flatAvg = flattenRange(avgRange);
+  
+  let sum = 0;
+  let count = 0;
+  
+  for (let i = 0; i < flatRange.length; i++) {
+    const val = flatRange[i];
+    if (isError(val)) return val;
+    
+    if (matchCriteria(val, criteria)) {
+      const avgVal = i < flatAvg.length ? flatAvg[i] : null;
+      if (isError(avgVal)) return avgVal;
+      
+      if (typeof avgVal === 'number') {
+        sum += avgVal;
+        count++;
+      }
+    }
+  }
+  
+  if (count === 0) return { error: '#DIV/0!' };
+  return sum / count;
+}
+
+function fn_MAXIFS(max_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): RuntimeValue {
+  if (criteria_pairs.length % 2 !== 0) return { error: '#VALUE!' };
+  
+  const maxRows = max_range.length;
+  const maxCols = max_range[0]?.length || 0;
+  
+  const criteriaList: Array<{ range: RuntimeValue[][]; criteria: RuntimeValue }> = [];
+  for (let i = 0; i < criteria_pairs.length; i += 2) {
+    const range = criteria_pairs[i] as RuntimeValue[][];
+    const criteria = criteria_pairs[i + 1] as RuntimeValue;
+    
+    if (isError(criteria)) return criteria;
+    if (!Array.isArray(range)) return { error: '#VALUE!' };
+    if (range.length !== maxRows || range[0]?.length !== maxCols) return { error: '#VALUE!' };
+    
+    criteriaList.push({ range, criteria });
+  }
+  
+  let max = -Infinity;
+  let found = false;
+  
+  for (let r = 0; r < maxRows; r++) {
+    for (let c = 0; c < maxCols; c++) {
+      let allMatch = true;
+      for (const { range, criteria } of criteriaList) {
+        const cellVal = range[r][c];
+        if (isError(cellVal) || !matchCriteria(cellVal, criteria)) {
+          allMatch = false;
+          break;
+        }
+      }
+      
+      if (allMatch) {
+        const maxVal = max_range[r][c];
+        if (isError(maxVal)) return maxVal;
+        if (typeof maxVal === 'number') {
+          if (maxVal > max) max = maxVal;
+          found = true;
+        }
+      }
+    }
+  }
+  
+  return found ? max : 0;
+}
+
+function fn_MINIFS(min_range: RuntimeValue[][], ...criteria_pairs: (RuntimeValue[][] | RuntimeValue)[]): RuntimeValue {
+  if (criteria_pairs.length % 2 !== 0) return { error: '#VALUE!' };
+  
+  const minRows = min_range.length;
+  const minCols = min_range[0]?.length || 0;
+  
+  const criteriaList: Array<{ range: RuntimeValue[][]; criteria: RuntimeValue }> = [];
+  for (let i = 0; i < criteria_pairs.length; i += 2) {
+    const range = criteria_pairs[i] as RuntimeValue[][];
+    const criteria = criteria_pairs[i + 1] as RuntimeValue;
+    
+    if (isError(criteria)) return criteria;
+    if (!Array.isArray(range)) return { error: '#VALUE!' };
+    if (range.length !== minRows || range[0]?.length !== minCols) return { error: '#VALUE!' };
+    
+    criteriaList.push({ range, criteria });
+  }
+  
+  let min = Infinity;
+  let found = false;
+  
+  for (let r = 0; r < minRows; r++) {
+    for (let c = 0; c < minCols; c++) {
+      let allMatch = true;
+      for (const { range, criteria } of criteriaList) {
+        const cellVal = range[r][c];
+        if (isError(cellVal) || !matchCriteria(cellVal, criteria)) {
+          allMatch = false;
+          break;
+        }
+      }
+      
+      if (allMatch) {
+        const minVal = min_range[r][c];
+        if (isError(minVal)) return minVal;
+        if (typeof minVal === 'number') {
+          if (minVal < min) min = minVal;
+          found = true;
+        }
+      }
+    }
+  }
+  
+  return found ? min : 0;
+}
+
+function fn_EOMONTH(start_date: RuntimeValue, months: RuntimeValue): RuntimeValue {
+  if (isError(start_date)) return start_date;
+  if (isError(months)) return months;
+  
+  const dateSerial = toNumber(start_date);
+  if (isError(dateSerial)) return dateSerial;
+  const monthsToAdd = toNumber(months);
+  if (isError(monthsToAdd)) return monthsToAdd;
+  
+  if (dateSerial < 0) return { error: '#NUM!' };
+  
+  const { y, m } = serialToDate(Math.floor(dateSerial));
+  
+  const total = y * 12 + (m - 1) + Math.trunc(monthsToAdd);
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12 + 12) % 12 + 1;
+  
+  // Last day of target month
+  const lastDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  
+  const result = dateToSerial(ny, nm, lastDay);
+  if (result < 1) return { error: '#NUM!' };
+  
+  return result;
+}
+
+function fn_HLOOKUP(lookup_value: RuntimeValue, table: RuntimeValue[][], row_index: RuntimeValue, range_lookup: RuntimeValue = true): RuntimeValue {
+  if (isError(lookup_value)) return lookup_value;
+  if (isError(row_index)) return row_index;
+  if (isError(range_lookup)) return range_lookup;
+  
+  const rowIdx = toNumber(row_index);
+  if (isError(rowIdx)) return rowIdx;
+  
+  const row = Math.floor(rowIdx);
+  if (row < 1) return { error: '#VALUE!' };
+  if (row > table.length) return { error: '#REF!' };
+  
+  const approx = toBoolean(range_lookup);
+  const isApprox = !isError(approx) && approx;
+  
+  const firstRow = table[0] || [];
+  
+  if (!isApprox) {
+    // Exact match
+    for (let c = 0; c < firstRow.length; c++) {
+      const cell = firstRow[c];
+      if (isError(cell)) continue;
+      
+      if (typeof lookup_value === 'string' && typeof cell === 'string') {
+        if (matchCriteria(cell, lookup_value)) {
+          return table[row - 1][c] ?? null;
+        }
+      } else if (cell === lookup_value) {
+        return table[row - 1][c] ?? null;
+      }
+    }
+    return { error: '#N/A' };
+  }
+  
+  // Approximate match
+  let lastMatch = -1;
+  for (let c = 0; c < firstRow.length; c++) {
+    const cell = firstRow[c];
+    if (isError(cell)) continue;
+    
+    const cmp = compare(cell, lookup_value);
+    if (isError(cmp)) continue;
+    
+    if (cmp <= 0) {
+      lastMatch = c;
+    } else {
+      break;
+    }
+  }
+  
+  if (lastMatch === -1) return { error: '#N/A' };
+  return table[row - 1][lastMatch] ?? null;
+}
+
+function fn_CHOOSE(index_num: RuntimeValue, ...values: RuntimeValue[]): RuntimeValue {
+  if (isError(index_num)) return index_num;
+  
+  const idx = toNumber(index_num);
+  if (isError(idx)) return idx;
+  
+  const idxInt = Math.floor(idx);
+  if (idxInt < 1 || idxInt > values.length) return { error: '#VALUE!' };
+  
+  return values[idxInt - 1];
+}
+
+function fn_TRUNC(number: RuntimeValue, num_digits: RuntimeValue = 0): RuntimeValue {
+  if (isError(number)) return number;
+  if (isError(num_digits)) return num_digits;
+  
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  const d = toNumber(num_digits);
+  if (isError(d)) return d;
+  
+  const digits = Math.trunc(d);
+  const multiplier = Math.pow(10, digits);
+  
+  // Truncate toward zero
+  return Math.trunc(n * multiplier) / multiplier;
+}
+
+function fn_SIGN(number: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  return n > 0 ? 1 : n < 0 ? -1 : 0;
+}
+
+function fn_CEILING(number: RuntimeValue, significance: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  if (isError(significance)) return significance;
+  
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  const s = toNumber(significance);
+  if (isError(s)) return s;
+  
+  if (s === 0) return 0;
+  if (n > 0 && s < 0) return { error: '#NUM!' };
+  
+  return Math.ceil(n / s) * s;
+}
+
+function fn_FLOOR(number: RuntimeValue, significance: RuntimeValue): RuntimeValue {
+  if (isError(number)) return number;
+  if (isError(significance)) return significance;
+  
+  const n = toNumber(number);
+  if (isError(n)) return n;
+  const s = toNumber(significance);
+  if (isError(s)) return s;
+  
+  if (s === 0) return { error: '#DIV/0!' };
+  if (n > 0 && s < 0) return { error: '#NUM!' };
+  
+  return Math.floor(n / s) * s;
+}
+
+function fn_LARGE(array: RuntimeValue[][], k: RuntimeValue): RuntimeValue {
+  if (isError(k)) return k;
+  
+  const kNum = toNumber(k);
+  if (isError(kNum)) return kNum;
+  const kInt = Math.floor(kNum);
+  
+  const numbers: number[] = [];
+  for (const val of flattenRange(array)) {
+    if (isError(val)) return val;
+    if (typeof val === 'number') numbers.push(val);
+  }
+  
+  if (kInt < 1 || kInt > numbers.length) return { error: '#NUM!' };
+  
+  numbers.sort((a, b) => b - a);
+  return numbers[kInt - 1];
+}
+
+function fn_SMALL(array: RuntimeValue[][], k: RuntimeValue): RuntimeValue {
+  if (isError(k)) return k;
+  
+  const kNum = toNumber(k);
+  if (isError(kNum)) return kNum;
+  const kInt = Math.floor(kNum);
+  
+  const numbers: number[] = [];
+  for (const val of flattenRange(array)) {
+    if (isError(val)) return val;
+    if (typeof val === 'number') numbers.push(val);
+  }
+  
+  if (kInt < 1 || kInt > numbers.length) return { error: '#NUM!' };
+  
+  numbers.sort((a, b) => a - b);
+  return numbers[kInt - 1];
+}
+
+function fn_MEDIAN(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  const numbers: number[] = [];
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'number') numbers.push(val);
+      }
+    } else {
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      numbers.push(n);
+    }
+  }
+  
+  if (numbers.length === 0) return { error: '#NUM!' };
+  
+  numbers.sort((a, b) => a - b);
+  const mid = Math.floor(numbers.length / 2);
+  
+  if (numbers.length % 2 === 0) {
+    return (numbers[mid - 1] + numbers[mid]) / 2;
+  }
+  return numbers[mid];
+}
+
+function fn_PRODUCT(...args: (RuntimeValue | RuntimeValue[][])[]): RuntimeValue {
+  let product = 1;
+  let hasNumber = false;
+  
+  for (const arg of args) {
+    if (Array.isArray(arg)) {
+      for (const val of flattenRange(arg)) {
+        if (isError(val)) return val;
+        if (typeof val === 'number') {
+          product *= val;
+          hasNumber = true;
+        }
+      }
+    } else {
+      if (isError(arg)) return arg;
+      const n = toNumber(arg);
+      if (isError(n)) return n;
+      product *= n;
+      hasNumber = true;
+    }
+  }
+  
+  return hasNumber ? product : 0;
+}
+
+function fn_EXACT(text1: RuntimeValue, text2: RuntimeValue): RuntimeValue {
+  if (isError(text1)) return text1;
+  if (isError(text2)) return text2;
+  
+  const str1 = toString(text1);
+  if (isError(str1)) return str1;
+  const str2 = toString(text2);
+  if (isError(str2)) return str2;
+  
+  return str1 === str2;
+}
+
+function fn_REPLACE(old_text: RuntimeValue, start_num: RuntimeValue, num_chars: RuntimeValue, new_text: RuntimeValue): RuntimeValue {
+  if (isError(old_text)) return old_text;
+  if (isError(start_num)) return start_num;
+  if (isError(num_chars)) return num_chars;
+  if (isError(new_text)) return new_text;
+  
+  const str = toString(old_text);
+  if (isError(str)) return str;
+  const start = toNumber(start_num);
+  if (isError(start)) return start;
+  const len = toNumber(num_chars);
+  if (isError(len)) return len;
+  const newStr = toString(new_text);
+  if (isError(newStr)) return newStr;
+  
+  if (start < 1 || len < 0) return { error: '#VALUE!' };
+  
+  const startIdx = Math.floor(start) - 1;
+  const lenInt = Math.floor(len);
+  
+  return str.substring(0, startIdx) + newStr + str.substring(startIdx + lenInt);
+}
+
+function fn_SEARCH(find_text: RuntimeValue, within_text: RuntimeValue, start_num: RuntimeValue = 1): RuntimeValue {
+  if (isError(find_text)) return find_text;
+  if (isError(within_text)) return within_text;
+  if (isError(start_num)) return start_num;
+  
+  const findStr = toString(find_text);
+  if (isError(findStr)) return findStr;
+  const withinStr = toString(within_text);
+  if (isError(withinStr)) return withinStr;
+  const startN = toNumber(start_num);
+  if (isError(startN)) return startN;
+  
+  const startPos = Math.floor(startN);
+  if (startPos < 1 || startPos > withinStr.length) return { error: '#VALUE!' };
+  
+  // SEARCH is case-insensitive (unlike FIND)
+  const index = withinStr.toLowerCase().indexOf(findStr.toLowerCase(), startPos - 1);
+  
+  if (index === -1) return { error: '#VALUE!' };
+  return index + 1;
+}
+
+function fn_VALUE(text: RuntimeValue): RuntimeValue {
+  if (isError(text)) return text;
+  
+  const str = toString(text);
+  if (isError(str)) return str;
+  
+  const trimmed = str.trim();
+  if (trimmed === '') return 0;
+  
+  // Try to parse as number
+  const n = Number(trimmed);
+  if (isNaN(n)) return { error: '#VALUE!' };
+  return n;
+}
 `.trim();
