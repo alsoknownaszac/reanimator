@@ -6,12 +6,14 @@
  *
  * Label rules:
  * - Result labels: row label + column header (remove duplicates, lowercase except first word)
- * - Grouped steps: use column headers for terms, list row labels in "For each X (Y, Z): ..."
- * - Cross-sheet references: use that cell's column header
+ * - Grouped steps: use column headers for terms, show count not all IDs
+ * - Cross-sheet references: use that cell's column header or the setting name
  * - SUMIFS/COUNTIFS: name ranges by column header, criteria by label/literal
+ * - Settings references: use the setting name (e.g., "Report date") not "Value"
+ * - Dates: format as dates not serial numbers
  */
 import type { ASTNode, BinaryOp } from '../formula/ast.js';
-import type { Workbook, Sheet } from '../workbook/types.js';
+import type { Workbook } from '../workbook/types.js';
 import type { Analysis, Graph } from '../graph/types.js';
 
 // Operator symbols for plain English
@@ -46,6 +48,8 @@ export interface ExplanationContext {
   columnLabels: Map<string, string>; // "Sheet!A" → header label
   rowLabels: Map<string, string>; // "Sheet!2" → row label (from column A)
   numberFormats: Map<string, string>;
+  /** Map of settings cell addresses to their friendly names (without _Value) */
+  settingsNames: Map<string, string>;
 }
 
 export interface ExplanationResult {
@@ -83,8 +87,13 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
   const columnLabels = new Map<string, string>();
   const rowLabels = new Map<string, string>();
   const numberFormats = new Map<string, string>();
+  const settingsNames = new Map<string, string>();
 
   for (const [sheetName, sheet] of workbook.sheets) {
+    // Check if this is a settings sheet
+    const isSettingsSheet =
+      sheetName.toLowerCase().includes('setting') || sheetName.toLowerCase().includes('config');
+
     for (const [cellAddr, cell] of sheet.cells) {
       const fullAddr = `${sheetName}!${cellAddr}`;
       const col = cellAddr.match(/^[A-Z]+/)?.[0] ?? 'A';
@@ -95,6 +104,12 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
         const trimmed = cell.value.trim();
         if (trimmed) {
           rowLabels.set(`${sheetName}!${row}`, trimmed);
+
+          // For settings sheets, map B column values to friendly names
+          if (isSettingsSheet) {
+            const valueAddr = `${sheetName}!B${row}`;
+            settingsNames.set(valueAddr, trimmed);
+          }
         }
       }
 
@@ -146,7 +161,7 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
     }
   }
 
-  return { workbook, labels, columnLabels, rowLabels, numberFormats };
+  return { workbook, labels, columnLabels, rowLabels, numberFormats, settingsNames };
 }
 
 /**
@@ -254,6 +269,12 @@ function getCellLabel(
   exprCtx: ExprContext,
 ): string {
   const fullAddr = `${sheet}!${col}${row}`;
+
+  // First check if this is a settings cell with a friendly name
+  const settingsName = ctx.settingsNames?.get(fullAddr);
+  if (settingsName) {
+    return settingsName;
+  }
 
   // For cross-sheet references or when useColumnHeaders is true, prefer column header
   if (exprCtx.useColumnHeaders || (exprCtx.currentSheet && sheet !== exprCtx.currentSheet)) {
@@ -670,48 +691,6 @@ function getFormulaPattern(formula: string): string {
 }
 
 /**
- * Detect if a formula references settings cells (single cells) vs table ranges
- */
-function detectSettingsCells(workbook: Workbook, graph: Graph, analysis: Analysis): Set<string> {
-  const settingsCells = new Set<string>();
-
-  for (const addr of analysis.topoOrder) {
-    const graphCell = graph.cells.get(addr);
-    if (!graphCell?.ast) continue;
-
-    visitAST(graphCell.ast, (node) => {
-      if (node.kind === 'cell') {
-        const sheet = node.ref.sheet ?? addr.split('!')[0] ?? '';
-        const cellAddr = `${sheet}!${node.ref.col}${node.ref.row}`;
-        settingsCells.add(cellAddr);
-      }
-    });
-  }
-
-  return settingsCells;
-}
-
-function visitAST(node: ASTNode, visitor: (n: ASTNode) => void): void {
-  visitor(node);
-  switch (node.kind) {
-    case 'unary':
-      visitAST(node.operand, visitor);
-      break;
-    case 'binary':
-      visitAST(node.left, visitor);
-      visitAST(node.right, visitor);
-      break;
-    case 'function':
-      for (const arg of node.args) {
-        visitAST(arg, visitor);
-      }
-      break;
-    case 'range':
-      break;
-  }
-}
-
-/**
  * Get row labels for a group of addresses
  */
 function getRowLabels(addresses: string[], ctx: ExplanationContext): string[] {
@@ -763,15 +742,88 @@ export function generateExplanationReport(
   const ctx = buildExplanationContext(workbook);
   const outputSet = new Set(outputAddresses);
 
-  // Detect which inputs are "settings" (single cell refs) vs "table data"
-  const settingsCells = detectSettingsCells(workbook, graph, analysis);
-
-  // Build input info
+  // Build input info - separate "settings" (from Settings/Config sheets or single values)
+  // from "table data" (repeated rows of data)
   const settings: InputInfo[] = [];
   const tableInputCounts = new Map<string, number>();
 
+  // Check if there's a dedicated Settings/Config sheet
+  const hasSettingsSheet = [...workbook.sheets.keys()].some(
+    (name) => name.toLowerCase().includes('setting') || name.toLowerCase().includes('config'),
+  );
+
+  // Track which sheets are "result sheets" (like Summary) vs "data sheets" (like Leases)
+  // Result sheets contain summary formulas; data sheets contain repeated row formulas
+  const sheetFormulaInfo = new Map<
+    string,
+    { formulaCount: number; rowsWithFormulas: Set<number>; colsWithFormulas: Set<string> }
+  >();
+
+  // First pass: build pattern groups and sheet info
+  const patternGroups = new Map<string, string[]>();
+
+  for (const address of analysis.topoOrder) {
+    const graphCell = graph.cells.get(address);
+    if (!graphCell || graphCell.type !== 'formula') continue;
+
+    const sheetName = address.split('!')[0] ?? '';
+    const cellAddr = address.split('!')[1] ?? '';
+    const col = cellAddr.match(/^[A-Z]+/)?.[0] ?? '';
+    const row = parseInt(cellAddr.match(/\d+$/)?.[0] ?? '0', 10);
+
+    // Track sheet formula info
+    let info = sheetFormulaInfo.get(sheetName);
+    if (!info) {
+      info = { formulaCount: 0, rowsWithFormulas: new Set(), colsWithFormulas: new Set() };
+      sheetFormulaInfo.set(sheetName, info);
+    }
+    info.formulaCount++;
+    info.rowsWithFormulas.add(row);
+    info.colsWithFormulas.add(col);
+
+    // Build pattern groups (need AST for this)
+    if (!graphCell.ast || graph.unsupported.has(address)) continue;
+    const sheet = workbook.sheets.get(sheetName);
+    const cell = sheet?.cells.get(cellAddr);
+    const formula = cell?.formula ?? '';
+    const pattern = getFormulaPattern(formula);
+
+    const group = patternGroups.get(pattern) ?? [];
+    group.push(address);
+    patternGroups.set(pattern, group);
+  }
+
+  // Identify result sheets (few rows with formulas) vs data sheets (many rows with formulas)
+  // A data sheet has formula patterns that repeat across many rows
+  const resultSheets = new Set<string>();
+  const dataSheets = new Set<string>();
+  for (const [sheetName] of sheetFormulaInfo) {
+    // Check if any formula pattern repeats significantly
+    // A sheet is a "data sheet" if it has patterns that repeat across rows
+    const patternsOnSheet = new Map<string, number>();
+    for (const [pattern, addresses] of patternGroups) {
+      for (const addr of addresses) {
+        if (addr.startsWith(sheetName + '!')) {
+          patternsOnSheet.set(pattern, (patternsOnSheet.get(pattern) ?? 0) + 1);
+        }
+      }
+    }
+
+    // Find the max repetition count for any pattern on this sheet
+    let maxRepeat = 1;
+    for (const count of patternsOnSheet.values()) {
+      if (count > maxRepeat) maxRepeat = count;
+    }
+
+    // If any pattern repeats 3+ times, it's a data sheet
+    if (maxRepeat >= 3) {
+      dataSheets.add(sheetName);
+    } else {
+      resultSheets.add(sheetName);
+    }
+  }
+
   for (const input of analysis.inputs) {
-    const isSettings = settingsCells.has(input.address);
     const sheetName = input.address.split('!')[0] ?? '';
     const cellAddr = input.address.split('!')[1] ?? '';
     const sheet = workbook.sheets.get(sheetName);
@@ -780,8 +832,19 @@ export function generateExplanationReport(
 
     const inputInfo = inputsInfo?.find((i) => i.ref === input.address);
 
+    // If there's a Settings sheet, only that sheet contains settings.
+    // Otherwise, all inputs are considered settings (small file).
+    const isSettingsSheet =
+      sheetName.toLowerCase().includes('setting') || sheetName.toLowerCase().includes('config');
+    const isSettings = !hasSettingsSheet || isSettingsSheet;
+
     if (isSettings) {
-      const inputLabel = inputInfo?.label ?? label;
+      // Get the friendly label without _Value suffix
+      let inputLabel = inputInfo?.label ?? label ?? ctx.settingsNames?.get(input.address);
+      if (inputLabel) {
+        inputLabel = inputLabel.replace(/_Value$/i, '').replace(/_/g, ' ');
+      }
+
       const settingsItem: InputInfo = {
         id: inputInfo?.id ?? input.address.replace('!', '_'),
         cell: input.address,
@@ -803,29 +866,9 @@ export function generateExplanationReport(
     count,
   }));
 
-  // Group formulas by pattern
-  const patternGroups = new Map<string, string[]>();
+  // Second pass: process formulas and generate explanations
   const results: ExplanationResult[] = [];
   const steps: ExplanationResult[] = [];
-
-  for (const address of analysis.topoOrder) {
-    const graphCell = graph.cells.get(address);
-    if (!graphCell || graphCell.type !== 'formula' || !graphCell.ast) continue;
-    if (graph.unsupported.has(address)) continue;
-
-    const sheetName = address.split('!')[0] ?? '';
-    const cellAddr = address.split('!')[1] ?? '';
-    const sheet = workbook.sheets.get(sheetName);
-    const cell = sheet?.cells.get(cellAddr);
-    const formula = cell?.formula ?? '';
-    const pattern = getFormulaPattern(formula);
-
-    const group = patternGroups.get(pattern) ?? [];
-    group.push(address);
-    patternGroups.set(pattern, group);
-  }
-
-  // Process each unique pattern once (for grouped display)
   const processedPatterns = new Set<string>();
 
   for (const address of analysis.topoOrder) {
@@ -842,13 +885,18 @@ export function generateExplanationReport(
     const formula = cell?.formula ?? '';
     const pattern = getFormulaPattern(formula);
 
-    // Skip if we already processed this pattern (unless it's an output)
-    if (processedPatterns.has(pattern) && !outputSet.has(address)) {
+    const group = patternGroups.get(pattern) ?? [address];
+
+    // Determine if this formula should be grouped (shown as "For each X:")
+    // Group if: pattern repeats AND it's on a data sheet (many rows with formulas)
+    const isOnDataSheet = dataSheets.has(sheetName);
+    const isRepeatedPattern = group.length > 1;
+    const isGrouped = isRepeatedPattern && isOnDataSheet;
+
+    // Skip if we already processed this grouped pattern
+    if (isGrouped && processedPatterns.has(pattern)) {
       continue;
     }
-
-    const group = patternGroups.get(pattern) ?? [address];
-    const isGrouped = group.length > 1 && !outputSet.has(address);
 
     // For grouped rows, use column headers for terms
     const exprCtx: ExprContext = {
@@ -865,25 +913,21 @@ export function generateExplanationReport(
     let displayLabel: string;
     let finalExplanation: string;
 
-    if (outputSet.has(address)) {
-      // For outputs: use combined row label + column header
-      displayLabel = getCombinedLabel(ctx, sheetName, col, row);
-      finalExplanation = `${displayLabel} = ${explanation}`;
-    } else if (isGrouped) {
-      // For grouped steps: "For each X (Y, Z): ColumnHeader = expression"
-      const rowLabels = getRowLabels(group, ctx);
-      const entity = detectRowEntity(sheetName, rowLabels);
+    if (isGrouped) {
+      // For grouped steps: "For each X: ColumnHeader = expression"
+      // Don't list all row labels - just show count
+      const entity = detectRowEntity(sheetName, getRowLabels(group.slice(0, 3), ctx));
       const colHeader = ctx.columnLabels.get(`${sheetName}!${col}`) ?? cellAddr;
 
-      if (rowLabels.length > 0) {
-        finalExplanation = `For each ${entity} (${rowLabels.join(', ')}): ${colHeader} = ${explanation}`;
-      } else {
-        finalExplanation = `For each ${entity}: ${colHeader} = ${explanation}`;
-      }
+      finalExplanation = `For each ${entity}: ${colHeader} = ${explanation}`;
       displayLabel = colHeader;
       processedPatterns.add(pattern);
+    } else if (outputSet.has(address)) {
+      // For top-level outputs: use combined row label + column header
+      displayLabel = getCombinedLabel(ctx, sheetName, col, row);
+      finalExplanation = `${displayLabel} = ${explanation}`;
     } else {
-      // Single formula
+      // Single formula (intermediate step)
       displayLabel = ctx.labels.get(address) ?? cellAddr;
       finalExplanation = `${displayLabel} = ${explanation}`;
     }
@@ -893,22 +937,88 @@ export function generateExplanationReport(
       formula: `=${formula}`,
       explanation: finalExplanation,
       value: formattedValue,
-      isOutput: outputSet.has(address),
+      isOutput: outputSet.has(address) && !isGrouped,
     };
     if (displayLabel !== cellAddr) {
       result.label = displayLabel;
     }
 
-    if (outputSet.has(address)) {
+    // Put in results only if it's a top-level output (not grouped)
+    // Grouped formulas go to steps even if they're technically outputs
+    if (outputSet.has(address) && !isGrouped) {
       results.push(result);
     } else {
       steps.push(result);
     }
   }
 
-  // Build overview
-  const inputCount = settings.length + tableInputs.reduce((sum, t) => sum + t.count, 0);
-  const overview = `It takes ${inputCount} thing${inputCount === 1 ? '' : 's'} you type in and works out ${results.length} result${results.length === 1 ? '' : 's'}.`;
+  // Build overview - user-friendly description
+  // Count results on "result sheets" (like Summary) separately from per-row calcs on "data sheets"
+
+  // Count top-level results: formulas on result sheets + non-grouped outputs on data sheets
+  let topLevelResultCount = 0;
+  for (const sheetName of resultSheets) {
+    const info = sheetFormulaInfo.get(sheetName);
+    if (info) {
+      topLevelResultCount += info.formulaCount;
+    }
+  }
+  // Also count results that are on data sheets but aren't grouped (like Grand Totals)
+  topLevelResultCount += results.filter((r) => dataSheets.has(r.cell.split('!')[0] ?? '')).length;
+
+  // Count per-row calculations: distinct formula columns on data sheets
+  let perRowCalcCount = 0;
+  let primaryDataSheet = '';
+  for (const sheetName of dataSheets) {
+    const info = sheetFormulaInfo.get(sheetName);
+    if (info) {
+      perRowCalcCount += info.colsWithFormulas.size;
+      if (!primaryDataSheet) primaryDataSheet = sheetName;
+    }
+  }
+
+  // Estimate row count per table based on input count and typical columns
+  const estimateRowCount = (inputCount: number): number => {
+    // Typical tables have 5-10 columns of input data
+    // For small counts, assume fewer columns
+    if (inputCount < 20) return inputCount;
+    if (inputCount < 100) return Math.round(inputCount / 5);
+    return Math.round(inputCount / 5); // Assume ~5 input columns per row
+  };
+
+  // Build a natural overview
+  let overview: string;
+
+  if (settings.length > 0 && tableInputs.length > 0) {
+    // Has both settings and table data
+    const tableDesc = tableInputs
+      .map((t) => {
+        // Use singular/plural correctly
+        const entity = detectRowEntity(t.tableName, []).replace(/s$/, '');
+        const rowCount = estimateRowCount(t.count);
+        return `a table of ${rowCount} ${entity}${rowCount === 1 ? '' : 's'}`;
+      })
+      .join(' and ');
+
+    overview = `It uses ${settings.length} setting${settings.length === 1 ? '' : 's'} and ${tableDesc}, and works out ${topLevelResultCount} result${topLevelResultCount === 1 ? '' : 's'}.`;
+
+    if (perRowCalcCount > 0) {
+      const entity = detectRowEntity(primaryDataSheet || (tableInputs[0]?.tableName ?? ''), []);
+      overview += ` It also calculates ${perRowCalcCount} value${perRowCalcCount === 1 ? '' : 's'} for each ${entity}.`;
+    }
+  } else if (tableInputs.length > 0) {
+    // Just table data
+    const tableDesc = tableInputs
+      .map((t) => {
+        const rowCount = estimateRowCount(t.count);
+        return `${rowCount} ${t.tableName.toLowerCase()}`;
+      })
+      .join(' and ');
+    overview = `It takes ${tableDesc} and works out ${topLevelResultCount} result${topLevelResultCount === 1 ? '' : 's'}.`;
+  } else {
+    // Just settings
+    overview = `It takes ${settings.length} setting${settings.length === 1 ? '' : 's'} and works out ${topLevelResultCount} result${topLevelResultCount === 1 ? '' : 's'}.`;
+  }
 
   return {
     overview,
