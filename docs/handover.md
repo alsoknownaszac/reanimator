@@ -13,7 +13,7 @@ This document describes what is real, what is configured, what the known limits 
 ### Core functionality (deployed and passing gate)
 
 - **Upload and analysis:** `.xlsx` / `.xls` files up to 10 MB parsed via SheetJS, dependency graph built, inputs and outputs inferred
-- **Code generation:** TypeScript `model.ts` with 18 supported functions (SUM, IF, ROUND, AVERAGE, SUMIF, COUNTIF, ABS, MIN, MAX, AND, PMT, PV, LEFT, RIGHT, LEN, FIND, VLOOKUP, EDATE), zero runtime dependencies, compiles with `tsc --strict`
+- **Code generation:** TypeScript `model.ts` with 82 supported functions (list: `src/domain/supported-functions.ts`), zero runtime dependencies, compiles with `tsc --strict`
 - **Proof:** Cached-value check (generated code vs Excel's saved values) + scenario check (generated code vs HyperFormula across random inputs)
 - **Health:** `HARDCODED_CONSTANT` detector flags suspicious hard-coded values when neighboring cells reference a common input
 - **Download:** Zip package with `model.ts`, `model.test.ts`, `proof.json`, `health.json`, `README.md`, `package.json`, `server.ts`
@@ -119,7 +119,7 @@ The Reanimator Power can be installed in Kiro as a plugin. See `docs/kiro-power.
 
 ### Supported constructs
 
-- **Functions:** 18 of 400+ Excel functions (see README.md for list). Unsupported functions are detected and listed in the `unsupported` array with reason `UNSUPPORTED_FUNCTION`.
+- **Functions:** 82 Excel functions (list: `src/domain/supported-functions.ts`). Unsupported functions are detected and listed in the `unsupported` array with reason `UNSUPPORTED_FUNCTION`.
 - **Formulas:** Arithmetic, comparison, concatenation operators; cell/range/cross-sheet/named references. No array formulas, LAMBDA, or dynamic arrays.
 - **Date system:** 1900 or 1904 detected from workbook, leap-year bug (1900 as leap year) honored for compatibility
 - **Number precision:** 15 significant digits (Excel's limit), relative tolerance 1e-9 for comparisons
@@ -139,15 +139,15 @@ The Reanimator Power can be installed in Kiro as a plugin. See `docs/kiro-power.
 
 One documented difference: **ROUND with 15-digit precision** (GOLD-01 Invoice!D2). Excel's ROUND applies 15-significant-digit precision before rounding, causing intermediate floating-point representation differences. Our implementation follows Excel's behavior; HyperFormula may differ by ±0.01 in <0.1% of ROUND scenarios.
 
-**Classification:** Acceptable (we match Excel, not HyperFormula).
+**Classification:** Not yet classified by the owner. Evidence: `docs/evidence/known-differences.md`.
 
 ### Quarantined property tests
 
-**Count:** 18 of 31 property tests are quarantined (skipped) pending review.
+**Count:** 26 of 98 property tests are quarantined (skipped) pending review (measured 2026-12-03, `npm run test:property`: 72 passed, 26 skipped).
 
 **Reason:** Extended property testing (10,000+ runs) of financial functions (PMT, PV), date functions (EDATE), and aggregation functions (AVERAGE, MIN, MAX, SUMIF, COUNTIF) revealed occasional numeric precision or date arithmetic mismatches between our implementation and HyperFormula. The mismatches appear in <1% of scenarios and may be due to HyperFormula's internal representation differences or our emitted helper edge cases.
 
-**Risk:** These 18 functions are still shipped and used in production. The 99.5% corpus proof rate reflects **only** cells using the 15 non-quarantined functions. Spreadsheets using quarantined functions may have higher counterexample rates.
+**Risk:** The functions covered by quarantined tests are still shipped and used in production. The 99.5% corpus proof rate reflects **only** cells using the 15 non-quarantined functions. Spreadsheets using quarantined functions may have higher counterexample rates.
 
 **Next step:** Investigate each quarantined function's failures with HyperFormula maintainer input or LibreOffice cross-check.
 

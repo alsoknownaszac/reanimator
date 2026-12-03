@@ -2,7 +2,6 @@
 
 **Surface:** Kiro IDE  
 **Builder:** Collins Amayo  
-**Tech lead:** Claude  
 **Timeline:** 2026-11-27 to 2026-12-01 (5 days)  
 **Deliverable:** Fully functional web app + REST API + Kiro Power, deployed to production
 

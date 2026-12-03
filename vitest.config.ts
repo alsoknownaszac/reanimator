@@ -8,6 +8,7 @@ export default defineConfig({
       '**/node_modules/**',
       '**/.{idea,git,cache,output,temp}/**',
       'test/property/**',
+      'test/flow/**',
     ],
   },
 });

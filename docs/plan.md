@@ -1,6 +1,6 @@
 # Reanimator — Build Plan (compressed planning set)
 
-Status: v1 · 2026-11-27 · Owner: Collins Amayo · Tech lead: Claude · Builder: Kiro
+Status: v1 · 2026-11-27 · Owner: Collins Amayo · Builder: Kiro
 Deadline: Kiroween 2026 submission, Fri 2026-12-04 2:00 PM PT (11:00 PM Lagos). Target submit: Thu 2026-12-03.
 
 This single document replaces the separate brief / PRD / user stories / architecture / API contract / test plan / DoD for the hackathon, because 6 working days remain. It is the source of truth for the build. `docs/build-sequence.md` holds the ordered steps and their requirements. Owner decisions are in §10.

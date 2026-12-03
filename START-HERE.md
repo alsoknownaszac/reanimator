@@ -65,7 +65,7 @@ Kiro's spec flow is three gated files: requirements → design → tasks. We've 
 Read .kiro/steering/*.md first. Then open the spec at .kiro/specs/spike-01-formula-coverage/. The requirements.md is already written and approved by the product owner; do not change it. Generate design.md for it, following docs/spike-plan.md exactly. Constraints: all code under spike/ and scripts/ only; nothing under src/; no network access except the corpus download URL recorded in scripts/fetch-corpus.sh; tests first for every task; every number in the report must come from a command whose output is recorded. If any requirement is ambiguous or conflicts with the spike plan, stop and list the questions instead of guessing.
 ```
 
-## Step 4 — Things I (Claude) do in parallel while Kiro runs
+## Step 4 — Things the tech lead does in parallel while Kiro runs
 
 - Competitor check → `docs/competitors.md`
 - Stage 2–4 documents (brief, product review, PRD, user stories), ready for your approval on day 2

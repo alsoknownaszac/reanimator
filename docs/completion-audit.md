@@ -2,7 +2,6 @@
 
 **Date:** 2026-12-01  
 **Builder:** Collins Amayo  
-**Tech lead:** Claude  
 **Auditor:** Kiro (Step 10)
 
 This document audits every "Must" item in `docs/plan.md` §3 against the evidence in the repository and deployed system.

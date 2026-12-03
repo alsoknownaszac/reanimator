@@ -27,7 +27,7 @@ Upload a `.xlsx` file, review the inferred inputs and outputs, and download a Ty
 
 **On 47 of 50 real Enron corporate spreadsheets**, the generated code reproduced **59,246 of 59,545** supported formula cells (**99.5%**) against the values Excel saved. This excludes cells using unsupported functions or depending on them.
 
-**Source:** [docs/evidence/corpus-proof.md](docs/evidence/corpus-proof.md) (2026-12-01, seed 20261130)
+**Source:** [docs/evidence/corpus-proof.md](docs/evidence/corpus-proof.md) (2026-12-01, seed 20261130; measured with the 18-function set supported at that date, not re-run since the set grew to 82)
 
 ---
 
@@ -84,13 +84,13 @@ Use Reanimator from inside Kiro (IDE, CLI, Web) via MCP. The Power exposes three
 
 ## How it's tested
 
-| Suite       | Tests               | Description                                                                    |
-| ----------- | ------------------- | ------------------------------------------------------------------------------ |
-| Unit        | 149                 | Tokenizer, parser, graph, codegen helpers, detectors, comparison               |
-| Integration | 15                  | API routes, error handling, OpenAPI drift                                      |
-| Flow        | 6                   | Full journeys (upload → reanimate → download → compute) on each golden fixture |
-| Property    | 31 (20 quarantined) | Round-trip, oracle equivalence (HyperFormula), mutation detection              |
-| Golden      | 5                   | GOLD-01..05 fixture workbooks (pricing, loan, payroll, errors, unsupported)    |
+Counts measured 2026-12-03:
+
+| Suite                      | Command                 | Tests                     | Runs in              |
+| -------------------------- | ----------------------- | ------------------------- | -------------------- |
+| Unit + integration         | `npm test`              | 488 in 56 files           | pre-push hook and CI |
+| Flow + load (timing-based) | `npm run test:flow`     | 9 in 2 files              | CI                   |
+| Property (fast-check)      | `npm run test:property` | 72 passed, 26 quarantined | CI                   |
 
 **Gate:** `format:check && lint && typecheck && test && test:flow && test:property && openapi:check && build`
 
@@ -113,7 +113,7 @@ Use Reanimator from inside Kiro (IDE, CLI, Web) via MCP. The Power exposes three
 3. Same file bytes + same overrides + same seed → byte-identical generated code and proof
 4. A cell is reported "reproduced" only if its cached-value check matched
 
-**Supported functions (18):** SUM, IF, ROUND, AVERAGE, SUMIF, COUNTIF, ABS, MIN, MAX, AND, PMT, PV, LEFT, RIGHT, LEN, FIND, VLOOKUP, EDATE
+**Supported functions (82):** the full list is in [`src/domain/supported-functions.ts`](src/domain/supported-functions.ts) (single source of truth). Deliberately unsupported: TODAY, NOW, RAND, RANDBETWEEN, OFFSET, INDIRECT, TEXT, spilling array formulas.
 
 **Excel semantics implemented:** Blank→0/"" coercion, boolean coercion, tagged error propagation, ROUND half away from zero, 1900 date serials (including leap-year bug), type-based comparison rules
 
@@ -134,11 +134,11 @@ Reanimator was built using **Kiro IDE** with spec-driven development, steering, 
 ## Known limits
 
 - **File size:** ≤ 10 MB
-- **Functions:** 18 functions supported (see above); XNPV, XIRR, INDEX, MATCH, and 300+ others are unsupported
+- **Functions:** 82 functions supported (see above); others (for example XNPV, XIRR) are listed as not converted, with the cell
 - **Constructs:** No VBA (detected, not converted), array formulas, LAMBDA, external links, or volatile functions
 - **Storage:** In-memory cache cleared on restart; results expire after 24 h
 - **Hosting:** Render Free tier has cold start (~30 s)
-- **Property tests:** 18 of 31 property tests are quarantined pending further review (see [docs/handover.md](docs/handover.md))
+- **Property tests:** 26 of 98 property tests are quarantined (skipped) pending review, measured 2026-12-03 (see [docs/handover.md](docs/handover.md))
 
 ---
 
@@ -168,5 +168,4 @@ Reanimator uses HyperFormula (GPLv3) as an oracle for scenario checking, which r
 **Built for:** Kiroween 2026 Hackathon (Frankenstein category)  
 **Deadline:** 2026-12-04 2:00 PM PT  
 **Builder:** Collins Amayo ([@alsoknownaszac](https://github.com/alsoknownaszac))  
-**Tech lead:** Claude  
 **Built with:** Kiro IDE

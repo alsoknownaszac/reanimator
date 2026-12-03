@@ -1,7 +1,7 @@
 # Step 08 Audit: Reanimator Kiro Power
 
 Audit date: 2026-12-03
-Auditor: Kiro (Claude Sonnet 4.5)
+Auditor: Kiro
 
 ## 1. What was checked and how
 

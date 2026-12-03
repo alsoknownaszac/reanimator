@@ -1,6 +1,6 @@
 # Reanimator — Stage 1: Understanding and Product Framing
 
-Status: v1 · 2026-11-17 · Owner: Collins Amayo (product owner) · Tech lead: Claude · Builder: Kiro
+Status: v1 · 2026-11-17 · Owner: Collins Amayo (product owner) · Builder: Kiro
 Gate: ⛔ Owner approval required before Stage 2.
 
 ---
@@ -78,7 +78,7 @@ Screens the API must serve (frontend phase): upload, input/output confirmation, 
 | 2026-11-16 | Hosting: Render Free (web) + Neon Free (DB) + GitHub Actions (heavy checks). Revisit paid Render Standard on day 10 if real-time LibreOffice checks are wanted                     | Collins |
 | 2026-11-16 | Licence: GPLv3 (required by HyperFormula)                                                                                                                                          | Collins |
 | 2026-11-16 | No AI provider on the web app for the hackathon; macro explanation lives in the Kiro Power where Kiro's model does the work                                                        | Collins |
-| 2026-11-16 | Team: solo (Collins) with Kiro as builder and Claude as tech lead                                                                                                                  | Collins |
+| 2026-11-16 | Team: solo (Collins) with Kiro as builder and a separate tech lead                                                                                                                 | Collins |
 | 2026-11-17 | Primary user: developer handed a critical spreadsheet; secondary: spreadsheet owner                                                                                                | Collins |
 | 2026-11-17 | Generated code: TypeScript only; delivered as zip download (web) and written into the developer's project (Kiro Power)                                                             | Collins |
 | 2026-11-17 | Build in Kiro (IDE), with Kiro specs, steering, hooks, MCP and property-based tests; Kiro Crew evaluated on day 3 once docs are checked                                            | Collins |

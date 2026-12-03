@@ -63,7 +63,7 @@ Purpose: replace guesses with measured numbers before committing three weeks.
 3. Ask Kiro to derive a property-based test from requirement R2 ("WHEN a supported formula is evaluated THE SYSTEM SHALL produce the cached Excel value"). Record whether it works and what the generated test looks like.
 4. Note what Crew and Powers currently offer in the installed Kiro version (menu names, docs links). Record in `spike/out/kiro-notes.md`.
 
-### F. Competitor check — ~2 hours, day 1, by Claude (not Kiro)
+### F. Competitor check — ~2 hours, day 1, by the tech lead (not Kiro)
 
 SpreadsheetWeb, Causal, Rows, Coefficient, Mito, Airtable formula export, "xlsx to code" tools, formulas.js, SheetJS Pro, Microsoft Power Fx. Record: what each does, whether it (a) produces owned code, (b) proves equivalence, (c) detects errors. Output `docs/competitors.md`.
 

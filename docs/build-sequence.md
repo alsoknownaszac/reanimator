@@ -1,6 +1,6 @@
 # Reanimator — Build Sequence
 
-Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner running Kiro (IDE) as builder, Claude as tech lead reviewing every Report.
+Status: v1 · 2026-11-30 · Source: `docs/plan.md` · Delivery model: one owner running Kiro (IDE) as builder, with a tech lead reviewing every Report.
 
 **Compressed schedule (owner-approved 2026-11-30):**
 
