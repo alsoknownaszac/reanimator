@@ -14,6 +14,8 @@ import { compileWorkbook } from '../../domain/codegen/compiler.js';
 import { buildAnalysis } from '../../domain/analysis/builder.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
+import { workbookSummarySchema } from '../schemas/summary.js';
+import { summarizeWorkbook } from '../../domain/explain/summary.js';
 
 export async function analysesRoutes(
   app: FastifyInstance,
@@ -96,6 +98,7 @@ export async function analysesRoutes(
                 },
               },
               expiresAt: { type: 'string' },
+              summary: workbookSummarySchema,
             },
           },
         },
@@ -205,6 +208,7 @@ export async function analysesRoutes(
 
       // Build Analysis response
       const analysis = buildAnalysis(id, data.filename, workbook, graph, analysisData, ir);
+      analysis.summary = summarizeWorkbook(workbook, graph, analysisData, ir.inputs);
 
       // Store
       store.set(id, buffer, analysis);
@@ -240,6 +244,7 @@ export async function analysesRoutes(
               outputs: { type: 'array' },
               unsupported: { type: 'array' },
               expiresAt: { type: 'string' },
+              summary: workbookSummarySchema,
             },
           },
         },

@@ -21,6 +21,7 @@
     "fixtures:export": "tsx test/fixtures/build.ts",
     "proof:corpus": "tsx scripts/proof-corpus.ts",
     "test:flow": "vitest run -c vitest.flow.config.ts",
+    "test:e2e": "npm run build && playwright test",
     "test:property": "vitest run -c vitest.property.config.ts",
     "smoke": "tsx scripts/smoke.ts",
     "build": "tsc -p tsconfig.json",
@@ -43,6 +44,7 @@
     "pre-push": "npm run typecheck && npm test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/supertest": "^7.2.1",

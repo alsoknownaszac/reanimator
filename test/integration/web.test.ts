@@ -50,6 +50,20 @@ describe('TC-WEB-01: Web UI', () => {
     expect(res.headers['content-type']).toMatch(/javascript/);
   });
 
+  it('TC-WEB-02: serves the zip library from our own origin (code preview needs it under CSP)', async () => {
+    const res = await request.get('/vendor/jszip.min.js');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/javascript/);
+  });
+
+  it('TC-WEB-03: pages load no scripts from other origins (CSP would block them)', async () => {
+    for (const page of ['/', '/app', '/guide', '/privacy', '/terms']) {
+      const res = await request.get(page);
+      const externalScripts = res.text.match(/<script[^>]+src="https?:\/\/[^"]+"/g) ?? [];
+      expect(externalScripts, page).toEqual([]);
+    }
+  });
+
   it('should have strict CSP allowing only Google Fonts', async () => {
     const res = await request.get('/');
     expect(res.status).toBe(200);

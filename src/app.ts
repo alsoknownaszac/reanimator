@@ -12,6 +12,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
 import { type Env } from './config/env.js';
 import { createWorkerPool, type WorkerPoolService } from './services/worker-pool.js';
 import { errorHandler } from './http/plugins/error-handler.js';
@@ -25,6 +26,9 @@ import { computeRoutes } from './http/routes/compute.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+const require = createRequire(import.meta.url);
+// Zip library for the in-browser code preview, served same-origin so the CSP allows it
+const jszipDir = dirname(require.resolve('jszip/dist/jszip.min.js'));
 
 export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
   // Create worker pool if not provided (tests can inject a mock)
@@ -118,6 +122,13 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
     prefix: '/',
     extensions: ['html'],
     index: ['index.html'],
+  });
+
+  fastify.register(fastifyStatic, {
+    root: jszipDir,
+    prefix: '/vendor/',
+    decorateReply: false,
+    allowedPath: (pathName) => pathName === '/jszip.min.js',
   });
 
   // Static files (demo/ samples)

@@ -123,6 +123,8 @@ export async function reanimateRoutes(
                           properties: {
                             tableName: { type: 'string' },
                             count: { type: 'number' },
+                            rows: { type: 'number' },
+                            columns: { type: 'number' },
                           },
                         },
                       },
@@ -153,6 +155,13 @@ export async function reanimateRoutes(
                         explanation: { type: 'string' },
                         value: { type: 'string' },
                         isOutput: { type: 'boolean' },
+                        perRow: {
+                          type: 'object',
+                          properties: {
+                            entity: { type: 'string' },
+                            count: { type: 'number' },
+                          },
+                        },
                       },
                     },
                   },

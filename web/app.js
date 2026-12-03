@@ -25,7 +25,9 @@ const ERROR_MESSAGES = {
     "We couldn't read this spreadsheet. Make sure it's a valid Excel file and try again.",
   NO_FORMULAS:
     "This spreadsheet doesn't contain any formulas. Upload a file with formulas to convert to code.",
-  ANALYSIS_NOT_FOUND: 'Analysis not found. Please try uploading again.',
+  ANALYSIS_NOT_FOUND: 'The server restarted and no longer has your file. Please upload it again.',
+  CSV_FILE:
+    "CSV files only keep the numbers, not the formulas behind them, so there's nothing to convert. Upload the original Excel file (.xlsx). From Google Sheets: File → Download → Microsoft Excel.",
   INVALID_CELL_REF: 'Invalid cell reference.',
   NOTHING_TO_GENERATE: 'Nothing to generate.',
   NOT_REANIMATED: 'Analysis not reanimated yet.',
@@ -66,6 +68,14 @@ const PROGRESS_STAGES = [
 // Cold-start check - improved to dismiss banners immediately
 let healthCheckInterval = null;
 let serverReady = false;
+
+function stopHealthPolling() {
+  healthPollStopped = true;
+  if (healthCheckInterval) {
+    clearInterval(healthCheckInterval);
+    healthCheckInterval = null;
+  }
+}
 
 async function checkServerHealth() {
   try {
@@ -111,6 +121,7 @@ function showSlowBanner() {
     const startTime = Date.now();
 
     healthCheckInterval = setInterval(async () => {
+      if (healthPollStopped) return;
       const ready = await checkServerHealth();
       if (ready) return;
 
@@ -119,14 +130,10 @@ function showSlowBanner() {
         showSlowBanner();
       }
 
-      // Give up after 90 seconds
+      // After 90 seconds stop polling; the slow banner stays until the server answers
       if (Date.now() - startTime > 90000) {
         clearInterval(healthCheckInterval);
         healthCheckInterval = null;
-        const banner = document.getElementById('wakeupBanner');
-        if (banner) {
-          banner.innerHTML = '<span>Server is taking longer than expected. Please refresh.</span>';
-        }
       }
     }, 3000);
   }
@@ -251,7 +258,7 @@ async function loadSample(sample) {
     const blob = await res.blob();
     const file = new File([blob], sample, { type: blob.type });
     await handleFile(file);
-  } catch (_err) {
+  } catch {
     showError(uploadError, 'Failed to load sample');
   } finally {
     buttons.forEach((b) => (b.disabled = false));
@@ -261,6 +268,10 @@ async function loadSample(sample) {
 // Handle file upload
 async function handleFile(file) {
   if (uploadError) uploadError.classList.add('hidden');
+  if (/\.csv$/i.test(file.name) || file.type === 'text/csv') {
+    showError(uploadError, 'CSV_FILE');
+    return;
+  }
   if (dropZone) dropZone.classList.add('loading');
 
   // Store file for potential re-upload
@@ -270,13 +281,10 @@ async function handleFile(file) {
   formData.append('file', file);
 
   try {
-    const res = await fetch(`${API_BASE}/v1/analyses`, {
+    const res = await apiFetch(`${API_BASE}/v1/analyses`, {
       method: 'POST',
       body: formData,
     });
-
-    // Hide banners on successful request
-    hideBanners();
 
     if (!res.ok) {
       const error = await res.json();
@@ -299,42 +307,82 @@ async function handleFile(file) {
 
     const step2 = document.getElementById('step2');
     if (step2) step2.scrollIntoView({ behavior: 'smooth' });
-  } catch (_err) {
+  } catch {
     showError(uploadError, 'Network error or server unavailable');
   } finally {
     if (dropZone) dropZone.classList.remove('loading');
   }
 }
 
-// Re-upload file and retry operation (for 404 after server restart)
-async function reuploadAndRetry(operation) {
-  if (!currentFile) {
-    throw new Error('No file to re-upload');
-  }
+// ---- API calls with recovery -------------------------------------------------
+// The free server sleeps and restarts, which wipes its in-memory store. We keep the
+// File the person chose; when the server says it no longer knows the analysis
+// (404 ANALYSIS_NOT_FOUND) or the conversion (409 NOT_REANIMATED), we re-upload,
+// re-convert if needed, and retry once.
+let healthPollStopped = false;
 
-  // Show re-checking message
+async function apiFetch(url, options) {
+  const res = await fetch(url, options);
+  // Any answer from the server means it is awake: clear the waking banners for good.
+  hideBanners();
+  stopHealthPolling();
+  return res;
+}
+
+async function errorCode(res) {
+  try {
+    const body = await res.clone().json();
+    return body?.error?.code;
+  } catch {
+    return undefined;
+  }
+}
+
+function postReanimate() {
+  return apiFetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scenarios: 100 }),
+  });
+}
+
+async function uploadCurrentFile() {
+  const formData = new FormData();
+  formData.append('file', currentFile);
+  const res = await apiFetch(`${API_BASE}/v1/analyses`, { method: 'POST', body: formData });
+  if (!res.ok) {
+    const err = new Error('Re-upload failed');
+    err.code = await errorCode(res);
+    throw err;
+  }
+  const analysis = await res.json();
+  currentAnalysisId = analysis.id;
+  currentAnalysis = analysis;
+  return analysis;
+}
+
+/**
+ * Run a request; if the server lost our file, re-upload (and re-convert when the
+ * request needs a conversion) and retry once.
+ */
+async function withRecovery(makeRequest, { needsResult = false } = {}) {
+  const res = await makeRequest();
+  if (!currentFile) return res;
+  const code = res.status === 404 || res.status === 409 ? await errorCode(res) : undefined;
+  const lostAnalysis = code === 'ANALYSIS_NOT_FOUND';
+  const lostResult = needsResult && code === 'NOT_REANIMATED';
+  if (!lostAnalysis && !lostResult) return res;
+
   const banner = document.getElementById('recheckBanner');
   if (banner) banner.classList.remove('hidden');
-
   try {
-    const formData = new FormData();
-    formData.append('file', currentFile);
-
-    const res = await fetch(`${API_BASE}/v1/analyses`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!res.ok) {
-      throw new Error('Re-upload failed');
+    if (lostAnalysis) await uploadCurrentFile();
+    if (needsResult) {
+      const r = await postReanimate();
+      if (!r.ok) return r;
+      currentResult = await r.json();
     }
-
-    const analysis = await res.json();
-    currentAnalysisId = analysis.id;
-    currentAnalysis = analysis;
-
-    // Now retry the operation
-    return await operation();
+    return await makeRequest();
   } finally {
     if (banner) banner.classList.add('hidden');
   }
@@ -357,61 +405,76 @@ function formatFriendlyLabel(label) {
     .trim();
 }
 
-// Format value for display (non-technical)
+// Format value for display, driven by the cell's Excel number format
+function isDateFormat(format) {
+  if (!format) return false;
+  const bare = format
+    .replace(/"[^"]*"/g, '')
+    .replace(/\\./g, '')
+    .replace(/\[[^\]]*\]/g, '');
+  return /[dy]/i.test(bare) || /m{3,}/i.test(bare) || /(^|[^h:])mm?[/\-.]/i.test(bare);
+}
+
+function formatDecimals(format) {
+  const m = format && format.match(/\.(0+)/);
+  return m ? m[1].length : 0;
+}
+
 function formatDisplayValue(value, format) {
-  if (value === undefined || value === null) return '(blank)';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (value === undefined || value === null || value === '') return '(blank)';
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+  if (typeof value === 'object' && value.error) return String(value.error);
+  if (typeof value !== 'number') return String(value);
 
-  if (typeof value === 'number') {
-    // Check if this looks like an Excel date serial (between 1900 and 2200 as dates)
-    if (value > 25569 && value < 109574 && (!format || !format.includes('%'))) {
-      // Could be a date - check if format suggests date
-      if (format && (format.includes('d') || format.includes('m') || format.includes('y'))) {
-        return formatDateSerial(value);
-      }
-      // If value is > 40000, it's likely a date (after 2009)
-      if (value > 40000 && value < 60000) {
-        return formatDateSerial(value);
-      }
-    }
-
-    // Format with currency if format suggests it
-    if (format && format.includes('$')) {
-      return (
-        '$' + value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-      );
-    }
-
-    // Format as percentage if format suggests it
-    if (format && format.includes('%')) {
-      return (value * 100).toFixed(1) + '%';
-    }
-
-    // Large numbers with commas
-    if (Math.abs(value) >= 1000) {
-      return value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    }
-
-    if (Number.isInteger(value)) return String(value);
-    return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (isDateFormat(format)) return formatDateSerial(value);
+  if (format && format.includes('%')) return (value * 100).toFixed(formatDecimals(format)) + '%';
+  if (format && format.includes('$')) {
+    const d = formatDecimals(format);
+    return (
+      '$' + value.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+    );
   }
-
-  return String(value);
+  if (format && /[#0]/.test(format)) {
+    const d = formatDecimals(format);
+    return value.toLocaleString('en-US', {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+      useGrouping: format.includes(','),
+    });
+  }
+  if (Number.isInteger(value)) {
+    return Math.abs(value) >= 10000 ? value.toLocaleString('en-US') : String(value);
+  }
+  return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// Convert Excel serial date to readable date
+// Excel serial date → "Dec 1, 2026" (UTC so the day never shifts)
 function formatDateSerial(serial) {
-  // Excel dates: days since Dec 30, 1899
-  const date = new Date((serial - 25569) * 86400 * 1000);
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const date = new Date(Math.round((serial - 25569) * 86400 * 1000));
+  return date.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
-// Check if a value is likely a date serial
-function isLikelyDateSerial(value) {
-  return typeof value === 'number' && value > 40000 && value < 60000;
+function outputFormat(cell) {
+  return currentAnalysis?.summary?.results?.formats?.[cell];
 }
 
-// Show analysis (Review step) - Non-technical friendly
+// Show analysis (Review step): built from the server's plain-English summary
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function plural(n, word) {
+  return `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+}
+
 function showAnalysis(analysis) {
   const fileNameEl = document.getElementById('fileName');
   const sheetCountEl = document.getElementById('sheetCount');
@@ -419,225 +482,159 @@ function showAnalysis(analysis) {
 
   if (fileNameEl) fileNameEl.textContent = analysis.fileName;
   if (sheetCountEl) sheetCountEl.textContent = analysis.sheets.length;
-  if (formulaCellsEl) formulaCellsEl.textContent = analysis.formulaCells;
+  if (formulaCellsEl) formulaCellsEl.textContent = analysis.formulaCells.toLocaleString('en-US');
 
-  // Build the review content
   const reviewContent = document.getElementById('reviewContent');
   if (!reviewContent) return;
-
   reviewContent.innerHTML = '';
 
-  // 1. Settings you can change (single-cell inputs - detect from explanation later, for now use heuristics)
-  const settingsSection = document.createElement('div');
-  settingsSection.className = 'review-section';
+  const summary = analysis.summary || {
+    settings: [],
+    tables: [],
+    results: { count: 0, sheets: [], perRow: [] },
+  };
 
-  // Detect settings vs table data by looking for patterns
-  const settingsInputs = [];
-  const tableInputs = new Map(); // sheet -> inputs
-
-  for (const input of analysis.inputs) {
-    const sheetName = input.cell.split('!')[0];
-    // Heuristic: Settings sheet or first row of a sheet with few cells = settings
-    const isSettings =
-      sheetName.toLowerCase().includes('setting') ||
-      sheetName.toLowerCase().includes('config') ||
-      (input.label && !input.label.match(/^[A-Z]{2,}/)); // Not a lease-like ID
-
-    if (isSettings) {
-      settingsInputs.push(input);
-    } else {
-      if (!tableInputs.has(sheetName)) {
-        tableInputs.set(sheetName, []);
-      }
-      tableInputs.get(sheetName).push(input);
+  // 1. Settings you can change
+  if (summary.settings.length > 0) {
+    const section = el('div', 'review-section');
+    section.appendChild(el('h3', 'review-section__title', 'Settings you can change'));
+    const list = el('div', 'settings-list');
+    const visible = summary.settings.slice(0, 12);
+    for (const setting of visible) {
+      const item = el('div', 'settings-item');
+      item.appendChild(el('span', 'settings-item__label', setting.label));
+      item.appendChild(el('span', 'settings-item__value', setting.display));
+      list.appendChild(item);
     }
-  }
-
-  // Show settings
-  if (settingsInputs.length > 0) {
-    const settingsHeader = document.createElement('h3');
-    settingsHeader.className = 'review-section__title';
-    settingsHeader.textContent = 'Settings you can change';
-    settingsSection.appendChild(settingsHeader);
-
-    const settingsList = document.createElement('div');
-    settingsList.className = 'settings-list';
-
-    for (const input of settingsInputs) {
-      const item = document.createElement('div');
-      item.className = 'settings-item';
-
-      const label = document.createElement('span');
-      label.className = 'settings-item__label';
-      label.textContent = formatFriendlyLabel(input.label) || input.id;
-
-      const value = document.createElement('span');
-      value.className = 'settings-item__value';
-      value.textContent = formatDisplayValue(input.value);
-
-      item.appendChild(label);
-      item.appendChild(value);
-      settingsList.appendChild(item);
+    section.appendChild(list);
+    if (summary.settings.length > visible.length) {
+      section.appendChild(
+        el('p', 'text-muted', `+ ${summary.settings.length - visible.length} more settings`),
+      );
     }
-
-    settingsSection.appendChild(settingsList);
-    reviewContent.appendChild(settingsSection);
+    reviewContent.appendChild(section);
   }
 
   // 2. Data tables
-  if (tableInputs.size > 0) {
-    const tableSection = document.createElement('div');
-    tableSection.className = 'review-section';
-
-    const tableHeader = document.createElement('h3');
-    tableHeader.className = 'review-section__title';
-    tableHeader.textContent = 'Data tables';
-    tableSection.appendChild(tableHeader);
-
-    for (const [sheetName, inputs] of tableInputs) {
-      // Count unique rows
-      const rows = new Set(inputs.map((i) => i.cell.match(/\d+$/)?.[0])).size;
-      // Get column headers
-      const cols = [
-        ...new Set(
-          inputs.map((i) => {
-            const label = formatFriendlyLabel(i.label);
-            if (label) {
-              // Extract just the column part (after the row ID)
-              const parts = label.split(' ');
-              return parts.length > 1 ? parts.slice(1).join(' ') : label;
-            }
-            return i.cell.match(/[A-Z]+/)?.[0];
-          }),
+  if (summary.tables.length > 0) {
+    const section = el('div', 'review-section');
+    section.appendChild(el('h3', 'review-section__title', 'Data tables'));
+    for (const table of summary.tables) {
+      const info = el('div', 'table-info');
+      const line = el('p');
+      line.appendChild(el('strong', '', table.sheet));
+      line.appendChild(
+        document.createTextNode(
+          `: ${plural(table.rows, 'row')} × ${plural(table.columns.length, 'column')} `,
         ),
-      ].slice(0, 7);
+      );
+      line.appendChild(el('span', 'text-muted', `(${table.columns.join(', ')})`));
+      info.appendChild(line);
 
-      const tableInfo = document.createElement('div');
-      tableInfo.className = 'table-info';
-      tableInfo.innerHTML = `
-        <strong>${escapeHtml(sheetName)}</strong>: ${rows} rows × ${cols.length} columns
-        <span class="text-muted">(${cols.join(', ')}${cols.length < inputs.length / rows ? ', …' : ''})</span>
-      `;
-
-      // Add "Show first 10 rows" toggle
-      const toggleBtn = document.createElement('button');
-      toggleBtn.className = 'btn btn--ghost btn--sm';
-      toggleBtn.textContent = 'Show first 10 rows';
+      const toggleBtn = el(
+        'button',
+        'btn btn--ghost btn--sm',
+        `Show first ${table.preview.rows.length} rows`,
+      );
+      toggleBtn.type = 'button';
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      const wrap = el('div', 'table-preview hidden');
+      const tbl = el('table', 'data-table');
+      const thead = el('thead');
+      const hr = el('tr');
+      for (const h of table.preview.headers) hr.appendChild(el('th', '', h));
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+      const tbody = el('tbody');
+      for (const row of table.preview.rows) {
+        const tr = el('tr');
+        for (const v of row) tr.appendChild(el('td', '', v));
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
       toggleBtn.addEventListener('click', () => {
-        const preview = tableInfo.querySelector('.table-preview');
-        if (preview) {
-          preview.classList.toggle('hidden');
-          toggleBtn.textContent = preview.classList.contains('hidden')
-            ? 'Show first 10 rows'
-            : 'Hide rows';
-        }
+        const open = wrap.classList.toggle('hidden') === false;
+        toggleBtn.setAttribute('aria-expanded', String(open));
+        toggleBtn.textContent = open ? 'Hide rows' : `Show first ${table.preview.rows.length} rows`;
       });
-
-      const preview = document.createElement('div');
-      preview.className = 'table-preview hidden';
-      // Show first 10 unique rows worth of data
-      const first10 = inputs.slice(0, Math.min(50, inputs.length));
-      preview.innerHTML = first10
-        .map(
-          (i) =>
-            `<div class="table-preview__row">${escapeHtml(formatFriendlyLabel(i.label) || i.id)}: ${escapeHtml(formatDisplayValue(i.value))}</div>`,
-        )
-        .join('');
-
-      tableInfo.appendChild(toggleBtn);
-      tableInfo.appendChild(preview);
-      tableSection.appendChild(tableInfo);
+      info.appendChild(toggleBtn);
+      info.appendChild(wrap);
+      section.appendChild(info);
     }
-
-    reviewContent.appendChild(tableSection);
+    reviewContent.appendChild(section);
   }
 
   // 3. Results
-  const resultsSection = document.createElement('div');
-  resultsSection.className = 'review-section';
-
-  const resultsHeader = document.createElement('h3');
-  resultsHeader.className = 'review-section__title';
-  resultsHeader.textContent = 'Results';
-  resultsSection.appendChild(resultsHeader);
-
-  // Group outputs by sheet
-  const outputsBySheet = new Map();
-  for (const output of analysis.outputs) {
-    const sheetName = output.cell.split('!')[0];
-    if (!outputsBySheet.has(sheetName)) {
-      outputsBySheet.set(sheetName, []);
-    }
-    outputsBySheet.get(sheetName).push(output);
+  const resultsSection = el('div', 'review-section');
+  resultsSection.appendChild(el('h3', 'review-section__title', 'Results'));
+  const sheets = summary.results.sheets;
+  const where = sheets.length === 1 ? ` on the ${sheets[0]} sheet` : '';
+  const top = el('p', 'results-info');
+  top.appendChild(el('strong', '', plural(summary.results.count, 'result')));
+  top.appendChild(document.createTextNode(where));
+  resultsSection.appendChild(top);
+  for (const pr of summary.results.perRow) {
+    const p = el('p', 'results-info');
+    p.appendChild(
+      el('strong', '', `${plural(pr.columns.length, 'value')} calculated for each ${pr.entity}`),
+    );
+    p.appendChild(document.createTextNode(` (${pr.columns.join(', ')})`));
+    resultsSection.appendChild(p);
   }
-
-  for (const [sheetName, outputs] of outputsBySheet) {
-    const resultsInfo = document.createElement('div');
-    resultsInfo.className = 'results-info';
-
-    // Check if this looks like per-row calculations (many outputs in a data sheet)
-    const isPerRow = outputs.length > 20 && !sheetName.toLowerCase().includes('summary');
-
-    if (isPerRow) {
-      // Count unique formula patterns (columns)
-      const cols = new Set(outputs.map((o) => o.cell.match(/[A-Z]+/)?.[0])).size;
-      const rows = new Set(outputs.map((o) => o.cell.match(/\d+$/)?.[0])).size;
-      resultsInfo.innerHTML = `<strong>${cols} values calculated for each row</strong> in ${escapeHtml(sheetName)} (${rows} rows)`;
-    } else {
-      resultsInfo.innerHTML = `<strong>${outputs.length} results</strong> on the ${escapeHtml(sheetName)} sheet`;
-    }
-
-    resultsSection.appendChild(resultsInfo);
-  }
-
   reviewContent.appendChild(resultsSection);
 
-  // 4. Formulas used
-  const functionsSection = document.createElement('div');
-  functionsSection.className = 'review-section';
-
-  const functionsHeader = document.createElement('h3');
-  functionsHeader.className = 'review-section__title';
-  functionsHeader.textContent = 'Formulas';
-  functionsSection.appendChild(functionsHeader);
-
+  // 4. Formulas
+  const functionsSection = el('div', 'review-section');
+  functionsSection.appendChild(el('h3', 'review-section__title', 'Formulas'));
   const supportedFns = analysis.functions.filter((f) => f.supported);
   const unsupportedFns = analysis.functions.filter((f) => !f.supported);
-
-  const functionsInfo = document.createElement('div');
-  functionsInfo.className = 'functions-info';
-
+  const functionsInfo = el('div', 'functions-info');
   if (unsupportedFns.length === 0) {
-    functionsInfo.innerHTML = `Uses ${supportedFns.length} kinds of formula, all supported ✓`;
+    functionsInfo.appendChild(
+      el('p', '', `Uses ${plural(supportedFns.length, 'kind')} of formula, all supported ✓`),
+    );
   } else {
-    functionsInfo.innerHTML = `
-      Uses ${supportedFns.length + unsupportedFns.length} kinds of formula. 
-      <span style="color: var(--warning-text);">${unsupportedFns.length} not supported: ${unsupportedFns.map((f) => f.name).join(', ')}</span>
-    `;
+    functionsInfo.appendChild(
+      el('p', '', `Uses ${plural(analysis.functions.length, 'kind')} of formula.`),
+    );
+    const warn = el('div', 'unsupported-note');
+    warn.appendChild(
+      el(
+        'p',
+        '',
+        `${unsupportedFns.length} not supported yet, so the cells that use them won't be converted:`,
+      ),
+    );
+    const ul = el('ul');
+    const byFn = new Map();
+    for (const u of analysis.unsupported) {
+      const fn = unsupportedFns.find((f) => u.reason && u.reason.includes(f.name));
+      const key = fn ? fn.name : u.reason;
+      if (!byFn.has(key)) byFn.set(key, []);
+      byFn.get(key).push(u.cell);
+    }
+    for (const [name, cells] of byFn) {
+      const shown = cells.slice(0, 3).join(', ');
+      ul.appendChild(
+        el('li', '', `${name}: ${shown}${cells.length > 3 ? ` and ${cells.length - 3} more` : ''}`),
+      );
+    }
+    warn.appendChild(ul);
+    functionsInfo.appendChild(warn);
   }
-
-  // "See which" toggle
   if (supportedFns.length > 0) {
-    const toggleBtn = document.createElement('button');
-    toggleBtn.className = 'btn btn--ghost btn--sm';
-    toggleBtn.textContent = 'See which';
-
-    const functionsList = document.createElement('div');
-    functionsList.className = 'functions-list hidden';
-    functionsList.innerHTML = supportedFns
-      .map((f) => `<code class="function-chip">${escapeHtml(f.name)}</code>`)
-      .join(' ');
-
+    const toggleBtn = el('button', 'btn btn--ghost btn--sm', 'See which');
+    toggleBtn.type = 'button';
+    const functionsList = el('div', 'functions-list hidden');
+    for (const f of supportedFns) functionsList.appendChild(el('code', 'function-chip', f.name));
     toggleBtn.addEventListener('click', () => {
-      functionsList.classList.toggle('hidden');
-      toggleBtn.textContent = functionsList.classList.contains('hidden') ? 'See which' : 'Hide';
+      const open = functionsList.classList.toggle('hidden') === false;
+      toggleBtn.textContent = open ? 'Hide' : 'See which';
     });
-
-    functionsInfo.appendChild(document.createElement('br'));
     functionsInfo.appendChild(toggleBtn);
     functionsInfo.appendChild(functionsList);
   }
-
   functionsSection.appendChild(functionsInfo);
   reviewContent.appendChild(functionsSection);
 }
@@ -706,13 +703,33 @@ function hideProgress() {
   }
 }
 
-// Reanimate button with auto-retry on 404
+// Reanimate button (recovers automatically if the server restarted)
+function showReanimateError(message) {
+  let box = document.getElementById('reanimateError');
+  if (!box && !message) return;
+  if (!box && reanimateBtn) {
+    box = el('div', 'error-message');
+    box.id = 'reanimateError';
+    box.setAttribute('role', 'alert');
+    reanimateBtn.insertAdjacentElement('afterend', box);
+  }
+  if (box) {
+    box.textContent = message;
+    box.classList.toggle('hidden', !message);
+  }
+}
+
+function resetReanimateButton() {
+  reanimateBtn.disabled = false;
+  reanimateBtn.innerHTML = '<span class="nav__bolt">⚡</span> Convert and check';
+}
+
 const reanimateBtn = document.getElementById('reanimateBtn');
 if (reanimateBtn) {
   reanimateBtn.addEventListener('click', async () => {
     reanimateBtn.disabled = true;
     reanimateBtn.innerHTML = '<span class="spinner"></span> Converting...';
-
+    showReanimateError('');
     showProgress();
 
     setTimeout(() => activateProgressStage('analyzing'), 500);
@@ -721,64 +738,14 @@ if (reanimateBtn) {
     setTimeout(() => activateProgressStage('scenarios'), 4000);
 
     try {
-      let res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenarios: 100 }),
-      });
-
-      // Handle 404 (server restarted, lost analysis) - auto re-upload
-      if (res.status === 404 && currentFile) {
-        hideProgress();
-        const result = await reuploadAndRetry(async () => {
-          showProgress();
-          setTimeout(() => activateProgressStage('analyzing'), 300);
-          setTimeout(() => activateProgressStage('generating'), 1000);
-
-          const retryRes = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ scenarios: 100 }),
-          });
-
-          if (!retryRes.ok) {
-            const error = await retryRes.json();
-            throw new Error(error.error?.message || 'Conversion failed');
-          }
-
-          return retryRes.json();
-        });
-
-        hideProgress();
-        hideBanners();
-        currentResult = result;
-        generatedCode = result.code;
-        showResults(result);
-        showExplanation(result);
-        populateHealthCheck(result);
-        populateHowWeChecked(result);
-        showCalculator();
-        setStep(3);
-
-        // Switch to developer tab if mode=developer
-        if (checkDeveloperMode()) {
-          switchToDeveloperTab();
-        }
-
-        const step3 = document.getElementById('step3');
-        if (step3) step3.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-
+      const res = await withRecovery(postReanimate);
       hideProgress();
-      hideBanners();
 
       if (!res.ok) {
-        const error = await res.json();
+        const code = await errorCode(res);
         setStep(2);
-        alert(ERROR_MESSAGES[error.error.code] || error.error.message);
-        reanimateBtn.disabled = false;
-        reanimateBtn.innerHTML = '<span class="nav__bolt">⚡</span> Convert and check';
+        showReanimateError(ERROR_MESSAGES[code] || 'The conversion failed. Please try again.');
+        resetReanimateButton();
         return;
       }
 
@@ -791,20 +758,19 @@ if (reanimateBtn) {
       populateHowWeChecked(result);
       showCalculator();
       setStep(3);
+      resetReanimateButton();
 
-      // Switch to developer tab if mode=developer
       if (checkDeveloperMode()) {
         switchToDeveloperTab();
       }
 
       const step3 = document.getElementById('step3');
       if (step3) step3.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (err) {
+    } catch {
       hideProgress();
       setStep(2);
-      alert(err.message || 'Network error or server unavailable');
-      reanimateBtn.disabled = false;
-      reanimateBtn.innerHTML = '<span class="nav__bolt">⚡</span> Convert and check';
+      showReanimateError(ERROR_MESSAGES.SERVER_WAKING);
+      resetReanimateButton();
     }
   });
 }
@@ -867,7 +833,7 @@ function showExplanation(result) {
       for (const table of inputs.tableInputs) {
         const tableLabel = document.createElement('div');
         tableLabel.className = 'io-panel__group-label';
-        tableLabel.textContent = `${table.tableName}: ${table.count} rows`;
+        tableLabel.textContent = `${table.tableName}: ${plural(table.rows ?? table.count, 'row')}`;
         inputSide.appendChild(tableLabel);
       }
     }
@@ -912,7 +878,8 @@ function showExplanation(result) {
     if (perRowSteps.length > 0) {
       const perRowLabel = document.createElement('div');
       perRowLabel.className = 'io-panel__group-label';
-      perRowLabel.textContent = `${perRowSteps.length} per-row calculations`;
+      const entity = perRowSteps[0]?.perRow?.entity || 'row';
+      perRowLabel.textContent = `${plural(perRowSteps.length, 'value')} worked out for each ${entity}`;
       outputSide.appendChild(perRowLabel);
     }
 
@@ -942,7 +909,7 @@ function showExplanation(result) {
 
       const valueDiv = document.createElement('div');
       valueDiv.className = 'explanation-card__value';
-      valueDiv.textContent = formatDisplayValue(parseFloat(item.value) || item.value);
+      valueDiv.textContent = item.value;
 
       header.appendChild(labelDiv);
       header.appendChild(valueDiv);
@@ -1043,9 +1010,10 @@ function showCalculator() {
   if (outputsContainer) outputsContainer.innerHTML = '';
   previousOutputs = null;
 
-  // Separate settings from table inputs based on explanation
-  const explanationSettings = currentResult?.explanation?.inputs?.settings || [];
-  const settingsIds = new Set(explanationSettings.map((s) => s.id || s.cell));
+  // Separate settings from table inputs using the server summary
+  const summarySettings = currentAnalysis.summary?.settings || [];
+  const settingsIds = new Set(summarySettings.map((s) => s.cell));
+  const settingByCell = new Map(summarySettings.map((s) => [s.cell, s]));
 
   const settingsInputs = [];
   const tableInputs = [];
@@ -1073,7 +1041,7 @@ function showCalculator() {
     settingsGrid.className = 'calculator-inputs__grid';
 
     for (const input of settingsInputs) {
-      const div = createCalculatorInput(input);
+      const div = createCalculatorInput(input, settingByCell.get(input.cell));
       settingsGrid.appendChild(div);
     }
 
@@ -1087,12 +1055,10 @@ function showCalculator() {
     tableSection.className = 'calculator-section expandable';
 
     // Find table names from explanation
-    const tableInfo = currentResult?.explanation?.inputs?.tableInputs || [];
+    const tableInfo = currentAnalysis.summary?.tables || [];
     let tableSummary = '';
     if (tableInfo.length > 0) {
-      const totalCount = tableInfo.reduce((sum, t) => sum + t.count, 0);
-      const tableNames = tableInfo.map((t) => t.tableName).join(', ');
-      tableSummary = `${tableNames} table: ${totalCount} rows`;
+      tableSummary = tableInfo.map((t) => `${t.sheet} table: ${plural(t.rows, 'row')}`).join(', ');
     } else {
       tableSummary = `${tableInputs.length} table values`;
     }
@@ -1156,6 +1122,7 @@ function showCalculatorResults() {
     const div = document.createElement('div');
     div.className = 'calculator-output';
     div.dataset.cell = result.cell;
+    if (outputInfo?.id) div.dataset.id = outputInfo.id;
 
     const label = document.createElement('div');
     label.className = 'calculator-output__label';
@@ -1164,7 +1131,7 @@ function showCalculatorResults() {
 
     const valueEl = document.createElement('div');
     valueEl.className = 'calculator-output__value';
-    valueEl.textContent = formatDisplayValue(parseFloat(result.value) || result.value);
+    valueEl.textContent = result.value;
 
     div.appendChild(label);
     div.appendChild(valueEl);
@@ -1173,7 +1140,7 @@ function showCalculatorResults() {
 }
 
 // Create a single calculator input element
-function createCalculatorInput(input) {
+function createCalculatorInput(input, setting) {
   const div = document.createElement('div');
   div.className = 'calculator-input';
 
@@ -1190,8 +1157,8 @@ function createCalculatorInput(input) {
   inputEl.name = input.id || input.cell;
   inputEl.dataset.id = input.id || input.cell;
 
-  // Detect if this is a date value
-  if (isLikelyDateSerial(input.value)) {
+  // Dates get a date picker (only when the cell is formatted as a date)
+  if (setting?.kind === 'date' && typeof input.value === 'number') {
     inputEl.type = 'date';
     // Convert serial to date string
     const date = new Date((input.value - 25569) * 86400 * 1000);
@@ -1207,7 +1174,8 @@ function createCalculatorInput(input) {
     }
   }
 
-  inputEl.setAttribute('aria-label', formatFriendlyLabel(input.label) || input.id || input.cell);
+  if (setting?.label) label.textContent = setting.label;
+  inputEl.setAttribute('aria-label', label.textContent);
 
   fieldDiv.appendChild(inputEl);
   div.appendChild(label);
@@ -1278,8 +1246,11 @@ function showResults(result) {
     codeContent.textContent = 'Loading generated code...';
 
     // Fetch the zip and extract model.ts
-    fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/download`)
-      .then((res) => res.blob())
+    apiFetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/download`)
+      .then((res) => {
+        if (!res.ok) throw new Error('download failed');
+        return res.blob();
+      })
       .then(async (blob) => {
         const JSZip = window.JSZip;
         if (!JSZip) {
@@ -1455,41 +1426,23 @@ if (copyCodeBtn) {
   });
 }
 
-// Download button with auto-retry on 404
+// Download button (recovers automatically if the server restarted)
 const downloadBtn = document.getElementById('downloadBtn');
 if (downloadBtn) {
   downloadBtn.addEventListener('click', async () => {
     try {
-      const res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/download`);
-
-      // Handle 404 - re-upload and retry
-      if (res.status === 404 && currentFile) {
-        await reuploadAndRetry(async () => {
-          // Re-run reanimate
-          const reanimateRes = await fetch(
-            `${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ scenarios: 100 }),
-            },
-          );
-          if (!reanimateRes.ok) throw new Error('Re-conversion failed');
-
-          // Now download
-          const link = document.createElement('a');
-          link.href = `${API_BASE}/v1/analyses/${currentAnalysisId}/download`;
-          link.download = `${currentAnalysis.fileName.replace(/\.xlsx?$/i, '')}-reanimated.zip`;
-          link.click();
-        });
-        return;
-      }
-
+      const res = await withRecovery(
+        () => apiFetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/download`),
+        { needsResult: true },
+      );
       if (!res.ok) {
-        alert('Download failed. Please try again.');
+        const code = await errorCode(res);
+        showError(
+          document.getElementById('downloadError'),
+          code || 'Download failed. Please try again.',
+        );
         return;
       }
-
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -1497,8 +1450,8 @@ if (downloadBtn) {
       link.download = `${currentAnalysis.fileName.replace(/\.xlsx?$/i, '')}-reanimated.zip`;
       link.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
-      alert(err.message || 'Download failed');
+    } catch {
+      showError(document.getElementById('downloadError'), 'Download failed. Please try again.');
     }
   });
 }
@@ -1528,8 +1481,8 @@ async function doCompute() {
       if (inputEl.type === 'date' && val) {
         const date = new Date(val);
         val = Math.floor(date.getTime() / 86400000) + 25569;
-      } else if (inputEl.type === 'number' && !isNaN(parseFloat(val))) {
-        val = parseFloat(val);
+      } else if (inputEl.type === 'number' && val.trim() !== '' && !Number.isNaN(Number(val))) {
+        val = Number(val);
       }
 
       inputs[id] = val;
@@ -1537,50 +1490,25 @@ async function doCompute() {
   }
 
   try {
-    let res = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/compute`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inputs }),
-    });
-
-    // Handle 404 - re-upload and retry
-    if (res.status === 404 && currentFile) {
-      const result = await reuploadAndRetry(async () => {
-        // Re-run reanimate
-        const reanimateRes = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/reanimate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scenarios: 100 }),
-        });
-        if (!reanimateRes.ok) throw new Error('Re-conversion failed');
-        currentResult = await reanimateRes.json();
-
-        // Now compute
-        const computeRes = await fetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/compute`, {
+    const res = await withRecovery(
+      () =>
+        apiFetch(`${API_BASE}/v1/analyses/${currentAnalysisId}/compute`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ inputs }),
-        });
-        if (!computeRes.ok) throw new Error('Compute failed');
-        return computeRes.json();
-      });
-
-      showOutputs(result.outputs);
-      return;
-    }
-
-    hideBanners();
+        }),
+      { needsResult: true },
+    );
 
     if (!res.ok) {
-      const error = await res.json();
-      showError(computeError, error.error.code);
+      showError(computeError, (await errorCode(res)) || 'COMPUTATION_ERROR');
       return;
     }
 
     const result = await res.json();
     showOutputs(result.outputs);
-  } catch (err) {
-    showError(computeError, err.message || 'Network error or server unavailable');
+  } catch {
+    showError(computeError, 'Network error or server unavailable');
   }
 }
 
@@ -1593,11 +1521,11 @@ function showOutputs(outputs) {
 
   // Update existing output elements
   for (const [key, value] of Object.entries(outputs)) {
-    const outputDiv = container.querySelector(`[data-cell="${key}"], [data-id="${key}"]`);
+    const outputDiv = container.querySelector(`[data-id="${CSS.escape(key)}"]`);
     if (outputDiv) {
       const valueEl = outputDiv.querySelector('.calculator-output__value');
       if (valueEl) {
-        const formattedValue = formatDisplayValue(value);
+        const formattedValue = formatDisplayValue(value, outputFormat(outputDiv.dataset.cell));
         const prevValue = valueEl.textContent;
 
         if (prevValue !== formattedValue) {

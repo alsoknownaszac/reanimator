@@ -9,6 +9,7 @@ export default defineConfig({
       '**/.{idea,git,cache,output,temp}/**',
       'test/property/**',
       'test/flow/**',
+      'test/e2e/**',
     ],
   },
 });

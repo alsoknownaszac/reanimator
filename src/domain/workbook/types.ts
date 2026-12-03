@@ -17,6 +17,7 @@ export interface Cell {
   value: number | string | boolean | null;
   formula?: string; // Without "=" prefix
   cachedValue?: number | string | boolean | null;
+  numberFormat?: string; // Excel number format code, when not "General" (display only)
 }
 
 export interface Sheet {

@@ -145,6 +145,123 @@
                       },
                       "type": "array"
                     },
+                    "summary": {
+                      "description": "Plain-English summary: settings, data tables and result counts",
+                      "properties": {
+                        "results": {
+                          "properties": {
+                            "count": {
+                              "type": "number"
+                            },
+                            "formats": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "perRow": {
+                              "items": {
+                                "properties": {
+                                  "columns": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "entity": {
+                                    "type": "string"
+                                  },
+                                  "rows": {
+                                    "type": "number"
+                                  },
+                                  "sheet": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "sheets": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "settings": {
+                          "items": {
+                            "properties": {
+                              "cell": {
+                                "type": "string"
+                              },
+                              "display": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": ["date", "number", "text", "boolean"],
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {}
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "tables": {
+                          "items": {
+                            "properties": {
+                              "columns": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "entity": {
+                                "type": "string"
+                              },
+                              "preview": {
+                                "properties": {
+                                  "headers": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "rows": {
+                                    "items": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "rows": {
+                                "type": "number"
+                              },
+                              "sheet": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
                     "unsupported": {
                       "items": {
                         "properties": {
@@ -212,6 +329,123 @@
                     },
                     "sheets": {
                       "type": "array"
+                    },
+                    "summary": {
+                      "description": "Plain-English summary: settings, data tables and result counts",
+                      "properties": {
+                        "results": {
+                          "properties": {
+                            "count": {
+                              "type": "number"
+                            },
+                            "formats": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "perRow": {
+                              "items": {
+                                "properties": {
+                                  "columns": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "entity": {
+                                    "type": "string"
+                                  },
+                                  "rows": {
+                                    "type": "number"
+                                  },
+                                  "sheet": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "sheets": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "settings": {
+                          "items": {
+                            "properties": {
+                              "cell": {
+                                "type": "string"
+                              },
+                              "display": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": ["date", "number", "text", "boolean"],
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {}
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "tables": {
+                          "items": {
+                            "properties": {
+                              "columns": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "entity": {
+                                "type": "string"
+                              },
+                              "preview": {
+                                "properties": {
+                                  "headers": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "rows": {
+                                    "items": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "rows": {
+                                "type": "number"
+                              },
+                              "sheet": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
                     },
                     "unsupported": {
                       "type": "array"
@@ -379,7 +613,13 @@
                             "tableInputs": {
                               "items": {
                                 "properties": {
+                                  "columns": {
+                                    "type": "number"
+                                  },
                                   "count": {
+                                    "type": "number"
+                                  },
+                                  "rows": {
                                     "type": "number"
                                   },
                                   "tableName": {
@@ -439,6 +679,17 @@
                               },
                               "label": {
                                 "type": "string"
+                              },
+                              "perRow": {
+                                "properties": {
+                                  "count": {
+                                    "type": "number"
+                                  },
+                                  "entity": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
                               },
                               "value": {
                                 "type": "string"

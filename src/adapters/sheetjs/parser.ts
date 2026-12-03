@@ -207,6 +207,11 @@ function buildSheet(ws: XLSX.WorkSheet, sheetName: string): Sheet {
         value: getCellValue(xlsxCell),
       };
 
+      // Number format (display only)
+      if (typeof xlsxCell.z === 'string' && xlsxCell.z !== 'General') {
+        cell.numberFormat = xlsxCell.z;
+      }
+
       // Extract formula (without "=" prefix)
       if (xlsxCell.f) {
         cell.formula = xlsxCell.f;
@@ -250,6 +255,7 @@ export function parseWorkbook(bytes: Buffer): Workbook {
     wb = XLSX.read(bytes, {
       type: 'buffer',
       cellFormula: true,
+      cellNF: true, // keep number formats (display only: dates, %, currency)
       cellStyles: false,
       sheetStubs: false,
       bookVBA: false, // R2.4: Do not evaluate VBA

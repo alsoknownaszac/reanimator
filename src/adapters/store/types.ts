@@ -1,3 +1,4 @@
+import type { WorkbookSummary } from '../../domain/explain/summary.js';
 /**
  * Store types
  */
@@ -39,6 +40,7 @@ export interface Analysis {
   outputs: CellRef[];
   unsupported: UnsupportedCell[];
   expiresAt: string; // ISO timestamp
+  summary?: WorkbookSummary; // Plain-English summary for the Review screen and Calculator
 }
 
 export interface GeneratedInfo {

@@ -32,6 +32,39 @@ const OP_SYMBOLS: Record<BinaryOp, string> = {
   '>=': '≥',
 };
 
+// Excel operator precedence (higher binds tighter); used to add brackets only where needed
+const OP_PRECEDENCE: Record<BinaryOp, number> = {
+  '=': 1,
+  '<>': 1,
+  '<': 1,
+  '>': 1,
+  '<=': 1,
+  '>=': 1,
+  '&': 2,
+  '+': 3,
+  '-': 3,
+  '*': 4,
+  '/': 4,
+  '^': 5,
+};
+
+/** Words that make a poor label on their own; fall back to the row label instead */
+const GENERIC_HEADERS = new Set([
+  'value',
+  'values',
+  'amount',
+  'input',
+  'inputs',
+  'number',
+  'data',
+  'figure',
+  'setting',
+]);
+
+function isGenericHeader(label: string | undefined): boolean {
+  return label !== undefined && GENERIC_HEADERS.has(label.trim().toLowerCase());
+}
+
 interface ExprContext {
   isColumnRange?: boolean;
   rangeColumnLabel?: string;
@@ -40,6 +73,10 @@ interface ExprContext {
   useColumnHeaders?: boolean;
   /** Current row for same-row references */
   currentRow?: number;
+  /** The first argument is a column of dates (for "earliest"/"latest") */
+  isDateRange?: boolean;
+  /** Settings already mentioned in this line (their value is shown only the first time) */
+  mentioned?: Set<string>;
 }
 
 export interface ExplanationContext {
@@ -59,6 +96,8 @@ export interface ExplanationResult {
   explanation: string;
   value: string;
   isOutput: boolean;
+  /** Set on a "For each …" line: the row entity and how many rows it covers */
+  perRow?: { entity: string; count: number };
 }
 
 export interface InputInfo {
@@ -73,7 +112,7 @@ export interface ExplanationReport {
   overview: string;
   inputs: {
     settings: InputInfo[];
-    tableInputs: { tableName: string; count: number }[];
+    tableInputs: { tableName: string; count: number; rows: number; columns: number }[];
   };
   results: ExplanationResult[];
   steps: ExplanationResult[];
@@ -154,9 +193,8 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
       }
 
       // Store number format
-      const rawCell = cell as any;
-      if (rawCell.z) {
-        numberFormats.set(fullAddr, rawCell.z);
+      if (cell.numberFormat) {
+        numberFormats.set(fullAddr, cell.numberFormat);
       }
     }
   }
@@ -226,6 +264,10 @@ export function formatValue(
 
   if (typeof value !== 'number') return String(value);
 
+  if (isDateFormat(format)) {
+    return formatDateSerial(value);
+  }
+
   if (format) {
     if (format.includes('$')) {
       const decimals = (format.match(/\.0+/) || [''])[0].length - 1;
@@ -254,8 +296,31 @@ export function formatValue(
     }
   }
 
-  if (Number.isInteger(value)) return String(value);
+  if (Number.isInteger(value)) {
+    return Math.abs(value) >= 10000 ? value.toLocaleString('en-US') : String(value);
+  }
   return value.toFixed(defaultDecimals);
+}
+
+/** True for Excel date formats such as "mm/dd/yyyy" or "d-mmm-yy" (ignoring quoted text) */
+export function isDateFormat(format: string | undefined): boolean {
+  if (!format) return false;
+  const bare = format
+    .replace(/"[^"]*"/g, '')
+    .replace(/\\./g, '')
+    .replace(/\[[^\]]*\]/g, '');
+  return /[dy]/i.test(bare) || /m{3,}/i.test(bare) || /(^|[^h:])mm?[/\-.]/i.test(bare);
+}
+
+/** Excel 1900-system serial → "Dec 1, 2026" (UTC, so the day never shifts) */
+function formatDateSerial(serial: number): string {
+  const ms = Math.round((serial - 25569) * 86400 * 1000);
+  return new Date(ms).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 /**
@@ -273,12 +338,15 @@ function getCellLabel(
   // First check if this is a settings cell with a friendly name
   const settingsName = ctx.settingsNames?.get(fullAddr);
   if (settingsName) {
-    return settingsName;
+    return withFirstMentionValue(ctx, fullAddr, settingsName, exprCtx);
   }
+
+  // A generic header ("Value", "Amount") is a poor label: prefer the row label
+  const colHeaderRaw = ctx.columnLabels.get(`${sheet}!${col}`);
+  const colHeader = isGenericHeader(colHeaderRaw) ? undefined : colHeaderRaw;
 
   // For cross-sheet references or when useColumnHeaders is true, prefer column header
   if (exprCtx.useColumnHeaders || (exprCtx.currentSheet && sheet !== exprCtx.currentSheet)) {
-    const colHeader = ctx.columnLabels.get(`${sheet}!${col}`);
     if (colHeader) {
       return colHeader;
     }
@@ -286,7 +354,6 @@ function getCellLabel(
 
   // Check if this is the same row as the formula - use column header
   if (exprCtx.currentRow !== undefined && row === exprCtx.currentRow) {
-    const colHeader = ctx.columnLabels.get(`${sheet}!${col}`);
     if (colHeader) {
       return colHeader;
     }
@@ -294,13 +361,43 @@ function getCellLabel(
 
   // Otherwise use the standard label
   const label = ctx.labels.get(fullAddr);
-  if (label) return label;
+  if (label && !isGenericHeader(label)) return label;
+
+  const rowLabel = ctx.rowLabels.get(`${sheet}!${row}`);
+  if (rowLabel && isGenericHeader(label ?? colHeaderRaw)) return rowLabel;
 
   // Fallback to column header
-  const colHeader = ctx.columnLabels.get(`${sheet}!${col}`);
-  if (colHeader) return colHeader;
+  if (colHeaderRaw) return colHeaderRaw;
+  if (label) return label;
 
   return `${col}${row}`;
+}
+
+/**
+ * Text and date settings show their value the first time they appear in a line:
+ * `Focus city ("SEATTLE")`, `Report date (Dec 1, 2026)`.
+ */
+function withFirstMentionValue(
+  ctx: ExplanationContext,
+  fullAddr: string,
+  name: string,
+  exprCtx: ExprContext,
+): string {
+  if (!exprCtx.mentioned) return name;
+  if (exprCtx.mentioned.has(fullAddr)) return name;
+  exprCtx.mentioned.add(fullAddr);
+
+  const [sheetName, cellAddr] = fullAddr.split('!');
+  const cell = ctx.workbook.sheets.get(sheetName ?? '')?.cells.get(cellAddr ?? '');
+  if (!cell) return name;
+  const format = ctx.numberFormats.get(fullAddr);
+  if (typeof cell.value === 'string' && cell.value !== '') {
+    return `${name} ("${cell.value}")`;
+  }
+  if (typeof cell.value === 'number' && isDateFormat(format)) {
+    return `${name} (${formatValue(cell.value, format)})`;
+  }
+  return name;
 }
 
 // Plain-English phrases for functions
@@ -382,13 +479,22 @@ function getFunctionPhrase(fnName: string, args: string[], exprCtx: ExprContext)
       return `conditional average of ${args[0]}`;
 
     case 'MAXIFS':
-      return `largest where conditions match`;
-
-    case 'MINIFS':
-      if (exprCtx.isColumnRange) {
-        return `earliest ${exprCtx.rangeColumnLabel || args[0]} matching conditions`;
+    case 'MINIFS': {
+      const conditions: string[] = [];
+      for (let i = 1; i < args.length; i += 2) {
+        if (args[i] && args[i + 1]) conditions.push(`${args[i]} is ${args[i + 1]}`);
       }
-      return `smallest where conditions match`;
+      const what = exprCtx.rangeColumnLabel || args[0];
+      const word =
+        fnName === 'MINIFS'
+          ? exprCtx.isDateRange
+            ? 'earliest'
+            : 'smallest'
+          : exprCtx.isDateRange
+            ? 'latest'
+            : 'largest';
+      return `${word} ${what} where ${conditions.join(' and ')}`;
+    }
 
     case 'IF':
       return `if ${args[0]}, then ${args[1]}, otherwise ${args[2] || '0'}`;
@@ -585,6 +691,64 @@ function getFunctionPhrase(fnName: string, args: string[], exprCtx: ExprContext)
   }
 }
 
+// Positions of the criteria arguments in conditional functions
+const CRITERIA_POSITIONS: Record<string, (argCount: number) => number[]> = {
+  SUMIF: () => [1],
+  COUNTIF: () => [1],
+  AVERAGEIF: () => [1],
+  SUMIFS: (n) => range(2, n, 2),
+  AVERAGEIFS: (n) => range(2, n, 2),
+  MINIFS: (n) => range(2, n, 2),
+  MAXIFS: (n) => range(2, n, 2),
+  COUNTIFS: (n) => range(1, n, 2),
+};
+
+function range(start: number, end: number, step: number): number[] {
+  const out: number[] = [];
+  for (let i = start; i < end; i += step) out.push(i);
+  return out;
+}
+
+const CRITERION_WORDS: Array<[string, string]> = [
+  ['>=', 'at least '],
+  ['<=', 'at most '],
+  ['<>', 'not '],
+  ['>', 'more than '],
+  ['<', 'less than '],
+  ['=', ''],
+];
+
+/**
+ * A criterion such as ">="&Settings!B2 or ">100" read in words: `at least Report date`.
+ * Plain values keep their usual explanation (`"Yes"`, `Focus city`).
+ */
+function explainCriterion(
+  node: ASTNode,
+  ctx: ExplanationContext,
+  currentSheet: string | undefined,
+  ectx: ExprContext,
+): string {
+  let prefix: string | undefined;
+  let rest: string | undefined;
+  if (node.kind === 'string') {
+    const match = CRITERION_WORDS.find(([op]) => node.value.startsWith(op));
+    if (match) {
+      prefix = match[1];
+      rest = node.value.slice(match[0].length);
+      rest = /^-?\d+(\.\d+)?$/.test(rest) ? rest : `"${rest}"`;
+    }
+  } else if (node.kind === 'binary' && node.op === '&' && node.left.kind === 'string') {
+    const leftValue = node.left.value;
+    const match = CRITERION_WORDS.find(([op]) => leftValue === op);
+    if (match) {
+      prefix = match[1];
+      rest = explainNode(node.right, ctx, currentSheet, ectx);
+    }
+  }
+  if (prefix !== undefined && rest !== undefined) return `${prefix}${rest}`;
+  return explainNode(node, ctx, currentSheet, ectx);
+}
+
 /**
  * Explain a single AST node in plain English
  */
@@ -642,21 +806,54 @@ export function explainNode(
       return node.name;
 
     case 'unary': {
-      const operand = explainNode(node.operand, ctx, currentSheet, ectx);
+      let operand = explainNode(node.operand, ctx, currentSheet, ectx);
+      if (node.operand.kind === 'binary') operand = `(${operand})`;
       if (node.op === '-') return `−${operand}`;
       if (node.op === '%') return `${operand}%`;
       return operand;
     }
 
     case 'binary': {
-      const left = explainNode(node.left, ctx, currentSheet, ectx);
-      const right = explainNode(node.right, ctx, currentSheet, ectx);
+      const prec = OP_PRECEDENCE[node.op];
+      let left = explainNode(node.left, ctx, currentSheet, ectx);
+      let right = explainNode(node.right, ctx, currentSheet, ectx);
+      // Brackets come from the AST: a lower-precedence child needs them, and so does a
+      // same-precedence right child of a non-associative operator (a − (b − c), a ÷ (b ÷ c)).
+      if (node.left.kind === 'binary' && OP_PRECEDENCE[node.left.op] < prec) {
+        left = `(${left})`;
+      }
+      if (node.right.kind === 'binary') {
+        const rightPrec = OP_PRECEDENCE[node.right.op];
+        const nonAssociative = node.op === '-' || node.op === '/' || node.op === '^';
+        if (rightPrec < prec || (rightPrec === prec && nonAssociative)) {
+          right = `(${right})`;
+        }
+      }
       const opSymbol = OP_SYMBOLS[node.op] || node.op;
       return `${left} ${opSymbol} ${right}`;
     }
 
     case 'function': {
       const fnName = node.name.toUpperCase();
+
+      // INDEX(result_range, MATCH(value, lookup_range, 0)) reads as a lookup sentence
+      const matchArg = node.args[1];
+      if (
+        fnName === 'INDEX' &&
+        node.args.length === 2 &&
+        matchArg !== undefined &&
+        matchArg.kind === 'function' &&
+        matchArg.name.toUpperCase() === 'MATCH' &&
+        matchArg.args.length >= 2 &&
+        node.args[0] !== undefined &&
+        matchArg.args[0] !== undefined &&
+        matchArg.args[1] !== undefined
+      ) {
+        const resultLabel = explainNode(node.args[0], ctx, currentSheet, ectx);
+        const lookupLabel = explainNode(matchArg.args[1], ctx, currentSheet, ectx);
+        const value = explainNode(matchArg.args[0], ctx, currentSheet, ectx);
+        return `the ${resultLabel} where ${lookupLabel} is ${value}`;
+      }
 
       // Check if first arg is a column range
       const firstArg = node.args[0];
@@ -669,10 +866,18 @@ export function explainNode(
             ectx.isColumnRange = true;
             ectx.rangeColumnLabel = colLabel;
           }
+          ectx.isDateRange = isDateFormat(
+            ctx.numberFormats.get(`${startSheet}!${range.start.col}${range.start.row}`),
+          );
         }
       }
 
-      const args = node.args.map((arg) => explainNode(arg, ctx, currentSheet, ectx));
+      const criteriaAt = new Set(CRITERIA_POSITIONS[fnName]?.(node.args.length) ?? []);
+      const args = node.args.map((arg, i) =>
+        criteriaAt.has(i)
+          ? explainCriterion(arg, ctx, currentSheet, ectx)
+          : explainNode(arg, ctx, currentSheet, ectx),
+      );
       const phrase = getFunctionPhrase(fnName, args, ectx);
       if (phrase) {
         return phrase;
@@ -709,7 +914,7 @@ function getRowLabels(addresses: string[], ctx: ExplanationContext): string[] {
 /**
  * Detect what entity each row represents
  */
-function detectRowEntity(sheetName: string, rowLabels: string[]): string {
+export function detectRowEntity(sheetName: string, rowLabels: string[]): string {
   const name = sheetName.toLowerCase();
   if (name.includes('lease')) return 'lease';
   if (name.includes('employee') || name.includes('payroll')) return 'employee';
@@ -726,6 +931,8 @@ function detectRowEntity(sheetName: string, rowLabels: string[]): string {
     }
   }
 
+  // Fall back to the sheet name in the singular ("Orders" → "order")
+  if (/^[a-z ]+s$/.test(name) && name.length > 3) return name.slice(0, -1);
   return 'row';
 }
 
@@ -746,6 +953,7 @@ export function generateExplanationReport(
   // from "table data" (repeated rows of data)
   const settings: InputInfo[] = [];
   const tableInputCounts = new Map<string, number>();
+  const tableShapes = new Map<string, { rows: Set<number>; cols: Set<string> }>();
 
   // Check if there's a dedicated Settings/Config sheet
   const hasSettingsSheet = [...workbook.sheets.keys()].some(
@@ -858,12 +1066,21 @@ export function generateExplanationReport(
     } else {
       const count = tableInputCounts.get(sheetName) ?? 0;
       tableInputCounts.set(sheetName, count + 1);
+      const shape = tableShapes.get(sheetName) ?? {
+        rows: new Set<number>(),
+        cols: new Set<string>(),
+      };
+      shape.rows.add(parseInt(cellAddr.match(/\d+$/)?.[0] ?? '0', 10));
+      shape.cols.add(cellAddr.match(/^[A-Z]+/)?.[0] ?? '');
+      tableShapes.set(sheetName, shape);
     }
   }
 
   const tableInputs = Array.from(tableInputCounts.entries()).map(([tableName, count]) => ({
     tableName,
     count,
+    rows: tableShapes.get(tableName)?.rows.size ?? 0,
+    columns: tableShapes.get(tableName)?.cols.size ?? 0,
   }));
 
   // Second pass: process formulas and generate explanations
@@ -903,6 +1120,7 @@ export function generateExplanationReport(
       currentSheet: sheetName,
       useColumnHeaders: isGrouped,
       currentRow: row,
+      mentioned: new Set(),
     };
 
     const explanation = explainNode(graphCell.ast, ctx, sheetName, exprCtx);
@@ -912,6 +1130,7 @@ export function generateExplanationReport(
     // Build the label
     let displayLabel: string;
     let finalExplanation: string;
+    let perRowInfo: { entity: string; count: number } | undefined;
 
     if (isGrouped) {
       // For grouped steps: "For each X: ColumnHeader = expression"
@@ -922,6 +1141,7 @@ export function generateExplanationReport(
       finalExplanation = `For each ${entity}: ${colHeader} = ${explanation}`;
       displayLabel = colHeader;
       processedPatterns.add(pattern);
+      perRowInfo = { entity, count: group.length };
     } else if (outputSet.has(address)) {
       // For top-level outputs: use combined row label + column header
       displayLabel = getCombinedLabel(ctx, sheetName, col, row);
@@ -942,6 +1162,9 @@ export function generateExplanationReport(
     if (displayLabel !== cellAddr) {
       result.label = displayLabel;
     }
+    if (perRowInfo) {
+      result.perRow = perRowInfo;
+    }
 
     // Put in results only if it's a top-level output (not grouped)
     // Grouped formulas go to steps even if they're technically outputs
@@ -955,16 +1178,8 @@ export function generateExplanationReport(
   // Build overview - user-friendly description
   // Count results on "result sheets" (like Summary) separately from per-row calcs on "data sheets"
 
-  // Count top-level results: formulas on result sheets + non-grouped outputs on data sheets
-  let topLevelResultCount = 0;
-  for (const sheetName of resultSheets) {
-    const info = sheetFormulaInfo.get(sheetName);
-    if (info) {
-      topLevelResultCount += info.formulaCount;
-    }
-  }
-  // Also count results that are on data sheets but aren't grouped (like Grand Totals)
-  topLevelResultCount += results.filter((r) => dataSheets.has(r.cell.split('!')[0] ?? '')).length;
+  // Top-level results are exactly the ones listed under results, so the counts always agree
+  const topLevelResultCount = results.length;
 
   // Count per-row calculations: distinct formula columns on data sheets
   let perRowCalcCount = 0;
@@ -977,15 +1192,6 @@ export function generateExplanationReport(
     }
   }
 
-  // Estimate row count per table based on input count and typical columns
-  const estimateRowCount = (inputCount: number): number => {
-    // Typical tables have 5-10 columns of input data
-    // For small counts, assume fewer columns
-    if (inputCount < 20) return inputCount;
-    if (inputCount < 100) return Math.round(inputCount / 5);
-    return Math.round(inputCount / 5); // Assume ~5 input columns per row
-  };
-
   // Build a natural overview
   let overview: string;
 
@@ -995,7 +1201,7 @@ export function generateExplanationReport(
       .map((t) => {
         // Use singular/plural correctly
         const entity = detectRowEntity(t.tableName, []).replace(/s$/, '');
-        const rowCount = estimateRowCount(t.count);
+        const rowCount = t.rows;
         return `a table of ${rowCount} ${entity}${rowCount === 1 ? '' : 's'}`;
       })
       .join(' and ');
@@ -1010,7 +1216,7 @@ export function generateExplanationReport(
     // Just table data
     const tableDesc = tableInputs
       .map((t) => {
-        const rowCount = estimateRowCount(t.count);
+        const rowCount = t.rows;
         return `${rowCount} ${t.tableName.toLowerCase()}`;
       })
       .join(' and ');

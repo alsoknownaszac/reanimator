@@ -52,6 +52,33 @@ export function loadGenerated(
 /**
  * Run generated code in a sandboxed vm context with timeout
  */
+// Small cache of compiled models, keyed by their source text (most recent last)
+const compiledCache = new Map<
+  string,
+  (inputs: Record<string, unknown>) => Record<string, unknown>
+>();
+const COMPILED_CACHE_MAX = 20;
+
+/** loadGenerated, but compiles each distinct source only once (used by /compute) */
+export function loadGeneratedCached(
+  source: string,
+): (inputs: Record<string, unknown>) => Record<string, unknown> {
+  const hit = compiledCache.get(source);
+  if (hit) {
+    compiledCache.delete(source);
+    compiledCache.set(source, hit);
+    return hit;
+  }
+  const fn = loadGenerated(source);
+  compiledCache.set(source, fn);
+  while (compiledCache.size > COMPILED_CACHE_MAX) {
+    const oldest = compiledCache.keys().next().value;
+    if (oldest === undefined) break;
+    compiledCache.delete(oldest);
+  }
+  return fn;
+}
+
 export function runGenerated(
   source: string,
   inputs: Record<string, unknown>,

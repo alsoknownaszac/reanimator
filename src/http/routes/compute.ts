@@ -3,7 +3,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import type { Env } from '../../config/env.js';
-import { loadGenerated } from '../../domain/prove/load.js';
+import { loadGeneratedCached } from '../../domain/prove/load.js';
 import { store } from '../../adapters/store/memory-store.js';
 import { AppError } from '../schemas/errors.js';
 
@@ -86,7 +86,7 @@ export async function computeRoutes(app: FastifyInstance, opts: { env: Env }) {
       // Execute with timeout
       let allOutputs: Record<string, unknown>;
       try {
-        const compute = loadGenerated(generatedSource);
+        const compute = loadGeneratedCached(generatedSource);
         const timeoutMs = 2000;
 
         // Run with timeout
