@@ -74,7 +74,8 @@ describe('TC-SUM-02: Pricing summary', () => {
     expect(s.tables).toHaveLength(0);
     expect(s.results.count).toBe(3);
     expect(s.results.perRow).toEqual([
-      { sheet: 'Invoice', entity: 'product', rows: 3, columns: ['Subtotal', 'Tax', 'Total'] },
+      // Invoice!A1 is "Item": the row kind is read from the data
+      { sheet: 'Invoice', entity: 'item', rows: 3, columns: ['Subtotal', 'Tax', 'Total'] },
     ]);
   });
 });
@@ -102,5 +103,36 @@ describe('TC-SUM-04: GOLD-02 Loan start date is a date setting even without a da
     const s = summaryFor('GOLD-02-loan.xlsx');
     const date = s.settings.find((x) => x.cell === 'Loan!B9');
     expect(date).toMatchObject({ label: 'Date', kind: 'date', display: 'Jan 1, 2024' });
+  });
+});
+
+describe('TC-SUM-06: without a settings sheet, repeated rows are a table, not hundreds of settings', () => {
+  it('a rate above a table of 8 rows → 1 setting and an 8-row table', async () => {
+    const XLSX = await import('xlsx');
+    const ws: Record<string, unknown> = { '!ref': 'A1:D12' };
+    ws.A1 = { t: 's', v: 'Rate' };
+    ws.B1 = { t: 'n', v: 0.1 };
+    ws.A3 = { t: 's', v: 'Product' };
+    ws.B3 = { t: 's', v: 'Price' };
+    ws.C3 = { t: 's', v: 'Units' };
+    ws.D3 = { t: 's', v: 'Revenue' };
+    for (let r = 4; r <= 11; r++) {
+      ws[`A${r}`] = { t: 's', v: `P${r}` };
+      ws[`B${r}`] = { t: 'n', v: r * 2 };
+      ws[`C${r}`] = { t: 'n', v: r };
+      ws[`D${r}`] = { t: 'n', v: 0, f: `B${r}*C${r}*(1+$B$1)` };
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws as never, 'Sales');
+    const w = parseWorkbook(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+    const s = summarizeWorkbook(w, buildGraph(w), analyze(w));
+    expect(s.settings.map((x) => x.label)).toEqual(['Rate']);
+    expect(s.tables).toHaveLength(1);
+    expect(s.tables[0]).toMatchObject({
+      sheet: 'Sales',
+      rows: 8,
+      columns: ['Price', 'Units'],
+      entity: 'product',
+    });
   });
 });

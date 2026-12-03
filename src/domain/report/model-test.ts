@@ -9,7 +9,7 @@ import type { ScenarioResult } from '../prove/types.js';
 interface ModelTestOptions {
   ir: CodegenIR;
   workbook: Workbook;
-  scenarios: ScenarioResult;
+  scenarios: ScenarioResult | null; // null when the request asked for 0 scenarios
 }
 
 export function buildModelTest(opts: ModelTestOptions): string {
@@ -77,7 +77,7 @@ export function buildModelTest(opts: ModelTestOptions): string {
   lines.push('');
 
   // Scenario tests (first 20 agreeing)
-  if (opts.scenarios.agreeingScenarios && opts.scenarios.agreeingScenarios.length > 0) {
+  if (opts.scenarios?.agreeingScenarios && opts.scenarios.agreeingScenarios.length > 0) {
     lines.push("describe('Scenario tests', () => {");
 
     for (let i = 0; i < opts.scenarios.agreeingScenarios.length; i++) {

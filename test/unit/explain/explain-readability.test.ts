@@ -170,3 +170,112 @@ describe('TC-EXPL-18: a table whose header row is not row 1, with unformatted da
     expect(find(r, 'Payment # 2 date').value).toBe('Feb 1, 2024');
   });
 });
+
+describe('TC-EXPL-19: what each row is comes from the data, not from sample-specific words', () => {
+  const grouped = (w: Workbook) => {
+    const g = buildGraph(w);
+    const a = analyze(w);
+    const r = generateExplanationReport(
+      w,
+      g,
+      a,
+      a.outputs.map((o) => o.address),
+    );
+    return [...r.results, ...r.steps].find((x) => x.explanation.startsWith('For each'))
+      ?.explanation;
+  };
+  const rows = (header: string) => ({
+    A1: header,
+    B1: 'Amount',
+    C1: 'Doubled',
+    A2: 'x1',
+    B2: 1,
+    C2: '=B2*2',
+    A3: 'x2',
+    B3: 2,
+    C3: '=B3*2',
+    A4: 'x3',
+    B4: 3,
+    C4: '=B4*2',
+  });
+
+  it('uses the label column header ("Order ID" → order)', () => {
+    expect(grouped(wb({ Data: rows('Order ID') }))).toBe('For each order: Doubled = Amount × 2');
+  });
+  it('singularises a plural header ("Customers" → customer)', () => {
+    expect(grouped(wb({ Data: rows('Customers') }))).toMatch(/^For each customer: /);
+  });
+  it('falls back to a plural sheet name, then to "row"', () => {
+    expect(grouped(wb({ Shipments: rows('Description') }))).toMatch(/^For each shipment: /);
+    expect(grouped(wb({ Data: rows('Description') }))).toMatch(/^For each row: /);
+  });
+  it('does not call invoice rows "products" unless the data says so', () => {
+    expect(grouped(wb({ Invoice: rows('Description') }))).toMatch(/^For each row: /);
+  });
+});
+
+describe('TC-EXPL-20: common names for a settings sheet are recognised', () => {
+  for (const name of ['Settings', 'Inputs', 'Assumptions', 'Parameters']) {
+    it(name, () => {
+      const w = wb({
+        [name]: { A1: 'Tax rate', B1: 0.2 },
+        Data: {
+          A1: 'Item',
+          B1: 'Price',
+          C1: 'Tax',
+          A2: 'a',
+          B2: 10,
+          C2: `=B2*${name}!B1`,
+          A3: 'b',
+          B3: 20,
+          C3: `=B3*${name}!B1`,
+          A4: 'c',
+          B4: 30,
+          C4: `=B4*${name}!B1`,
+        },
+      });
+      const g = buildGraph(w);
+      const a = analyze(w);
+      const r = generateExplanationReport(
+        w,
+        g,
+        a,
+        a.outputs.map((o) => o.address),
+      );
+      expect(r.inputs.settings.map((s) => s.label)).toEqual(['Tax rate']);
+    });
+  }
+});
+
+describe('TC-EXPL-21: wording found on real (corpus) files', () => {
+  const lines = (w: Workbook) => {
+    const g = buildGraph(w);
+    const a = analyze(w);
+    const r = generateExplanationReport(
+      w,
+      g,
+      a,
+      a.outputs.map((o) => o.address),
+    );
+    return [...r.results, ...r.steps].map((x) => x.explanation);
+  };
+
+  it('an unlabelled result says "Cell C1", not a bare address', () => {
+    expect(lines(wb({ S: { A1: 1, B1: 2, C1: '=A1+B1' } }))).toEqual(['Cell C1 = A1 + B1']);
+  });
+
+  it('a range along a labelled row reads as that row', () => {
+    const out = lines(wb({ S: { A1: 'Revenue', B1: 1, C1: 2, D1: 3, E1: '=SUM(B1:D1)' } }));
+    expect(out[0]).toBe('Revenue = add up the Revenue row');
+  });
+
+  it('an unlabelled block reads as "cells X to Y"', () => {
+    const out = lines(wb({ S: { B2: 1, C2: 2, B3: 3, C3: 4, E5: '=SUM(B2:C3)' } }));
+    expect(out[0]).toBe('Cell E5 = add up cells B2 to C3');
+  });
+
+  it('an Excel named range reads as words', () => {
+    const out = lines(wb({ S: { A1: 'Price', B1: 10, A2: 'Total', B2: '=B1*tax_rate' } }));
+    expect(out[0]).toBe('Total = Price × tax rate');
+  });
+});

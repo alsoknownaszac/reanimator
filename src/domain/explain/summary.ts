@@ -89,11 +89,11 @@ export function summarizeWorkbook(
   // Settings
   const settings: SummarySetting[] = report.inputs.settings.map((s) => {
     const format = ctx.numberFormats.get(s.cell);
-    const domain = analysis.inputs.find((i) => i.address === s.cell)?.domain;
     let kind: SettingKind;
     if (typeof s.value === 'boolean') kind = 'boolean';
     else if (typeof s.value === 'number') {
-      kind = isDateFormat(format) || domain === 'date' ? 'date' : 'number';
+      // Only the workbook's (or inferred) date format makes a number a date
+      kind = isDateFormat(format) ? 'date' : 'number';
     } else kind = 'text';
     const item: SummarySetting = {
       cell: s.cell,
@@ -133,7 +133,7 @@ export function summarizeWorkbook(
     );
     tables.push({
       sheet,
-      entity: detectRowEntity(sheet, []),
+      entity: detectRowEntity(sheet, ctx.columnLabels.get(`${sheet}!A`)),
       rows: rows.length,
       columns: headers,
       preview: { headers, rows: previewRows },

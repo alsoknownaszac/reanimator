@@ -128,7 +128,9 @@ describe('explainNode', () => {
         },
       ],
     };
-    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe('add up Sheet1!A1:A10');
+    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe(
+      'add up cells A1 to A10' /* plain words, not a raw range (corpus sweep 2026-12-03) */,
+    );
   });
 
   it('explains IF function', () => {
@@ -164,7 +166,9 @@ describe('explainNode', () => {
         { kind: 'boolean', value: false },
       ],
     };
-    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe('look up A1 in Sheet1!D1:E10');
+    expect(explainNode(node, emptyCtx, 'Sheet1')).toBe(
+      'look up A1 in cells D1 to E10' /* plain words, not a raw range */,
+    );
   });
 
   it('explains binary operations with symbols', () => {

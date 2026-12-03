@@ -6,7 +6,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 export class LocalServer {
   private proc: ChildProcess | undefined;
-  constructor(readonly port: number) {}
+  constructor(
+    readonly port: number,
+    private readonly extraEnv: Record<string, string> = {},
+  ) {}
 
   get url(): string {
     return `http://localhost:${this.port}`;
@@ -18,10 +21,13 @@ export class LocalServer {
         ...process.env,
         PORT: String(this.port),
         HOST: '127.0.0.1',
-        NODE_ENV: 'production',
+        NODE_ENV: 'development',
+        WORKER_POOL_SIZE: '1',
         LOG_LEVEL: 'warn',
         CORS_ORIGINS: this.url,
         TRUST_PROXY_HOPS: '0',
+        MAX_FORMULA_CELLS: '1000',
+        ...this.extraEnv,
       },
       stdio: 'ignore',
     });

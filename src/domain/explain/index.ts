@@ -14,6 +14,9 @@
  */
 import type { ASTNode, BinaryOp } from '../formula/ast.js';
 import type { Workbook } from '../workbook/types.js';
+import { isDateFormat } from '../workbook/format.js';
+
+export { isDateFormat };
 import type { Analysis, Graph } from '../graph/types.js';
 
 // Operator symbols for plain English
@@ -60,6 +63,12 @@ const GENERIC_HEADERS = new Set([
   'figure',
   'setting',
 ]);
+
+/** Sheets whose single values are the workbook's settings */
+const SETTINGS_SHEET = /setting|config|input|assumption|parameter|variable|driver/i;
+function isSettingsSheetName(name: string): boolean {
+  return SETTINGS_SHEET.test(name);
+}
 
 function isGenericHeader(label: string | undefined): boolean {
   return label !== undefined && GENERIC_HEADERS.has(label.trim().toLowerCase());
@@ -160,8 +169,7 @@ export function buildExplanationContext(workbook: Workbook): ExplanationContext 
 
   for (const [sheetName, sheet] of workbook.sheets) {
     // Check if this is a settings sheet
-    const isSettingsSheet =
-      sheetName.toLowerCase().includes('setting') || sheetName.toLowerCase().includes('config');
+    const isSettingsSheet = isSettingsSheetName(sheetName);
 
     for (const [cellAddr, cell] of sheet.cells) {
       const fullAddr = `${sheetName}!${cellAddr}`;
@@ -291,7 +299,7 @@ function getCombinedLabel(
   const colHeader = ctx.columnLabels.get(`${sheetName}!${col}`) ?? '';
 
   if (!rowLabel && !colHeader) {
-    return `${col}${row}`;
+    return `Cell ${col}${row}`;
   }
   if (!rowLabel) {
     return colHeader;
@@ -377,16 +385,6 @@ export function formatValue(
   return value.toFixed(defaultDecimals);
 }
 
-/** True for Excel date formats such as "mm/dd/yyyy" or "d-mmm-yy" (ignoring quoted text) */
-export function isDateFormat(format: string | undefined): boolean {
-  if (!format) return false;
-  const bare = format
-    .replace(/"[^"]*"/g, '')
-    .replace(/\\./g, '')
-    .replace(/\[[^\]]*\]/g, '');
-  return /[dy]/i.test(bare) || /m{3,}/i.test(bare) || /(^|[^h:])mm?[/\-.]/i.test(bare);
-}
-
 /** Excel 1900-system serial → "Dec 1, 2026" (UTC, so the day never shifts) */
 function formatDateSerial(serial: number): string {
   const ms = Math.round((serial - 25569) * 86400 * 1000);
@@ -416,9 +414,12 @@ function getCellLabel(
     return withFirstMentionValue(ctx, fullAddr, settingsName, exprCtx);
   }
 
-  // A generic header ("Value", "Amount") is a poor label: prefer the row label
+  // A generic header ("Value", "Amount") is a poor label for a single cell elsewhere,
+  // so prefer its row label; within a "For each row" line the header is what we want.
   const colHeaderRaw = ctx.columnLabels.get(`${sheet}!${col}`);
-  const colHeader = isGenericHeader(colHeaderRaw) ? undefined : colHeaderRaw;
+  const perRowContext =
+    exprCtx.useColumnHeaders || (exprCtx.currentRow !== undefined && row === exprCtx.currentRow);
+  const colHeader = isGenericHeader(colHeaderRaw) && !perRowContext ? undefined : colHeaderRaw;
 
   // For cross-sheet references or when useColumnHeaders is true, prefer column header
   if (exprCtx.useColumnHeaders || (exprCtx.currentSheet && sheet !== exprCtx.currentSheet)) {
@@ -873,12 +874,18 @@ export function explainNode(
         }
       }
 
-      const rangeStr = `${startCol}${startRow}:${endCol}${endRow}`;
-      return startSheet ? `${startSheet}!${rangeStr}` : rangeStr;
+      // A range along one labelled row reads as that row
+      if (startRow === endRow && startCol !== endCol) {
+        const rowLabel = ctx.rowLabels.get(`${startSheet}!${startRow}`);
+        if (rowLabel) return `the ${rowLabel} row`;
+      }
+      const otherSheet = startSheet && startSheet !== currentSheet ? ` on ${startSheet}` : '';
+      return `cells ${startCol}${startRow} to ${endCol}${endRow}${otherSheet}`;
     }
 
     case 'name':
-      return node.name;
+      // Excel named ranges ("TAX_RATE") read as words
+      return node.name.toLowerCase().replace(/_+/g, ' ').trim();
 
     case 'unary': {
       let operand = explainNode(node.operand, ctx, currentSheet, ectx);
@@ -971,43 +978,36 @@ function getFormulaPattern(formula: string): string {
 }
 
 /**
- * Get row labels for a group of addresses
+ * Detect what entity each row represents
  */
-function getRowLabels(addresses: string[], ctx: ExplanationContext): string[] {
-  const labels: string[] = [];
-  for (const addr of addresses) {
-    const [sheet, cellAddr] = addr.split('!');
-    const row = parseInt(cellAddr?.match(/\d+$/)?.[0] ?? '0', 10);
-    const rowLabel = ctx.rowLabels.get(`${sheet}!${row}`);
-    if (rowLabel && !labels.includes(rowLabel)) {
-      labels.push(rowLabel);
-    }
-  }
-  return labels;
+const ENTITY_SUFFIX = /\s*(?:number|no\.?|#|id|code|ref(?:erence)?|name)\s*$/i;
+const NOT_AN_ENTITY = new Set(['description', 'value', 'values', 'label', 'notes', 'note', '']);
+
+function singular(word: string): string {
+  if (/ies$/.test(word)) return word.slice(0, -3) + 'y';
+  if (/(ses|xes|ches|shes)$/.test(word)) return word.slice(0, -2);
+  if (/[^s]s$/.test(word)) return word.slice(0, -1);
+  return word;
 }
 
 /**
- * Detect what entity each row represents
+ * What each row of a table is, read from the data: the header of its label column
+ * ("Lease number" → lease, "Customers" → customer), else a plural sheet name
+ * ("Shipments" → shipment), else "row".
  */
-export function detectRowEntity(sheetName: string, rowLabels: string[]): string {
-  const name = sheetName.toLowerCase();
-  if (name.includes('lease')) return 'lease';
-  if (name.includes('employee') || name.includes('payroll')) return 'employee';
-  if (name.includes('invoice') || name.includes('order')) return 'product';
-  if (name.includes('product')) return 'product';
-  if (name.includes('loan') || name.includes('schedule')) return 'period';
-
-  // Try to infer from row labels
-  const firstLabel = rowLabels[0];
-  if (firstLabel !== undefined) {
-    const first = firstLabel.toLowerCase();
-    if (first.includes('widget') || first.includes('gadget') || first.includes('product')) {
-      return 'product';
+export function detectRowEntity(sheetName: string, labelHeader?: string): string {
+  if (labelHeader) {
+    const base = labelHeader.replace(ENTITY_SUFFIX, '').trim().toLowerCase();
+    if (
+      !NOT_AN_ENTITY.has(base) &&
+      /^[a-z][a-z ]{1,30}$/.test(base) &&
+      base.split(' ').length <= 2
+    ) {
+      return singular(base);
     }
   }
-
-  // Fall back to the sheet name in the singular ("Orders" → "order")
-  if (/^[a-z ]+s$/.test(name) && name.length > 3) return name.slice(0, -1);
+  const name = sheetName.trim().toLowerCase();
+  if (/^[a-z]+s$/.test(name) && !/ss$/.test(name) && name.length > 3) return singular(name);
   return 'row';
 }
 
@@ -1032,9 +1032,7 @@ export function generateExplanationReport(
   const tableShapes = new Map<string, { rows: Set<number>; cols: Set<string> }>();
 
   // Check if there's a dedicated Settings/Config sheet
-  const hasSettingsSheet = [...workbook.sheets.keys()].some(
-    (name) => name.toLowerCase().includes('setting') || name.toLowerCase().includes('config'),
-  );
+  const hasSettingsSheet = [...workbook.sheets.keys()].some((name) => isSettingsSheetName(name));
 
   // Track which sheets are "result sheets" (like Summary) vs "data sheets" (like Leases)
   // Result sheets contain summary formulas; data sheets contain repeated row formulas
@@ -1107,6 +1105,42 @@ export function generateExplanationReport(
     }
   }
 
+  // Table data vs settings (when there is no settings sheet). A cell is table data when
+  // its row has inputs in 2+ "long" columns (5+ inputs each), or it sits in a run of 5+
+  // consecutive rows within a column of 20+ inputs. Everything else is a setting.
+  const rowsByColumn = new Map<string, Set<number>>();
+  for (const input of analysis.inputs) {
+    const [sheetName = '', cellAddr = ''] = input.address.split('!');
+    const key = `${sheetName}!${cellAddr.match(/^[A-Z]+/)?.[0] ?? ''}`;
+    const rows = rowsByColumn.get(key) ?? new Set<number>();
+    rows.add(parseInt(cellAddr.match(/\d+$/)?.[0] ?? '0', 10));
+    rowsByColumn.set(key, rows);
+  }
+  const longColumnsByRow = new Map<string, number>(); // "sheet!row" → long columns with an input
+  for (const [key, rows] of rowsByColumn) {
+    if (rows.size < 5) continue;
+    const sheetName = key.slice(0, key.lastIndexOf('!'));
+    for (const r of rows) {
+      const k = `${sheetName}!${r}`;
+      longColumnsByRow.set(k, (longColumnsByRow.get(k) ?? 0) + 1);
+    }
+  }
+  const runLength = (rows: Set<number>, row: number) => {
+    let up = row;
+    while (rows.has(up - 1)) up--;
+    let down = row;
+    while (rows.has(down + 1)) down++;
+    return down - up + 1;
+  };
+  const isTableCell = (sheetName: string, cellAddr: string) => {
+    const col = cellAddr.match(/^[A-Z]+/)?.[0] ?? '';
+    const row = parseInt(cellAddr.match(/\d+$/)?.[0] ?? '0', 10);
+    if ((longColumnsByRow.get(`${sheetName}!${row}`) ?? 0) >= 2) return true;
+    const rows = rowsByColumn.get(`${sheetName}!${col}`);
+    return !!rows && rows.size >= 20 && runLength(rows, row) >= 5;
+  };
+  const inputsInfoByRef = new Map((inputsInfo ?? []).map((i) => [i.ref, i]));
+
   for (const input of analysis.inputs) {
     const sheetName = input.address.split('!')[0] ?? '';
     const cellAddr = input.address.split('!')[1] ?? '';
@@ -1114,13 +1148,12 @@ export function generateExplanationReport(
     const cell = sheet?.cells.get(cellAddr);
     const label = ctx.labels.get(input.address);
 
-    const inputInfo = inputsInfo?.find((i) => i.ref === input.address);
+    const inputInfo = inputsInfoByRef.get(input.address);
 
-    // If there's a Settings sheet, only that sheet contains settings.
-    // Otherwise, all inputs are considered settings (small file).
-    const isSettingsSheet =
-      sheetName.toLowerCase().includes('setting') || sheetName.toLowerCase().includes('config');
-    const isSettings = !hasSettingsSheet || isSettingsSheet;
+    // A settings sheet holds the settings. Without one, single values are settings
+    // and repeated rows are table data.
+    const isSettingsSheet = isSettingsSheetName(sheetName);
+    const isSettings = hasSettingsSheet ? isSettingsSheet : !isTableCell(sheetName, cellAddr);
 
     if (isSettings) {
       // Get the friendly label without _Value suffix
@@ -1211,7 +1244,7 @@ export function generateExplanationReport(
     if (isGrouped) {
       // For grouped steps: "For each X: ColumnHeader = expression"
       // Don't list all row labels - just show count
-      const entity = detectRowEntity(sheetName, getRowLabels(group.slice(0, 3), ctx));
+      const entity = detectRowEntity(sheetName, ctx.columnLabels.get(`${sheetName}!A`));
       const colHeader = ctx.columnLabels.get(`${sheetName}!${col}`) ?? cellAddr;
 
       finalExplanation = `For each ${entity}: ${colHeader} = ${explanation}`;
@@ -1224,7 +1257,7 @@ export function generateExplanationReport(
       finalExplanation = `${displayLabel} = ${explanation}`;
     } else {
       // Single formula (intermediate step)
-      displayLabel = ctx.labels.get(address) ?? cellAddr;
+      displayLabel = ctx.labels.get(address) ?? `Cell ${cellAddr}`;
       finalExplanation = `${displayLabel} = ${explanation}`;
     }
 
@@ -1276,7 +1309,7 @@ export function generateExplanationReport(
     const tableDesc = tableInputs
       .map((t) => {
         // Use singular/plural correctly
-        const entity = detectRowEntity(t.tableName, []).replace(/s$/, '');
+        const entity = detectRowEntity(t.tableName, ctx.columnLabels.get(`${t.tableName}!A`));
         const rowCount = t.rows;
         return `a table of ${rowCount} ${entity}${rowCount === 1 ? '' : 's'}`;
       })
@@ -1285,7 +1318,8 @@ export function generateExplanationReport(
     overview = `It uses ${settings.length} setting${settings.length === 1 ? '' : 's'} and ${tableDesc}, and works out ${topLevelResultCount} result${topLevelResultCount === 1 ? '' : 's'}.`;
 
     if (perRowCalcCount > 0) {
-      const entity = detectRowEntity(primaryDataSheet || (tableInputs[0]?.tableName ?? ''), []);
+      const entitySheet = primaryDataSheet || (tableInputs[0]?.tableName ?? '');
+      const entity = detectRowEntity(entitySheet, ctx.columnLabels.get(`${entitySheet}!A`));
       overview += ` It also calculates ${perRowCalcCount} value${perRowCalcCount === 1 ? '' : 's'} for each ${entity}.`;
     }
   } else if (tableInputs.length > 0) {

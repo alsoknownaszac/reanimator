@@ -15,6 +15,7 @@ import type {
   UnaryOp,
   RuntimeValue,
 } from './types.js';
+import { canonicalizeSheets, sheetNameIndex } from '../formula/sheets.js';
 import { parse } from '../formula/parser.js';
 
 const TYPESCRIPT_RESERVED = new Set([
@@ -185,6 +186,7 @@ export function compileWorkbook(
       id,
       ref: address,
       expr: { kind: 'literal', value },
+      constant: true,
     };
     blankCells.push(stmt);
   }
@@ -331,7 +333,10 @@ class CompilerContext {
         }
         // Parse and compile the target
         try {
-          const targetAst = parse(formula);
+          const targetAst = canonicalizeSheets(
+            parse(formula),
+            sheetNameIndex(this.workbook.sheets.keys()),
+          );
           return this.compileExpr(targetAst);
         } catch {
           return { kind: 'literal', value: { error: '#REF!' } };

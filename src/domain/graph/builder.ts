@@ -5,6 +5,7 @@ import type { Workbook } from '../workbook/types.js';
 import type { Graph, GraphCell, Edge, UnsupportedReason } from './types.js';
 import type { ASTNode } from '../formula/ast.js';
 import { parse } from '../formula/parser.js';
+import { canonicalizeSheets, sheetNameIndex } from '../formula/sheets.js';
 import { SUPPORTED_FUNCTIONS_SET } from '../supported-functions.js';
 
 function extractDependencies(ast: ASTNode, sheetContext: string): string[] {
@@ -266,12 +267,13 @@ export function buildGraph(workbook: Workbook): Graph {
   const unsupported = new Map<string, UnsupportedReason>();
 
   // Phase 1: Create cells
+  const sheetIndex = sheetNameIndex(workbook.sheets.keys());
   for (const [sheetName, sheet] of workbook.sheets) {
     for (const [ref, cell] of sheet.cells) {
       const addr = `${sheetName}!${ref}`;
       if (cell.formula) {
         try {
-          const ast = parse(cell.formula);
+          const ast = canonicalizeSheets(parse(cell.formula), sheetIndex);
           cells.set(addr, { address: addr, type: 'formula', ast, value: cell.cachedValue });
         } catch (e) {
           unsupported.set(addr, {
@@ -287,11 +289,23 @@ export function buildGraph(workbook: Workbook): Graph {
   }
 
   // Phase 2: Extract dependencies + check supported
+  const sheetNames = new Set([...workbook.sheets.keys()].map((n) => n.toLowerCase()));
   for (const [addr, gcell] of cells) {
     if (gcell.type === 'formula' && gcell.ast) {
       const sheetName = addr.split('!')[0]!;
       const deps = extractDependencies(gcell.ast, sheetName);
-      const reason = checkSupported(gcell.ast);
+      // A sheet that isn't in this file means a link to another workbook (.xls stores
+      // external references without the file name). External links are never followed.
+      const missingSheet = deps
+        .map((d) => d.slice(0, d.lastIndexOf('!')))
+        .find((s) => !sheetNames.has(s.toLowerCase()));
+      const reason: UnsupportedReason | null =
+        missingSheet !== undefined
+          ? {
+              code: 'EXTERNAL_REFERENCE',
+              message: `Refers to sheet "${missingSheet}", which isn't in this file (probably another workbook)`,
+            }
+          : checkSupported(gcell.ast);
 
       if (reason) {
         unsupported.set(addr, reason);
@@ -309,14 +323,20 @@ export function buildGraph(workbook: Workbook): Graph {
     unsupported.set(addr, { code: 'CIRCULAR_REFERENCE' });
   }
 
-  // Phase 4: Propagate unsupported (simplified - one pass)
-  const unsupportedSet = new Set(unsupported.keys());
+  // Phase 4: Propagate unsupported to every cell downstream, however many steps away
+  const dependents = new Map<string, string[]>();
   for (const edge of edges) {
-    if (unsupportedSet.has(edge.from) && !unsupported.has(edge.to)) {
-      unsupported.set(edge.to, {
-        code: 'DEPENDS_ON_UNSUPPORTED',
-        message: `Depends on ${edge.from}`,
-      });
+    const list = dependents.get(edge.from);
+    if (list) list.push(edge.to);
+    else dependents.set(edge.from, [edge.to]);
+  }
+  const queue = [...unsupported.keys()];
+  for (let i = 0; i < queue.length; i++) {
+    const from = queue[i]!;
+    for (const to of dependents.get(from) ?? []) {
+      if (unsupported.has(to)) continue;
+      unsupported.set(to, { code: 'DEPENDS_ON_UNSUPPORTED', message: `Depends on ${from}` });
+      queue.push(to);
     }
   }
 

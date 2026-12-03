@@ -99,7 +99,9 @@ function emitComputeAll(ir: CodegenIR): string {
   for (const stmt of ir.statements) {
     const comment = stmt.label ? `  // ${sanitizeComment(stmt.label)}\n` : '';
     const expr = emitExpr(stmt.expr, 2);
-    lines.push(`${comment}  const ${stmt.id}: RuntimeValue = ${expr};`);
+    // Formula cells never hold blank (Excel shows 0); referenced constants keep their value
+    const value = stmt.constant ? expr : `formula_result(${expr})`;
+    lines.push(`${comment}  const ${stmt.id}: RuntimeValue = ${value};`);
   }
 
   if (ir.statements.length > 0) lines.push('');

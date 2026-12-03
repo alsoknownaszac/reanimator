@@ -162,7 +162,7 @@ export async function buildPackage(
   const modelTestTs = buildModelTest({
     ir,
     workbook,
-    scenarios: proof.scenario!,
+    scenarios: proof.scenario,
   });
 
   const serverTs = buildServerTs(

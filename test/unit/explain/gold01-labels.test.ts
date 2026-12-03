@@ -66,7 +66,8 @@ describe('TC-EXPLAIN-GOLD01: GOLD-01 explanation labels', () => {
     const subtotalStep = report.steps.find((s) => s.explanation.includes('Subtotal ='));
     expect(subtotalStep).toBeDefined();
     // Should say "For each product:" not list all products
-    expect(subtotalStep!.explanation).toMatch(/For each product:/);
+    // The row kind comes from the data: Invoice!A1 is "Item" (was a hard-coded "product" rule)
+    expect(subtotalStep!.explanation).toMatch(/For each item:/);
     // Should NOT contain a long list in parentheses
     expect(subtotalStep!.explanation).not.toMatch(/\([^)]{30,}\)/);
     // Should reference column headers

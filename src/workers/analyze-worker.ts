@@ -60,6 +60,16 @@ export default async function analyzeWorker(
     return { ok: true, result: { workbook, analysis } };
   } catch (err) {
     if (err instanceof Error) {
+      // Domain errors carry their code; use it rather than guessing from the message
+      const code = (err as Error & { code?: unknown }).code;
+      if (
+        code === 'NO_FORMULAS' ||
+        code === 'UNSUPPORTED_FILE_TYPE' ||
+        code === 'WORKBOOK_UNREADABLE' ||
+        code === 'WORKBOOK_TOO_COMPLEX'
+      ) {
+        return { ok: false, code, message: err.message };
+      }
       // Map known domain errors
       if (err.message.includes('no formula cells')) {
         return { ok: false, code: 'NO_FORMULAS', message: err.message };

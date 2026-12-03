@@ -101,3 +101,22 @@ describe('TC-CG-EMPTY-01: Empty cell handling', () => {
     expect(output.sheet1_A5).toBe(3);
   });
 });
+
+describe('TC-CG-BLANK-01: a formula never returns blank (Excel shows 0)', () => {
+  it('=D87 with D87 empty is 0, and so is a chain through it', async () => {
+    const XLSX = await import('xlsx');
+    const { buildPackage } = await import('../../../src/domain/report/package.js');
+    const ws = {
+      '!ref': 'A1:A3',
+      A1: { t: 'n', v: 0, f: 'D$87' },
+      A2: { t: 'n', v: 5, f: 'A1+5' },
+      A3: { t: 's', v: '0x', f: 'A1&"x"' },
+    };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws as never, 'S');
+    const bytes = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    const result = await buildPackage(bytes, 'blank.xlsx', { scenarios: 0 });
+    expect(result.proof.mismatches).toEqual([]);
+    expect(result.proof.reproduced).toEqual({ cells: 3, of: 3 });
+  });
+});

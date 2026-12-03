@@ -326,8 +326,9 @@ function buildInputGenerators(
       case 'date': {
         const obs = typeof observedValue === 'number' ? observedValue : 44197; // 2021-01-01
         // Dates: ±2 years (730 days), minimum of 1
-        const minDate = Math.max(1, obs - 730);
-        const maxDate = obs + 730;
+        // Whole days: a date with a time of day (e.g. 45292.5) still gives integer bounds
+        const minDate = Math.max(1, Math.floor(obs - 730));
+        const maxDate = Math.ceil(obs + 730);
         gens[input.id] = fc.oneof(
           fc.constant(obs), // Observed value most likely
           fc.constant(obs),

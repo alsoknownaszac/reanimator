@@ -87,6 +87,9 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
         fontSrc: ["'self'"],
         scriptSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
+        // Production is served over HTTPS; locally (http://localhost) WebKit would
+        // otherwise upgrade every asset request to https and fail
+        upgradeInsecureRequests: env.NODE_ENV === 'production' ? [] : null,
       },
     },
   });

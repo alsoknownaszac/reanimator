@@ -1,3 +1,4 @@
+import { isDateFormat } from '../workbook/format.js';
 /**
  * Graph analysis: inputs, outputs, topological order
  */
@@ -5,10 +6,15 @@ import type { Workbook } from '../workbook/types.js';
 import type { Analysis, Input, Output } from './types.js';
 import { buildGraph } from './builder.js';
 
-function inferInputDomain(value: any): 'number' | 'text' | 'boolean' | 'date' {
+function inferInputDomain(
+  value: any,
+  numberFormat?: string,
+): 'number' | 'text' | 'boolean' | 'date' {
   if (typeof value === 'number') {
-    // Heuristic: if value > 40000, likely a date serial
-    if (value > 40000 && value < 50000) {
+    // The workbook's own format decides when there is one
+    if (numberFormat) return isDateFormat(numberFormat) ? 'date' : 'number';
+    // Unformatted whole numbers in this range are most likely date serials (2009–2036)
+    if (Number.isInteger(value) && value > 40000 && value < 50000) {
       return 'date';
     }
     return 'number';
@@ -66,6 +72,12 @@ function topologicalSort(
   return order;
 }
 
+function numberFormatOf(workbook: Workbook, address: string): string | undefined {
+  const bang = address.lastIndexOf('!');
+  return workbook.sheets.get(address.slice(0, bang))?.cells.get(address.slice(bang + 1))
+    ?.numberFormat;
+}
+
 export function analyze(workbook: Workbook): Analysis {
   const graph = buildGraph(workbook);
 
@@ -83,7 +95,7 @@ export function analyze(workbook: Workbook): Analysis {
     if (cell.type === 'value' && referenced.has(addr)) {
       inputs.push({
         address: addr,
-        domain: inferInputDomain(cell.value),
+        domain: inferInputDomain(cell.value, numberFormatOf(workbook, addr)),
         observedValue: cell.value,
       });
     }

@@ -113,10 +113,12 @@ describe('TC-WORKER-ERR: Worker error propagation', () => {
   }, 30000);
 
   it('WORKBOOK_UNREADABLE raised in worker returns 422 WORKBOOK_UNREADABLE to client', async () => {
-    // Send invalid file bytes
+    // A damaged .xlsx: zip magic bytes, then garbage. (Plain text is a different case:
+    // it is not a spreadsheet at all → 415 UNSUPPORTED_FILE_TYPE, per R2.3 / TC-API-UPL-01.)
     const FormData = (await import('form-data')).default;
     const form = new FormData();
-    form.append('file', Buffer.from('not an xlsx file'), 'invalid.xlsx');
+    const damaged = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(2000, 7)]);
+    form.append('file', damaged, 'invalid.xlsx');
 
     const response = await app.inject({
       method: 'POST',

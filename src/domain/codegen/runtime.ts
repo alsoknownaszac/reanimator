@@ -47,6 +47,11 @@ function isError(v: RuntimeValue): v is { error: ExcelError } {
   return typeof v === 'object' && v !== null && 'error' in v;
 }
 
+// A formula cell never holds blank in Excel: =A1 with A1 empty shows 0
+function formula_result(v: RuntimeValue): RuntimeValue {
+  return v === null ? 0 : v;
+}
+
 function isBlank(v: RuntimeValue): v is null {
   return v === null;
 }

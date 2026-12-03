@@ -101,6 +101,7 @@ test('E2E-A-02: Story A on Pricing: explanation and calculator', async ({ page }
 
 test('E2E-A-03: the PDF report contains the explanation and the checks, without controls', async ({
   page,
+  browserName,
 }) => {
   await convertSample(page, 'GOLD-01-pricing.xlsx');
   await page.emulateMedia({ media: 'print' });
@@ -112,8 +113,11 @@ test('E2E-A-03: the PDF report contains the explanation and the checks, without 
   for (const hidden of ['.site-header', '.tabs', '#savePdfBtn', '#tab-calculator']) {
     await expect(page.locator(hidden).first(), hidden).toBeHidden();
   }
-  const pdf = await page.pdf({ format: 'A4' });
-  expect(pdf.byteLength).toBeGreaterThan(10_000);
+  // page.pdf() exists only in Chromium; the print layout above is checked in every engine
+  if (browserName === 'chromium') {
+    const pdf = await page.pdf({ format: 'A4' });
+    expect(pdf.byteLength).toBeGreaterThan(10_000);
+  }
 });
 
 for (const [sample, input, output] of [
@@ -124,7 +128,9 @@ for (const [sample, input, output] of [
     page,
     context,
   }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    // Reading the clipboard back is only possible in Chromium
+    const canReadClipboard = context.browser()?.browserType().name() === 'chromium';
+    if (canReadClipboard) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto(`${base()}/`);
     await page.click("text=I'm a developer: get the code");
     await expect(page).toHaveURL(/mode=developer/);
@@ -142,11 +148,13 @@ for (const [sample, input, output] of [
     await page.click('#codeToggle button');
     await expect(code).toContainText('export function compute');
 
-    await page.click('#copyCodeBtn');
-    await expect(page.locator('#copyCodeBtn')).toHaveText('Copied!');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-      'export function compute',
-    );
+    if (canReadClipboard) {
+      await page.click('#copyCodeBtn');
+      await expect(page.locator('#copyCodeBtn')).toHaveText('Copied!');
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+        'export function compute',
+      );
+    }
 
     const curl = await page.locator('#curlExample').innerText();
     expect(curl).toContain('/compute');

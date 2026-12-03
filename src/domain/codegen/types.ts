@@ -44,6 +44,8 @@ export interface IRStatement {
   ref: string; // Sheet1!A1
   label?: string;
   expr: IRExpr;
+  /** A referenced value or empty cell (not a formula): emitted as-is, may be blank */
+  constant?: true;
 }
 
 export type IRExpr =
