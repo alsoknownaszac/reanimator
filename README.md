@@ -25,9 +25,9 @@ Upload a `.xlsx` file, review the inferred inputs and outputs, and download a Ty
 
 ## Evidence
 
-**On 47 of 50 real Enron corporate spreadsheets**, the generated code reproduced **59,246 of 59,545** supported formula cells (**99.5%**) against the values Excel saved. This excludes cells using unsupported functions or depending on them.
+**On 150 real Enron spreadsheets** (seeded sample of the 1,232-file corpus), the generated code reproduced **141,243 of 142,914** converted formula cells (**98.8%**) against the values Excel saved, and agreed with an independent engine (HyperFormula) on 2,011,706 of 2,013,645 checkable scenario checks. Cells using unsupported functions, or depending on them, are excluded and listed.
 
-**Source:** [docs/evidence/corpus-proof.md](docs/evidence/corpus-proof.md) (2026-12-01, seed 20261130; measured with the 18-function set supported at that date, not re-run since the set grew to 82)
+**Source:** [docs/evidence/corpus-sweep.md](docs/evidence/corpus-sweep.md) (2026-12-03, commit `bce5e30`, seed 20261203). Earlier measurement (18 functions, 2026-12-01): [docs/evidence/corpus-proof.md](docs/evidence/corpus-proof.md).
 
 ---
 
