@@ -105,79 +105,89 @@ const PROGRESS_STAGES = [
   },
 ];
 
-// Cold-start check - improved to dismiss banners immediately
-let healthCheckInterval = null;
-let serverReady = false;
+// Server status. Opening the page says nothing: if the page loaded, the server is awake.
+// A note appears only when a request is slow to get any answer, or the server is down
+// (free hosting sleeps and restarts). While down, we keep checking until it is back.
+const SLOW_NOTE_MS = 6000;
+const STILL_STARTING_MS = 75000;
+let waitingForServer = null; // a shared promise while the server is unavailable
 
-function stopHealthPolling() {
-  healthPollStopped = true;
-  if (healthCheckInterval) {
-    clearInterval(healthCheckInterval);
-    healthCheckInterval = null;
-  }
-}
-
-async function checkServerHealth() {
-  try {
-    const res = await fetch(`${API_BASE}/health/ready`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (res.ok) {
-      serverReady = true;
-      hideBanners();
-      if (healthCheckInterval) {
-        clearInterval(healthCheckInterval);
-        healthCheckInterval = null;
-      }
-      return true;
-    }
-  } catch {
-    // Server not ready
-  }
-  return false;
+function setServerNote(text, { retry = false } = {}) {
+  const banner = document.getElementById('wakeupBanner');
+  const label = document.getElementById('wakeupText');
+  const button = document.getElementById('wakeupRetry');
+  if (!banner || !label) return;
+  label.textContent = text;
+  if (button) button.classList.toggle('hidden', !retry);
+  banner.classList.remove('hidden');
 }
 
 function hideBanners() {
-  const wakeupBanner = document.getElementById('wakeupBanner');
-  const slowBanner = document.getElementById('slowBanner');
-  if (wakeupBanner) wakeupBanner.classList.add('hidden');
-  if (slowBanner) slowBanner.classList.add('hidden');
-}
-
-function showWakeupBanner() {
   const banner = document.getElementById('wakeupBanner');
-  if (banner) banner.classList.remove('hidden');
+  if (banner) banner.classList.add('hidden');
 }
 
-function showSlowBanner() {
-  const banner = document.getElementById('slowBanner');
-  if (banner) banner.classList.remove('hidden');
-}
-
-(async function initHealthCheck() {
-  const isReady = await checkServerHealth();
-  if (!isReady) {
-    showWakeupBanner();
-    const startTime = Date.now();
-
-    healthCheckInterval = setInterval(async () => {
-      if (healthPollStopped) return;
-      const ready = await checkServerHealth();
-      if (ready) return;
-
-      // After 30 seconds, show "taking longer" message
-      if (Date.now() - startTime > 30000) {
-        showSlowBanner();
-      }
-
-      // After 90 seconds stop polling; the slow banner stays until the server answers
-      if (Date.now() - startTime > 90000) {
-        clearInterval(healthCheckInterval);
-        healthCheckInterval = null;
-      }
-    }, 3000);
+async function serverIsReady() {
+  try {
+    const res = await fetch(`${API_BASE}/health/ready`, {
+      signal: AbortSignal.timeout(10000),
+      cache: 'no-store',
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
-})();
+}
+
+/** Wait (without giving up) until the server answers its health check. */
+function waitForServer() {
+  if (waitingForServer) return waitingForServer;
+  waitingForServer = new Promise((resolve) => {
+    const started = Date.now();
+    let timer = null;
+    const check = async () => {
+      if (await serverIsReady()) {
+        clearTimeout(timer);
+        waitingForServer = null;
+        hideBanners();
+        resolve();
+        return;
+      }
+      if (Date.now() - started > STILL_STARTING_MS) {
+        setServerNote(
+          'Still starting. Free hosting can be slow to wake; this page keeps checking.',
+          {
+            retry: true,
+          },
+        );
+      }
+      timer = setTimeout(check, 4000);
+    };
+    const button = document.getElementById('wakeupRetry');
+    if (button) {
+      button.onclick = () => {
+        clearTimeout(timer);
+        check();
+      };
+    }
+    setServerNote(
+      'The free server is starting up. This can take up to a minute; your request will carry on by itself.',
+    );
+    check();
+  });
+  return waitingForServer;
+}
+
+/** The hosting proxy answers 502/503/504 without our error format while the server is down */
+async function isProxyUnavailable(res) {
+  if (![502, 503, 504].includes(res.status)) return false;
+  try {
+    const body = await res.clone().json();
+    return !(body && body.error && body.error.code);
+  } catch {
+    return true;
+  }
+}
 
 // Check for sample in URL query string
 (function checkSampleParam() {
@@ -303,7 +313,7 @@ async function loadSample(sample) {
   buttons.forEach((b) => (b.disabled = true));
 
   try {
-    const res = await fetch(`${API_BASE}/samples/${sample}`);
+    const res = await apiFetch(`${API_BASE}/samples/${sample}`);
     if (!res.ok) {
       showError(uploadError, 'Sample file not found');
       return;
@@ -382,13 +392,29 @@ async function handleFile(file) {
 // File the person chose; when the server says it no longer knows the analysis
 // (404 ANALYSIS_NOT_FOUND) or the conversion (409 NOT_REANIMATED), we re-upload,
 // re-convert if needed, and retry once.
-let healthPollStopped = false;
 
-async function apiFetch(url, options) {
-  const res = await fetch(url, options);
-  // Any answer from the server means it is awake: clear the waking banners for good.
+async function apiFetch(url, options, retried = false) {
+  const slow = setTimeout(
+    () => setServerNote('The free server may be starting up. This can take up to a minute.'),
+    SLOW_NOTE_MS,
+  );
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (err) {
+    // No connection at all: wait for the server, then try once more
+    clearTimeout(slow);
+    if (retried) throw err;
+    await waitForServer();
+    return apiFetch(url, options, true);
+  }
+  clearTimeout(slow);
+  if (!retried && (await isProxyUnavailable(res))) {
+    await waitForServer();
+    return apiFetch(url, options, true);
+  }
+  // Any answer from our server means it is awake
   hideBanners();
-  stopHealthPolling();
   return res;
 }
 

@@ -124,16 +124,46 @@ test('E2E-ERR-06: too many uploads asks the person to wait', async ({ page }) =>
   await uploadAndExpect(page, limited.url, file, /Too many requests.*wait/);
 });
 
-test('E2E-ERR-07: while the server wakes up a banner shows, then clears by itself', async ({
+test('E2E-ERR-07a: opening the page never shows "waking up" (the page loaded, so the server is awake)', async ({
   page,
 }) => {
-  let failures = 3;
+  await page.route('**/health/ready', (route) => route.abort());
+  await page.goto(`${server.url}/app`);
+  await page.waitForTimeout(4000);
+  await expect(page.locator('#wakeupBanner')).toBeHidden();
+});
+
+test('E2E-ERR-07b: if the server is down during an upload, the page waits for it, then carries on by itself', async ({
+  page,
+}) => {
+  let uploadFailures = 1;
+  let healthFailures = 2;
+  await page.route('**/v1/analyses', (route) =>
+    uploadFailures-- > 0 ? route.abort('connectionrefused') : route.continue(),
+  );
   await page.route('**/health/ready', (route) =>
-    failures-- > 0 ? route.abort() : route.continue(),
+    healthFailures-- > 0 ? route.abort('connectionrefused') : route.continue(),
   );
   await page.goto(`${server.url}/app`);
+  await page.click('.sample-card[data-sample="GOLD-01-pricing.xlsx"]');
   await expect(page.locator('#wakeupBanner')).toBeVisible();
-  await expect(page.locator('#wakeupBanner')).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator('#wakeupText')).toContainText('starting up');
+  await expect(page.locator('#step2')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#wakeupBanner')).toBeHidden();
+});
+
+test('E2E-ERR-07c: a slow answer shows a calm note, which clears when the answer arrives', async ({
+  page,
+}) => {
+  await page.route('**/v1/analyses', async (route) => {
+    await new Promise((r) => setTimeout(r, 8000));
+    await route.continue();
+  });
+  await page.goto(`${server.url}/app`);
+  await page.click('.sample-card[data-sample="GOLD-01-pricing.xlsx"]');
+  await expect(page.locator('#wakeupBanner')).toBeVisible({ timeout: 7500 });
+  await expect(page.locator('#step2')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#wakeupBanner')).toBeHidden();
 });
 
 test('E2E-ERR-08: a network failure during upload gives a message, not a crash', async ({

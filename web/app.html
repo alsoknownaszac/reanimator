@@ -60,10 +60,12 @@
           aria-live="polite"
         >
           <span class="spinner" aria-hidden="true"></span>
-          <span>The free server is waking up. This can take up to a minute.</span>
-        </div>
-        <div id="slowBanner" class="banner banner--warning hidden" role="status" aria-live="polite">
-          <span>Still waking up. You can keep waiting; the page will carry on by itself.</span>
+          <span id="wakeupText"
+            >The free server may be starting up. This can take up to a minute.</span
+          >
+          <button type="button" class="btn btn--ghost btn--sm hidden" id="wakeupRetry">
+            Try again
+          </button>
         </div>
         <div id="recheckBanner" class="banner banner--info hidden" role="status" aria-live="polite">
           <span class="spinner" aria-hidden="true"></span>
