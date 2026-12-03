@@ -9,6 +9,7 @@ Expected failures are never `500`.
 - **400 INVALID_INPUT** — Malformed JSON, prototype pollution attempt, or invalid request body
 - **400 FILE_MISSING** — No file provided in multipart upload
 - **404 ANALYSIS_NOT_FOUND** — Analysis ID not found
+- **404 NOT_FOUND** — No route for this method and path (browsers asking for HTML get the 404 page instead)
 - **404 PROOF_NOT_FOUND** — Proof not yet generated for this analysis
 - **409 ALREADY_REANIMATED** — This analysis was already reanimated; use GET to fetch results
 - **413 FILE_TOO_LARGE** — File exceeds 10 MB limit
