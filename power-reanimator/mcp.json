@@ -4,7 +4,7 @@
     "reanimator": {
       "type": "stdio",
       "command": "node",
-      "args": ["/Users/tom/Desktop/hackathon/reanimator/dist/power/server.js"]
+      "args": ["/ABSOLUTE/PATH/TO/reanimator/dist/power/server.js"]
     }
   }
 }
