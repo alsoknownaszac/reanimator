@@ -21,6 +21,7 @@ export interface WorkerPoolConfig {
 export class WorkerPoolService {
   private analyzePool: any;
   private reanimatePool: any;
+  private pool: any;
   private config: WorkerPoolConfig;
   private recentJobTimes: number[] = []; // Track recent job execution times for estimation
   private maxJobTimeSamples = 10;
@@ -32,12 +33,9 @@ export class WorkerPoolService {
     // In tests (NODE_ENV=test), workers are in src/ as .ts
     // In production, workers are in dist/ as .js
     const isTest = process.env.NODE_ENV === 'test';
-    const analyzeWorkerPath = isTest
-      ? join(__dirname, '../workers/analyze-worker.ts')
-      : join(__dirname, '../workers/analyze-worker.js');
-    const reanimateWorkerPath = isTest
-      ? join(__dirname, '../workers/reanimate-worker.ts')
-      : join(__dirname, '../workers/reanimate-worker.js');
+    const jobWorkerPath = isTest
+      ? join(__dirname, '../workers/job-worker.ts')
+      : join(__dirname, '../workers/job-worker.js');
 
     // Use tsx loader for TypeScript in tests
     const execArgv = isTest ? ['--import', 'tsx'] : [];
@@ -47,25 +45,32 @@ export class WorkerPoolService {
       ? { maxOldGenerationSizeMb: config.workerMaxHeapMb }
       : undefined;
 
-    this.analyzePool = new (Piscina as any)({
-      filename: analyzeWorkerPath,
-      minThreads: 0,
+    // One worker thread for both jobs (one copy of the libraries in memory), kept alive
+    // so the next request doesn't pay start-up time. Jobs queue and run one at a time.
+    const pool = new (Piscina as any)({
+      filename: jobWorkerPath,
+      minThreads: 0, // started by the first job (not at boot), then kept for 10 minutes
       maxThreads: config.size,
       maxQueue: config.maxQueue,
-      idleTimeout: 60_000, // 1 minute
+      idleTimeout: 10 * 60_000,
       execArgv,
       resourceLimits,
     });
-
-    this.reanimatePool = new (Piscina as any)({
-      filename: reanimateWorkerPath,
-      minThreads: 0,
-      maxThreads: config.size,
-      maxQueue: config.maxQueue,
-      idleTimeout: 60_000,
-      execArgv,
-      resourceLimits,
-    });
+    this.analyzePool = {
+      run: (input: unknown, opts: Record<string, unknown>) =>
+        pool.run(input, { ...opts, name: 'analyze' }),
+      get queueSize() {
+        return pool.queueSize;
+      },
+    };
+    this.reanimatePool = {
+      run: (input: unknown, opts: Record<string, unknown>) =>
+        pool.run(input, { ...opts, name: 'reanimate' }),
+      get queueSize() {
+        return pool.queueSize;
+      },
+    };
+    this.pool = pool;
   }
 
   async analyze<T>(input: T): Promise<unknown> {
@@ -266,7 +271,7 @@ export class WorkerPoolService {
   }
 
   async destroy(): Promise<void> {
-    await Promise.all([this.analyzePool.destroy(), this.reanimatePool.destroy()]);
+    await this.pool.destroy();
   }
 }
 

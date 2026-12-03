@@ -34,6 +34,15 @@ const envSchema = z.object({
   WORKER_MAX_HEAP_MB: z.coerce.number().optional(),
   // Optional: shows a "Join the waitlist" link on the home page
   WAITLIST_URL: z.string().url().optional(),
+  // What-if scenarios per conversion. The demo server (512 MB, 0.1 CPU) runs a fixed
+  // small number; self-hosted servers can run up to 500.
+  SCENARIOS_CAP: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(500)
+    .optional()
+    .transform((v) => v ?? (process.env.NODE_ENV === 'production' ? 15 : 500)),
 });
 
 export type Env = z.infer<typeof envSchema>;

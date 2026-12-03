@@ -1,6 +1,6 @@
 /**
  * In-memory TTL cache for analyses (ADR-0001)
- * Max 200 entries, 24h TTL, LRU eviction
+ * Max 20 entries and 60 MB in total (the demo server has 512 MB), 24h TTL, LRU eviction
  */
 import type { Analysis, ReanimationResult } from './types.js';
 
@@ -13,7 +13,8 @@ interface CacheEntry {
 
 export class MemoryStore {
   private cache = new Map<string, CacheEntry>();
-  private readonly maxEntries = 200;
+  private readonly maxEntries = 20;
+  private readonly maxBytes = 60 * 1024 * 1024;
   private readonly ttlMs = 24 * 60 * 60 * 1000; // 24 hours
 
   /**
@@ -28,6 +29,7 @@ export class MemoryStore {
       analysis,
       timestamp: Date.now(),
     });
+    this.evictOverBudget(id);
   }
 
   /**
@@ -57,6 +59,22 @@ export class MemoryStore {
 
     entry.result = result;
     this.cache.set(id, entry);
+    this.evictOverBudget(id);
+  }
+
+  /** Approximate memory held: file bytes, zip and generated source */
+  totalBytes(): number {
+    let total = 0;
+    for (const entry of this.cache.values()) total += entryBytes(entry);
+    return total;
+  }
+
+  /** Drop the oldest entries (never `keep`) until the total is within budget */
+  private evictOverBudget(keep?: string): void {
+    for (const key of [...this.cache.keys()]) {
+      if (this.totalBytes() <= this.maxBytes) return;
+      if (key !== keep) this.cache.delete(key);
+    }
   }
 
   /**
@@ -90,6 +108,14 @@ export class MemoryStore {
       }
     }
   }
+}
+
+function entryBytes(entry: CacheEntry): number {
+  return (
+    entry.fileBytes.byteLength +
+    (entry.result?.zipBytes?.byteLength ?? 0) +
+    (entry.result?.generatedSource?.length ?? 0) * 2
+  );
 }
 
 // Singleton instance

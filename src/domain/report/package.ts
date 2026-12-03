@@ -87,7 +87,7 @@ export async function buildPackage(
   // Analyze (graph + analysis)
   stageStart = Date.now();
   const graph = buildGraph(workbook);
-  const analysis = analyze(workbook);
+  const analysis = analyze(workbook, graph);
   recordStage('graph', stageStart);
 
   // Codegen (compile + emit)

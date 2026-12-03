@@ -5,11 +5,15 @@ import { parseWorkbook } from '../adapters/sheetjs/parser.js';
 import { buildGraph } from '../domain/graph/builder.js';
 import { analyze } from '../domain/graph/analyze.js';
 import { checkWorkbookLimits } from '../domain/workbook/limits.js';
-import type { Analysis } from '../domain/graph/types.js';
-import type { Workbook } from '../domain/workbook/types.js';
+import { compileWorkbook } from '../domain/codegen/compiler.js';
+import { buildAnalysis } from '../domain/analysis/builder.js';
+import { summarizeWorkbook } from '../domain/explain/summary.js';
+import type { Analysis } from '../adapters/store/types.js';
 
 export interface AnalyzeWorkerInput {
   fileBytes: Uint8Array;
+  id: string;
+  fileName: string;
   limits: {
     maxFormulaLength: number;
     maxNestingDepth: number;
@@ -20,10 +24,8 @@ export interface AnalyzeWorkerInput {
 
 export interface AnalyzeWorkerOutput {
   ok: true;
-  result: {
-    workbook: Workbook;
-    analysis: Analysis;
-  };
+  // Only the finished summary crosses back to the main thread (not the whole workbook)
+  result: { analysis: Analysis };
 }
 
 export interface AnalyzeWorkerError {
@@ -36,7 +38,7 @@ export interface AnalyzeWorkerError {
 export default async function analyzeWorker(
   input: AnalyzeWorkerInput,
 ): Promise<AnalyzeWorkerOutput | AnalyzeWorkerError> {
-  const { fileBytes, limits } = input;
+  const { fileBytes, limits, id, fileName } = input;
 
   try {
     // Parse
@@ -53,11 +55,15 @@ export default async function analyzeWorker(
       };
     }
 
-    // Analyze
+    // Analyze: the dependency graph is built once and reused
+    const bytes = Buffer.from(fileBytes);
     const graph = buildGraph(workbook);
-    const analysis = analyze(workbook);
+    const graphAnalysis = analyze(workbook, graph);
+    const ir = compileWorkbook(workbook, graph, graphAnalysis, fileName, bytes);
+    const analysis = buildAnalysis(id, fileName, workbook, graph, graphAnalysis, ir);
+    analysis.summary = summarizeWorkbook(workbook, graph, graphAnalysis, ir.inputs);
 
-    return { ok: true, result: { workbook, analysis } };
+    return { ok: true, result: { analysis } };
   } catch (err) {
     if (err instanceof Error) {
       // Domain errors carry their code; use it rather than guessing from the message

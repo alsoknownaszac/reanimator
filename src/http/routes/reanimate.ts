@@ -194,7 +194,8 @@ export async function reanimateRoutes(
       // Note: output validation removed - it required parsing workbook on main thread
       // The worker will handle the full workbook processing
 
-      const scenarios = Math.min(body.scenarios ?? 100, 500);
+      // Capped by the server's capacity; the summary reports what actually ran
+      const scenarios = Math.min(body.scenarios ?? 100, opts.env.SCENARIOS_CAP);
       const seed = body.seed;
 
       // Estimate supported formula count from functions list
@@ -278,6 +279,8 @@ export async function reanimateRoutes(
       };
 
       // Store result
+      // The store is small (20 files); if this file was dropped while converting, put it back
+      if (!store.has(id)) store.set(id, entry.fileBytes, entry.analysis);
       store.setResult(id, result);
 
       // Return without zipBytes, generatedSource, inputsWithValues, outputIds

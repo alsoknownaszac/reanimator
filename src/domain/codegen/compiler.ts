@@ -201,6 +201,8 @@ class CompilerContext {
   private workbook: Workbook;
   private graph: Graph;
   private analysis: Analysis;
+  /** Input addresses, for O(1) lookups (a linear search here made big workbooks take minutes) */
+  readonly inputAddresses: Set<string>;
   private identifiers = new Map<string, string>(); // address → identifier
   private identifierCounts = new Map<string, number>(); // base → count for collision handling
   private usedIds = new Set<string>(); // Track all used identifiers to prevent collisions
@@ -210,6 +212,7 @@ class CompilerContext {
   public currentSheet: string; // current sheet context for resolving relative refs
 
   constructor(workbook: Workbook, graph: Graph, analysis: Analysis) {
+    this.inputAddresses = new Set(analysis.inputs.map((inp) => inp.address));
     this.workbook = workbook;
     this.graph = graph;
     this.analysis = analysis;
@@ -314,7 +317,7 @@ class CompilerContext {
       case 'cell': {
         const address = this.resolveCell(ast.ref);
         // Check if this is an input or a calculated cell
-        const isInput = this.analysis.inputs.some((inp) => inp.address === address);
+        const isInput = this.inputAddresses.has(address);
         if (isInput) {
           return { kind: 'input', id: this.getIdentifier(address) };
         } else {
@@ -409,7 +412,7 @@ function expandRange(
         rowCells.push({ kind: 'ref', id: ctx.getIdentifier(address) });
       } else {
         // Check if it's an input (non-formula cell referenced by formulas)
-        const isInput = analysis.inputs.some((inp) => inp.address === address);
+        const isInput = ctx.inputAddresses.has(address);
         if (isInput) {
           // It's an input cell - emit as reference
           rowCells.push({ kind: 'ref', id: ctx.getIdentifier(address) });

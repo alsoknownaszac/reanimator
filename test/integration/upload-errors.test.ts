@@ -55,3 +55,30 @@ describe('TC-API-UPL-02: converting with scenarios: 0 (allowed by the schema)', 
     await app.close();
   }, 60000);
 });
+
+describe('TC-API-SCEN-01: the demo server runs a fixed, smaller number of scenarios', () => {
+  it('SCENARIOS_CAP limits the scenarios, and the summary does not mention a larger request', async () => {
+    process.env.SCENARIOS_CAP = '5';
+    const app = await configureApp(loadEnv());
+    await app.ready();
+    const { readFileSync } = await import('fs');
+    const form = new FormData();
+    form.append('file', readFileSync('demo/GOLD-01-pricing.xlsx'), 'GOLD-01-pricing.xlsx');
+    const up = await app.inject({
+      method: 'POST',
+      url: '/v1/analyses',
+      headers: form.getHeaders(),
+      payload: form,
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: `/v1/analyses/${up.json().id}/reanimate`,
+      payload: { scenarios: 100 },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().proof.scenario.scenarios).toBeLessThanOrEqual(5);
+    expect(res.json().summary).not.toContain('requested');
+    await app.close();
+    delete process.env.SCENARIOS_CAP;
+  }, 60000);
+});

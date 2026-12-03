@@ -3,7 +3,7 @@ import { isDateFormat } from '../workbook/format.js';
  * Graph analysis: inputs, outputs, topological order
  */
 import type { Workbook } from '../workbook/types.js';
-import type { Analysis, Input, Output } from './types.js';
+import type { Analysis, Graph, Input, Output } from './types.js';
 import { buildGraph } from './builder.js';
 
 function inferInputDomain(
@@ -78,8 +78,9 @@ function numberFormatOf(workbook: Workbook, address: string): string | undefined
     ?.numberFormat;
 }
 
-export function analyze(workbook: Workbook): Analysis {
-  const graph = buildGraph(workbook);
+/** Pass the graph if you already built one, so it isn't built twice */
+export function analyze(workbook: Workbook, prebuilt?: Graph): Analysis {
+  const graph = prebuilt ?? buildGraph(workbook);
 
   // Find referenced cells
   const referenced = new Set<string>();

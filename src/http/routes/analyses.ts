@@ -6,16 +6,10 @@ import type { FastifyInstance } from 'fastify';
 import { createHash } from 'crypto';
 import type { Env } from '../../config/env.js';
 import type { WorkerPoolService } from '../../services/worker-pool.js';
-import type { AnalyzeWorkerOutput } from '../../workers/analyze-worker.js';
-import { parseWorkbook } from '../../adapters/sheetjs/parser.js';
-import { buildGraph } from '../../domain/graph/builder.js';
-import { analyze } from '../../domain/graph/analyze.js';
-import { compileWorkbook } from '../../domain/codegen/compiler.js';
-import { buildAnalysis } from '../../domain/analysis/builder.js';
 import { store } from '../../adapters/store/memory-store.js';
+import type { Analysis } from '../../adapters/store/types.js';
 import { AppError } from '../schemas/errors.js';
 import { workbookSummarySchema } from '../schemas/summary.js';
-import { summarizeWorkbook } from '../../domain/explain/summary.js';
 
 export async function analysesRoutes(
   app: FastifyInstance,
@@ -152,22 +146,22 @@ export async function analysesRoutes(
         }
       }
 
-      // Parse workbook using worker pool
-      let workbook: any;
-      let analysisData: any;
+      // Read and analyse the workbook in the worker; only the summary comes back
+      let analysis: Analysis;
       try {
         const workerResult = (await opts.workerPool.analyze({
           fileBytes: new Uint8Array(buffer),
+          id,
+          fileName: data.filename,
           limits: {
             maxFormulaLength: 8192, // Excel's limit
             maxNestingDepth: 64, // Excel's limit
             maxFormulaCells: opts.env.MAX_FORMULA_CELLS,
             maxSheets: opts.env.MAX_SHEETS,
           },
-        })) as { workbook: unknown; analysis: unknown };
+        })) as { analysis: Analysis };
 
-        workbook = workerResult.workbook;
-        analysisData = workerResult.analysis;
+        analysis = workerResult.analysis;
       } catch (err) {
         if (err instanceof Error) {
           // Check for worker pool errors first (BUSY, JOB_TIMEOUT)
@@ -201,14 +195,6 @@ export async function analysesRoutes(
         }
         throw new AppError('WORKBOOK_UNREADABLE', 'Failed to parse workbook', 422);
       }
-
-      // Compile to get IR with input/output IDs (need to rebuild graph for now)
-      const graph = buildGraph(workbook);
-      const ir = compileWorkbook(workbook, graph, analysisData, data.filename, buffer);
-
-      // Build Analysis response
-      const analysis = buildAnalysis(id, data.filename, workbook, graph, analysisData, ir);
-      analysis.summary = summarizeWorkbook(workbook, graph, analysisData, ir.inputs);
 
       // Store
       store.set(id, buffer, analysis);
