@@ -82,3 +82,48 @@ describe('TC-API-SCEN-01: the demo server runs a fixed, smaller number of scenar
     delete process.env.SCENARIOS_CAP;
   }, 60000);
 });
+
+describe('TC-LIM-04..05: limits enforced by the API and published to the page', () => {
+  it('TC-LIM-04: a file over MAX_UPLOAD_MB → 413 FILE_TOO_LARGE naming the limit', async () => {
+    process.env.MAX_UPLOAD_MB = '1';
+    const app = await configureApp(loadEnv());
+    await app.ready();
+    const form = new FormData();
+    form.append('file', Buffer.alloc(1.5 * 1024 * 1024, 1), 'big.xlsx');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/analyses',
+      headers: form.getHeaders(),
+      payload: form,
+    });
+    expect(res.statusCode).toBe(413);
+    expect(res.json().error).toMatchObject({ code: 'FILE_TOO_LARGE', details: { maxMb: 1 } });
+    expect(res.json().error.message).toContain('1 MB');
+    await app.close();
+    delete process.env.MAX_UPLOAD_MB;
+  }, 30000);
+
+  it('TC-LIM-05: too many filled cells → 422 WORKBOOK_TOO_COMPLEX with the numbers; limits in /site-config.js', async () => {
+    process.env.MAX_FILLED_CELLS = '20';
+    const app = await configureApp(loadEnv());
+    await app.ready();
+    const { readFileSync } = await import('fs');
+    const form = new FormData();
+    form.append('file', readFileSync('demo/GOLD-03-payroll.xlsx'), 'GOLD-03-payroll.xlsx'); // not uploaded earlier in this file
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/analyses',
+      headers: form.getHeaders(),
+      payload: form,
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toMatchObject({
+      code: 'WORKBOOK_TOO_COMPLEX',
+      details: { limit: 'FILLED_CELLS', value: 45, max: 20 },
+    });
+    const cfg = (await app.inject({ url: '/site-config.js' })).body;
+    expect(cfg).toContain('"maxFilledCells":20');
+    await app.close();
+    delete process.env.MAX_FILLED_CELLS;
+  }, 30000);
+});

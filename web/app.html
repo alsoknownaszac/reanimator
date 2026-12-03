@@ -111,9 +111,7 @@
                   <path d="m19 27 5-5 5 5" />
                 </svg>
                 <p class="drop-zone__text">Drop your Excel file here</p>
-                <p class="drop-zone__hint" id="dropHint">
-                  .xlsx or .xls, up to 10 MB and 1,000 formulas on this server
-                </p>
+                <p class="drop-zone__hint" id="dropHint">.xlsx or .xls</p>
                 <span class="btn btn--ghost btn--sm drop-zone__choose">Choose a file</span>
                 <input
                   type="file"
@@ -124,6 +122,14 @@
                 />
               </div>
               <div id="uploadError" class="alert hidden" role="alert"></div>
+              <p class="limits-note" id="limitsNote">
+                This free demo server runs on a small machine. It handles workbooks up to
+                <strong>2 MB</strong>, <strong>1,000 formulas</strong>,
+                <strong>10,000 filled cells</strong> and <strong>20 sheets</strong>, one conversion
+                at a time. Bigger workbooks work when you
+                <a href="https://github.com/alsoknownaszac/reanimator">run Reanimator yourself</a>
+                (it's open source).
+              </p>
             </div>
             <div class="upload__samples">
               <h2>Or try a sample</h2>
@@ -413,6 +419,7 @@
         <p class="site-footer__note">Built with Kiro for Kiroween 2026</p>
       </div>
     </footer>
+    <script src="/site-config.js"></script>
     <script src="/vendor/jszip.min.js"></script>
     <script src="/app.js"></script>
   </body>

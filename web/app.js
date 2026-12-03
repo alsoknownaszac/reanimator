@@ -18,7 +18,7 @@ let previousOutputs = null;
 const ERROR_MESSAGES = {
   FILE_MISSING: 'No file provided. Please select an Excel spreadsheet.',
   FILE_TOO_LARGE:
-    'This file is larger than 10 MB. Reanimator is open source—you can run it yourself for larger workbooks.',
+    "This file is too big for this free demo server. Try a smaller workbook, or run Reanimator yourself (it's open source).",
   UNSUPPORTED_FILE_TYPE:
     "This file type isn't supported. Please use .xlsx or .xls format. If this is a CSV file, CSV files only keep the numbers, not the formulas behind them—try opening it in Excel and saving as .xlsx.",
   WORKBOOK_UNREADABLE:
@@ -38,8 +38,48 @@ const ERROR_MESSAGES = {
   WORKBOOK_TOO_COMPLEX:
     'This workbook has too many formulas for the demo server (over 1,000). Reanimator is open source—run it yourself for larger workbooks.',
   SERVER_BUSY: 'The server is busy right now. Please try again in a moment.',
+  BUSY: 'Several conversions are waiting on this small demo server. Please try again in a minute.',
+  JOB_TIMEOUT:
+    "This workbook took too long for this free demo server. Try a smaller one, or run Reanimator yourself (it's open source).",
   SERVER_WAKING: 'The server is waking up (free tier, may take up to a minute). Please wait…',
 };
+
+// What this server can handle (published by the server in /site-config.js)
+const REPO_URL = 'https://github.com/alsoknownaszac/reanimator';
+const LIMITS = Object.assign(
+  { maxUploadMb: 2, maxFormulaCells: 1000, maxFilledCells: 10000, maxSheets: 20 },
+  (window.REANIMATOR_CONFIG && window.REANIMATOR_CONFIG.limits) || {},
+);
+const n = (x) => Number(x).toLocaleString('en-US');
+const RUN_IT_YOURSELF = `Try a smaller workbook, or run Reanimator on your own computer for bigger ones (it's open source: ${REPO_URL}).`;
+
+/** A specific, plain-English message for an API error ({ code, message, details }) */
+function messageFor(error) {
+  const code = error && error.code;
+  const d = (error && error.details) || {};
+  if (code === 'FILE_TOO_LARGE') {
+    return `This file is bigger than ${n(d.maxMb || LIMITS.maxUploadMb)} MB, the most this free demo server accepts. ${RUN_IT_YOURSELF}`;
+  }
+  if (code === 'WORKBOOK_TOO_COMPLEX' && d.limit && d.max) {
+    const what = {
+      FORMULA_CELLS: 'formulas',
+      FILLED_CELLS: 'filled cells',
+      SHEETS: 'sheets',
+    }[d.limit];
+    if (what) {
+      return `This workbook has ${n(d.value)} ${what}. This free demo server handles up to ${n(d.max)}, because it runs on a small machine. ${RUN_IT_YOURSELF}`;
+    }
+    if (d.limit === 'FORMULA_LENGTH' || d.limit === 'NESTING_DEPTH') {
+      return `${error.message} Excel itself doesn't allow formulas this ${d.limit === 'FORMULA_LENGTH' ? 'long' : 'deeply nested'}.`;
+    }
+  }
+  if (code === 'WORKBOOK_TOO_COMPLEX') {
+    return `This workbook is too big for this free demo server. ${RUN_IT_YOURSELF}`;
+  }
+  return (
+    ERROR_MESSAGES[code] || (error && error.message) || 'Something went wrong. Please try again.'
+  );
+}
 
 // Sample descriptions
 const SAMPLE_INFO = {
@@ -286,6 +326,15 @@ async function handleFile(file) {
     showError(uploadError, 'CSV_FILE');
     return;
   }
+  if (file.size > LIMITS.maxUploadMb * 1024 * 1024) {
+    // Checked here so nobody waits for an upload the server would refuse
+    const mb = (file.size / 1024 / 1024).toFixed(1);
+    showError(
+      uploadError,
+      `This file is ${mb} MB. This free demo server accepts files up to ${n(LIMITS.maxUploadMb)} MB. ${RUN_IT_YOURSELF}`,
+    );
+    return;
+  }
   if (dropZone) dropZone.classList.add('loading');
 
   // Store file for potential re-upload
@@ -302,7 +351,7 @@ async function handleFile(file) {
 
     if (!res.ok) {
       const error = await res.json();
-      showError(uploadError, error.error.code);
+      showError(uploadError, messageFor(error.error));
       return;
     }
 
@@ -692,6 +741,9 @@ function showProgress() {
       if (progressNote && elapsed >= 30) {
         progressNote.textContent =
           'Still working. Large workbooks can take up to a minute on the free server.';
+      } else if (progressNote && elapsed >= 10) {
+        progressNote.textContent =
+          'Still working. This small server converts one file at a time, so if someone else is converting right now, yours starts as soon as theirs finishes.';
       }
     }, 250);
   }
@@ -761,9 +813,14 @@ if (reanimateBtn) {
       hideProgress();
 
       if (!res.ok) {
-        const code = await errorCode(res);
         setStep(2);
-        showReanimateError(ERROR_MESSAGES[code] || 'The conversion failed. Please try again.');
+        const body = await res
+          .clone()
+          .json()
+          .catch(() => ({}));
+        showReanimateError(
+          body.error ? messageFor(body.error) : 'The conversion failed. Please try again.',
+        );
         resetReanimateButton();
         return;
       }
@@ -1746,3 +1803,26 @@ function populateHowWeChecked(result) {
 // Initialize
 setupTabs();
 setStep(1);
+
+// Show this server's limits on the upload screen (numbers come from the server)
+(function showLimits() {
+  const note = document.getElementById('limitsNote');
+  if (!note) return;
+  note.textContent = '';
+  note.append('This free demo server runs on a small machine. It handles workbooks up to ');
+  const parts = [
+    `${n(LIMITS.maxUploadMb)} MB`,
+    `${n(LIMITS.maxFormulaCells)} formulas`,
+    `${n(LIMITS.maxFilledCells)} filled cells`,
+    `${n(LIMITS.maxSheets)} sheets`,
+  ];
+  parts.forEach((p, i) => {
+    note.appendChild(el('strong', '', p));
+    note.append(i < parts.length - 2 ? ', ' : i === parts.length - 2 ? ' and ' : '');
+  });
+  note.append(', one conversion at a time. Bigger workbooks work when you ');
+  const a = el('a', '', 'run Reanimator yourself');
+  a.href = REPO_URL;
+  note.appendChild(a);
+  note.append(" (it's open source).");
+})();

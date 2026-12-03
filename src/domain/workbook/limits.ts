@@ -8,10 +8,11 @@ export interface WorkbookLimits {
   maxNestingDepth: number; // Excel's limit: 64
   maxFormulaCells: number; // Policy limit (env-configurable)
   maxSheets: number; // Policy limit (env-configurable)
+  maxFilledCells?: number; // Policy limit (env-configurable): cells with a value or formula
 }
 
 export interface LimitViolation {
-  limit: 'FORMULA_LENGTH' | 'NESTING_DEPTH' | 'FORMULA_CELLS' | 'SHEETS';
+  limit: 'FORMULA_LENGTH' | 'NESTING_DEPTH' | 'FORMULA_CELLS' | 'SHEETS' | 'FILLED_CELLS';
   message: string;
   value: number;
   max: number;
@@ -32,6 +33,24 @@ export function checkWorkbookLimits(
       value: workbook.sheets.size,
       max: limits.maxSheets,
     };
+  }
+
+  // Count filled cells (memory grows with these, not only with formulas)
+  if (limits.maxFilledCells !== undefined) {
+    let filled = 0;
+    for (const sheet of workbook.sheets.values()) {
+      for (const cell of sheet.cells.values()) {
+        if (cell.formula || (cell.value !== null && cell.value !== '')) filled++;
+      }
+    }
+    if (filled > limits.maxFilledCells) {
+      return {
+        limit: 'FILLED_CELLS',
+        message: `This workbook has ${filled.toLocaleString('en-US')} filled cells; this server handles up to ${limits.maxFilledCells.toLocaleString('en-US')}.`,
+        value: filled,
+        max: limits.maxFilledCells,
+      };
+    }
   }
 
   // Count formula cells and check each formula

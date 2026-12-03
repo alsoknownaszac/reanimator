@@ -48,7 +48,7 @@ async function uploadAndExpect(
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-test('E2E-ERR-01: a file over 10 MB explains the limit and that it is open source', async ({
+test('E2E-ERR-01: a file over 2 MB is refused before uploading, naming the limit', async ({
   page,
 }) => {
   const big = Buffer.alloc(11 * 1024 * 1024, 1);
@@ -57,7 +57,7 @@ test('E2E-ERR-01: a file over 10 MB explains the limit and that it is open sourc
     page,
     server.url,
     { name: 'big.xlsx', mimeType: XLSX_MIME, buffer: big },
-    /larger than 10 MB.*open source/,
+    /This file is 11\.0 MB\. This free demo server accepts files up to 2 MB\..*open source/,
   );
 });
 
@@ -68,7 +68,7 @@ test('E2E-ERR-02: more than 1,000 formulas explains the demo server limit', asyn
     page,
     server.url,
     { name: 'many.xlsx', mimeType: XLSX_MIME, buffer: workbook(cells) },
-    /over 1,000.*run it yourself/,
+    /This workbook has 1,099 formulas\. This free demo server handles up to 1,000.*own computer/,
   );
 });
 
@@ -147,4 +147,44 @@ test('E2E-ERR-08: a network failure during upload gives a message, not a crash',
     buffer: workbook({ A1: { v: 2 }, A2: { f: 'A1*2' } }),
   });
   await expect(page.locator('#uploadError')).toHaveText(/Network error|server unavailable/);
+});
+
+test('E2E-ERR-09: too many filled cells names both numbers', async ({ page }) => {
+  const cells: Record<string, { v?: number; f?: string }> = { A1: { f: 'B1*2' } };
+  for (let r = 1; r <= 10500; r++) cells[`B${r}`] = { v: r };
+  await uploadAndExpect(
+    page,
+    server.url,
+    { name: 'wide.xlsx', mimeType: XLSX_MIME, buffer: workbook(cells) },
+    /This workbook has 10,501 filled cells\. This free demo server handles up to 10,000/,
+  );
+});
+
+test('E2E-ERR-10: too many sheets names both numbers', async ({ page }) => {
+  const wb = XLSX.utils.book_new();
+  for (let i = 1; i <= 21; i++) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      {
+        '!ref': 'A1:A2',
+        A1: { t: 'n', v: i },
+        A2: { t: 'n', v: i * 2, f: 'A1*2' },
+      } as XLSX.WorkSheet,
+      `S${i}`,
+    );
+  }
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  await uploadAndExpect(
+    page,
+    server.url,
+    { name: 'sheets.xlsx', mimeType: XLSX_MIME, buffer },
+    /This workbook has 21 sheets\. This free demo server handles up to 20/,
+  );
+});
+
+test('E2E-LIM-01: the upload screen states what this server can handle', async ({ page }) => {
+  await page.goto(`${server.url}/app`);
+  await expect(page.locator('#limitsNote')).toHaveText(
+    "This free demo server runs on a small machine. It handles workbooks up to 2 MB, 1,000 formulas, 10,000 filled cells and 20 sheets, one conversion at a time. Bigger workbooks work when you run Reanimator yourself (it's open source).",
+  );
 });

@@ -71,7 +71,7 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
       : {
           level: env.LOG_LEVEL,
         },
-    bodyLimit: 11 * 1024 * 1024, // just above 10 MB to allow multipart overhead (files)
+    bodyLimit: (env.MAX_UPLOAD_MB + 1) * 1024 * 1024, // the upload limit plus multipart overhead
     genReqId: () => crypto.randomUUID(),
     trustProxy: env.TRUST_PROXY_HOPS > 0,
   });
@@ -114,7 +114,7 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
   // Multipart for file uploads
   fastify.register(multipart, {
     limits: {
-      fileSize: 10 * 1024 * 1024, // 10 MB
+      fileSize: env.MAX_UPLOAD_MB * 1024 * 1024,
       files: 1,
     },
   });
@@ -168,6 +168,13 @@ export async function configureApp(env: Env, workerPool?: WorkerPoolService) {
   // Site config for the static pages (waitlist link only when configured)
   const siteConfig = `window.REANIMATOR_CONFIG = ${JSON.stringify({
     waitlistUrl: env.WAITLIST_URL ?? null,
+    // What this server can handle; the upload screen shows these and checks file size
+    limits: {
+      maxUploadMb: env.MAX_UPLOAD_MB,
+      maxFormulaCells: env.MAX_FORMULA_CELLS,
+      maxFilledCells: env.MAX_FILLED_CELLS,
+      maxSheets: env.MAX_SHEETS,
+    },
   })};\n`;
   fastify.get('/site-config.js', { schema: { hide: true } }, async (_request, reply) => {
     return reply.type('application/javascript; charset=utf-8').send(siteConfig);

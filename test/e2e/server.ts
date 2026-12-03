@@ -26,7 +26,12 @@ export class LocalServer {
         LOG_LEVEL: 'warn',
         CORS_ORIGINS: this.url,
         TRUST_PROXY_HOPS: '0',
+        // the demo server's limits (production defaults)
         MAX_FORMULA_CELLS: '1000',
+        MAX_FILLED_CELLS: '10000',
+        MAX_SHEETS: '20',
+        MAX_UPLOAD_MB: '2',
+        SCENARIOS_CAP: '10',
         ...this.extraEnv,
       },
       stdio: 'ignore',

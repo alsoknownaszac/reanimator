@@ -99,6 +99,14 @@ export async function analysesRoutes(
       },
     },
     async (request, reply) => {
+      const maxBytes = opts.env.MAX_UPLOAD_MB * 1024 * 1024;
+      const tooLarge = () =>
+        new AppError(
+          'FILE_TOO_LARGE',
+          `File exceeds the ${opts.env.MAX_UPLOAD_MB} MB limit of this server`,
+          413,
+          { maxMb: opts.env.MAX_UPLOAD_MB },
+        );
       // Check content-type first
       const contentType = request.headers['content-type'];
       if (!contentType || !contentType.includes('multipart/form-data')) {
@@ -113,7 +121,7 @@ export async function analysesRoutes(
         // Map multipart errors
         if (err instanceof Error) {
           if (err.message.includes('FST_REQ_FILE_TOO_LARGE')) {
-            throw new AppError('FILE_TOO_LARGE', 'File exceeds 10 MB limit', 413);
+            throw tooLarge();
           }
         }
         // Other errors - probably invalid multipart
@@ -126,13 +134,13 @@ export async function analysesRoutes(
 
       // Check if file was truncated due to size limit
       if (data.file.truncated) {
-        throw new AppError('FILE_TOO_LARGE', 'File exceeds 10 MB limit', 413);
+        throw tooLarge();
       }
 
       // Check file size
       const buffer = await data.toBuffer();
-      if (buffer.length > 10 * 1024 * 1024) {
-        throw new AppError('FILE_TOO_LARGE', 'File exceeds 10 MB limit', 413);
+      if (buffer.length > maxBytes) {
+        throw tooLarge();
       }
 
       // Calculate ID
@@ -158,6 +166,7 @@ export async function analysesRoutes(
             maxNestingDepth: 64, // Excel's limit
             maxFormulaCells: opts.env.MAX_FORMULA_CELLS,
             maxSheets: opts.env.MAX_SHEETS,
+            maxFilledCells: opts.env.MAX_FILLED_CELLS,
           },
         })) as { analysis: Analysis };
 

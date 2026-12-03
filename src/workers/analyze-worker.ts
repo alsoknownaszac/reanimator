@@ -19,6 +19,7 @@ export interface AnalyzeWorkerInput {
     maxNestingDepth: number;
     maxFormulaCells: number;
     maxSheets: number;
+    maxFilledCells?: number;
   };
 }
 

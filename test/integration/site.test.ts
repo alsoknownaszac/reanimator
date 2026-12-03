@@ -62,7 +62,16 @@ describe('TC-SITE: website shell', () => {
     const res = await request.get('/site-config.js');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/javascript/);
-    expect(res.text).toBe('window.REANIMATOR_CONFIG = {"waitlistUrl":null};\n');
+    const config = JSON.parse(
+      res.text.replace(/^window\.REANIMATOR_CONFIG = /, '').replace(/;\n$/, ''),
+    );
+    expect(config.waitlistUrl).toBeNull();
+    expect(Object.keys(config.limits).sort()).toEqual([
+      'maxFilledCells',
+      'maxFormulaCells',
+      'maxSheets',
+      'maxUploadMb',
+    ]);
   });
 
   it('TC-SITE-05: unknown page paths get the HTML 404 page', async () => {
@@ -95,9 +104,7 @@ describe('TC-SITE-08: waitlist URL comes from the environment', () => {
     const app = await configureApp(loadEnv());
     await app.ready();
     const res = await app.inject({ url: '/site-config.js' });
-    expect(res.body).toBe(
-      'window.REANIMATOR_CONFIG = {"waitlistUrl":"https://example.com/form?a=1&b=\\"x\\""};\n',
-    );
+    expect(res.body).toContain('"waitlistUrl":"https://example.com/form?a=1&b=\\"x\\""');
     await app.close();
     delete process.env.WAITLIST_URL;
   });
