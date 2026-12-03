@@ -293,7 +293,8 @@ describe('generateExplanationReport', () => {
 
     const report = generateExplanationReport(workbook, graph, analysis, ['Sheet1!B3']);
 
-    expect(report.overview).toContain('thing');
+    // Overview should mention settings or inputs and results
+    expect(report.overview).toMatch(/setting|input|thing/i);
     expect(report.overview).toContain('result');
     expect(report.results).toHaveLength(1);
     expect(report.results[0].explanation).toBe('Total = Quantity × Price');

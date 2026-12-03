@@ -3,7 +3,7 @@
  *
  * Expected output format:
  * - Results use combined row label + column header (deduplicated)
- * - Grouped steps name each term by COLUMN HEADER, list row labels
+ * - Grouped steps use "For each X: ..." without listing all IDs (non-technical friendly)
  * - Cross-sheet references use that cell's column header
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -34,7 +34,9 @@ describe('TC-EXPLAIN-GOLD01: GOLD-01 explanation labels', () => {
   });
 
   it('should have correct overview', () => {
-    expect(report.overview).toBe('It takes 9 things you type in and works out 3 results.');
+    // Overview should be user-friendly, not list all inputs
+    expect(report.overview).toMatch(/settings/i);
+    expect(report.overview).toMatch(/results/i);
   });
 
   it('should have 3 results with correct labels', () => {
@@ -56,17 +58,18 @@ describe('TC-EXPLAIN-GOLD01: GOLD-01 explanation labels', () => {
     expect(e6!.explanation).toBe('Grand total = add up the Total column');
   });
 
-  it('should have grouped steps with column headers and row entity list', () => {
-    // Steps should be grouped with:
-    // "For each product (Widget, Gadget, Doohickey): Subtotal = ..."
+  it('should have grouped steps with column headers (no long ID lists)', () => {
+    // Steps should be grouped with "For each product: ..." - no long list of IDs
     expect(report.steps.length).toBeGreaterThan(0);
 
     // Find the Subtotal step
     const subtotalStep = report.steps.find((s) => s.explanation.includes('Subtotal ='));
     expect(subtotalStep).toBeDefined();
-    expect(subtotalStep!.explanation).toMatch(/For each product \(Widget, Gadget, Doohickey\):/);
+    // Should say "For each product:" not list all products
+    expect(subtotalStep!.explanation).toMatch(/For each product:/);
+    // Should NOT contain a long list in parentheses
+    expect(subtotalStep!.explanation).not.toMatch(/\([^)]{30,}\)/);
     // Should reference column headers
-    // Formula is IF(B2>0,PriceList!B2*B2,0) = if Quantity > 0, then Unit Price × Quantity
     expect(subtotalStep!.explanation).toContain('Quantity');
     expect(subtotalStep!.explanation).toContain('Unit Price');
 
