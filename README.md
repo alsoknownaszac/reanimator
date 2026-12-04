@@ -133,10 +133,11 @@ Reanimator was built using **Kiro IDE** with spec-driven development, steering, 
 
 ## Known limits
 
-- **File size:** ≤ 10 MB
+- **Demo server (Render free: 512 MB, 0.1 CPU):** workbooks up to 2 MB, 1,000 formulas, 10,000 filled cells and 20 sheets; one conversion at a time; 10 what-if scenarios per conversion. The upload screen shows these limits, and bigger files are refused early with the reason. Configurable with `MAX_UPLOAD_MB`, `MAX_FORMULA_CELLS`, `MAX_FILLED_CELLS`, `MAX_SHEETS` and `SCENARIOS_CAP`.
+- **Self-hosted defaults:** 10 MB, 20,000 formulas, up to 500 scenarios
 - **Functions:** 82 functions supported (see above); others (for example XNPV, XIRR) are listed as not converted, with the cell
 - **Constructs:** No VBA (detected, not converted), array formulas, LAMBDA, external links, or volatile functions
-- **Storage:** In-memory cache cleared on restart; results expire after 24 h
+- **Storage:** In-memory cache (the 20 most recent files, 60 MB at most), cleared on restart; results expire after 24 h; the app re-uploads automatically if a file was dropped
 - **Hosting:** Render Free tier has cold start (~30 s)
 - **Property tests:** 26 of 98 property tests are quarantined (skipped) pending review, measured 2026-12-03 (see [docs/handover.md](docs/handover.md))
 

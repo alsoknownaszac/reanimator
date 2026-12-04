@@ -12,7 +12,7 @@ This document describes what is real, what is configured, what the known limits 
 
 ### Core functionality (deployed and passing gate)
 
-- **Upload and analysis:** `.xlsx` / `.xls` files up to 10 MB parsed via SheetJS, dependency graph built, inputs and outputs inferred
+- **Upload and analysis:** `.xlsx` / `.xls` files (demo server: up to 2 MB, 1,000 formulas, 10,000 filled cells, 20 sheets; self-hosted: 10 MB) parsed via SheetJS, dependency graph built, inputs and outputs inferred
 - **Code generation:** TypeScript `model.ts` with 82 supported functions (list: `src/domain/supported-functions.ts`), zero runtime dependencies, compiles with `tsc --strict`
 - **Proof:** Cached-value check (generated code vs Excel's saved values) + scenario check (generated code vs HyperFormula across random inputs)
 - **Health:** `HARDCODED_CONSTANT` detector flags suspicious hard-coded values when neighboring cells reference a common input
@@ -104,7 +104,7 @@ The Reanimator Power can be installed in Kiro as a plugin. See `docs/kiro-power.
 {
   "error": {
     "code": "FILE_TOO_LARGE",
-    "message": "File exceeds 10 MB limit",
+    "message": "File exceeds the 2 MB limit of this server",
     "details": {},
     "requestId": "abc123"
   }
