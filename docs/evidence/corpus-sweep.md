@@ -56,8 +56,24 @@ For each cell whose converted value differs from the value Excel saved, HyperFor
 
 Example of the first class (traced by hand): a monthly sheet where Excel saved `Q38 = 0` and `T38 = 7` for `T38 = +S38/Q38*-1`; with the saved inputs, Excel itself would show `#DIV/0!`. The workbook was saved without recalculating. These cells are reported as not matching; they are not reclassified.
 
+## The same workbooks as `.xlsx` (2026-12-04)
+
+The 934 genuine Excel files were re-saved as `.xlsx` with the same library (SheetJS; formulas, saved values and number formats kept; 10 could not be re-saved; these are library-written, not Excel-written, files) and swept the same way (seed 20261203).
+
+| Measure                                       | `.xls`              | `.xlsx`                             |
+| --------------------------------------------- | ------------------- | ----------------------------------- |
+| Accepted / no formulas / over limit           | 656 / 268 / 24      | 650 / 264 / 20                      |
+| Crashes or timeouts                           | 2 analysis timeouts | 0                                   |
+| Full conversions                              | 150 of 150          | 150 of 150                          |
+| Converted cells matching Excel's saved values | 98.8%               | 99.0% (88,438 of 89,311)            |
+| Scenario checks that disagreed                | 0.1%                | 0.2% (3,608 of 1,664,742 checkable) |
+
+File by file, the 650 workbooks read identically in both formats: 551,688 formula cells and 63,562 not-converted cells, with the same reason counts. The lower share of convertible formulas in the `.xlsx` Pass B sample (80.7%) comes from the different random sample, not the format.
+
+Most common reason a formula is not converted, across the corpus: `WEEKDAY` (27,048 cells), then cells depending on unsupported ones (21,202) and external links (4,372).
+
 ## Not verified
 
-- Behaviour on workbooks outside this corpus (all 1,232 are legacy `.xls`; `.xlsx` is covered by the demo samples and unit tests).
+- `.xlsx` files written by Excel itself (the `.xlsx` sweep used library-written copies of the corpus).
 - The 1,701 cells without an independent verdict.
 - Remaining readability findings: 3,554 table columns without a header row (shown by column letter), 3,074 unlabelled settings, 5 explanation lines over 400 characters.

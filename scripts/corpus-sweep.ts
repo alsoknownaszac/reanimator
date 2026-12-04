@@ -2,7 +2,7 @@
  * Corpus sweep: runs real spreadsheets through the real HTTP stack (configureApp + inject)
  * and checks the plain-English output for problems a person would notice.
  *
- *   npm run build && npx tsx scripts/corpus-sweep.ts [--full N] [--seed S]
+ *   npm run build && npx tsx scripts/corpus-sweep.ts [--full N] [--seed S] [--dir DIR] [--out NAME]
  *
  * Pass A: every file → POST /v1/analyses (upload + review summary)
  * Pass B: N seeded files with formulas → POST /reanimate (code, proof, explanation)
@@ -25,6 +25,8 @@ const { loadEnv } = await import('../src/config/env.js');
 const args = process.argv.slice(2);
 const FULL = Number(args[args.indexOf('--full') + 1] || 150);
 const SEED = Number(args.includes('--seed') ? args[args.indexOf('--seed') + 1] : 20261203);
+const DIR = args.includes('--dir') ? args[args.indexOf('--dir') + 1]! : 'spike/data';
+const OUT = args.includes('--out') ? args[args.indexOf('--out') + 1]! : 'corpus-sweep';
 
 function listFiles(dir: string): string[] {
   const out: string[] = [];
@@ -62,7 +64,7 @@ const SNAKE = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/;
 const ADDRESS_LABEL = /^(?:[A-Za-z0-9 _.'-]+!)?\$?[A-Z]{1,3}\$?\d+ = /;
 const RAW_RANGE = /\b[A-Z]{1,3}\d+:[A-Z]{1,3}\d+\b/;
 
-const files = [...listFiles('spike/data')];
+const files = [...listFiles(DIR)];
 const app = await configureApp(loadEnv());
 await app.ready();
 
@@ -88,7 +90,7 @@ const bump = (o: Record<string, number>, k: string) => (o[k] = (o[k] ?? 0) + 1);
 
 async function upload(bytes: Buffer) {
   const form = new FormData();
-  form.append('file', bytes, 'workbook.xls');
+  form.append('file', bytes, DIR.includes('xlsx') ? 'workbook.xlsx' : 'workbook.xls');
   return app.inject({
     method: 'POST',
     url: '/v1/analyses',
