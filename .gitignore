@@ -7,3 +7,37 @@ tmp/
 test-results/
 playwright-report/
 .DS_Store
+
+# Local working files (not needed to run or review the project)
+.tmp-test-compile/
+.tmp-test-exec/
+out/
+# Scratch notes and one-off diagnostic scripts from development (kept locally)
+/GOLD-01-PROOF-100-SCENARIOS.md
+/GOLD-01-analysis.md
+/GOLD-01-structure.txt
+/PROOF-VERIFICATION.txt
+/START-HERE.md
+/scripts/.gitkeep
+/scripts/check-all-gold.ts
+/scripts/check-averageifs-hf.ts
+/scripts/check-cells.ts
+/scripts/check-gold-06-xlfn.ts
+/scripts/check-gold01.ts
+/scripts/check-gold04.ts
+/scripts/check-inputs.ts
+/scripts/check-proof.ts
+/scripts/create-gold-06.ts
+/scripts/find-corpus-workbooks.ts
+/scripts/make-large-workbook.ts
+/scripts/measure-rss.ts
+/scripts/profile-real3.ts
+/scripts/profile-scenario.ts
+/scripts/show-counterexamples.ts
+/scripts/test-gold-06-analysis.ts
+/scripts/test-gold01-at-commit.sh
+/scripts/test-hf-xlookup.ts
+/scripts/test-load-03-flakiness.sh
+/scripts/test-xlfn-tokenize.ts
+/scripts/verify-p2-counterexamples.ts
+/scripts/verify-xlfn-parsing.ts
